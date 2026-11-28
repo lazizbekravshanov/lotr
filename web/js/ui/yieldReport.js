@@ -68,12 +68,12 @@ export function statDefs(nation) {
   }));
   return [
     {
-      key: "population", label: "Population", name: "Population", color: "#e8dcc0", iconId: "pop", emoji: "👥", unit: "people",
+      key: "population", label: "Population", name: "Population", color: "var(--bone)", iconId: "pop", emoji: "👥", unit: "people",
       description: "Residents (ACS B01003).", source: nation?.vintage || "", value: n.population ?? null,
     },
     ...yields,
     {
-      key: "unemployment", label: "Unemployment", name: "Unemployment rate", color: "#e8dcc0", iconId: "unemployment", emoji: "😐",
+      key: "unemployment", label: "Unemployment", name: "Unemployment rate", color: "var(--bone)", iconId: "unemployment", emoji: "😐",
       unit: "rate", description: "Unemployed ÷ civilian labour force (ACS B23025).", source: nation?.vintage || "", value: n.unemployment ?? null,
     },
   ];
@@ -398,7 +398,7 @@ export function initYieldReports(opts) {
     const m = modes.find((x) => x.id === mode);
     const hasStates = modes.some((x) => x.states.length), hasMetros = modes.some((x) => x.metros.length);
     if (tab === "states" && !hasStates && hasMetros) tab = "metros";
-    pop.style.setProperty("--yc", def.color || "var(--gold-bright)");
+    pop.style.setProperty("--yc", def.color || "var(--old-gold-bright)");
     pop.innerHTML = `
       <div class="yr-head">
         <span class="yr-ic" style="color:${esc(def.color)}">${defIcon(def, 26)}</span>

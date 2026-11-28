@@ -40,7 +40,7 @@ export function showCellTooltip(mx, my, w, i, lens, showResources = true) {
       const num = it.value == null ? "" : Math.abs(it.value) < 1e6 ? int(it.value) : compact(it.value);
       const val = num ? ` · ${num}${t.unit ? " " + esc(t.unit) : ""}` : "";
       const kind = it.name && it.name !== t.name ? ` <span class="muted">· ${esc(t.name)}${val}</span>` : `<span class="muted">${val}</span>`;
-      lines.push(`<span style="color:${esc(t.color || "#efe4c6")}">${glyph(t, 13)}</span> ${esc(it.name || t.name)}${kind}`);
+      lines.push(`<span style="color:${esc(t.color || "var(--bone)")}">${glyph(t, 13)}</span> ${esc(it.name || t.name)}${kind}`);
     }
     if (res.length > 4) lines.push(`<span class="muted">+${res.length - 4} more</span>`);
   }

@@ -7,7 +7,7 @@ import { icon, glyph } from "./icon.js";
 const COVER_ICON = { forest_deciduous: "l-forest", forest_evergreen: "l-forest", forest_mixed: "l-forest", cropland: "l-farmland", pasture: "l-farmland", urban: "l-developed" };
 // Glyph colour that reads on a resource medallion (dark on light faces such as nuclear yellow or silver).
 const inkOn = (hex) => {
-  try { return /^#[0-9a-f]{6}$/i.test(hex || "") && luminance(parseHex(hex)) > 0.4 ? "#1c1710" : "#f8f0d8"; } catch { return "#f8f0d8"; }
+  try { return /^#[0-9a-f]{6}$/i.test(hex || "") && luminance(parseHex(hex)) > 0.4 ? "var(--night)" : "var(--bone)"; } catch { return "var(--bone)"; }
 };
 const CATEGORY = { energy: "Energy", mineral: "Minerals", agri: "Agriculture" };
 
@@ -111,7 +111,7 @@ export function initPedia(data) {
       ${cats.map((c) => `<h4>${esc(CATEGORY[c] || c)}</h4><table class="res-table">
         <tr><th></th><th>Type</th><th>What counts</th><th>Sites</th></tr>
         ${r.types.filter((t) => (t.category || "other") === c).map((t) => `<tr>
-          <td class="ic"><span class="res-ic" style="background:${esc(t.color || "#24384f")};color:${inkOn(t.color)}">${glyph(t, 20)}</span></td>
+          <td class="ic"><span class="res-ic" style="background:${esc(t.color || "var(--night-raised)")};color:${inkOn(t.color)}">${glyph(t, 20)}</span></td>
           <td class="nm"><b>${esc(t.name)}</b>${t.unit ? `<br><span class="muted">value in ${esc(t.unit)}</span>` : ""}</td>
           <td>${esc(t.description || "")}<br><span class="muted">Source: ${esc(srcName(t.source))}</span></td>
           <td class="num">${count.get(t.id) || 0}</td></tr>`).join("")}</table>`).join("")}`;

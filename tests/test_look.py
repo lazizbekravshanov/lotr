@@ -1,5 +1,7 @@
 """The look of the site: fonts and canvas colours have one home, web/js/theme.js."""
 
+import importlib.util
+import json
 import re
 import unittest
 from pathlib import Path
@@ -7,6 +9,25 @@ from pathlib import Path
 WEB = Path(__file__).resolve().parent.parent / "web"
 FONT_KEYS = ("display", "text", "wordmark", "sans", "runic")
 FONT_NAMES = re.compile(r"Palatino|Georgia|Book Antiqua|Garamond|IM Fell|Uncial|-apple-system|Segoe UI|system-ui")
+
+
+def load_generator():
+    """The colour reader of the fixture generator, so the tests normalise colours as the fixture was made."""
+    spec = importlib.util.spec_from_file_location("make_usaciv_colours", WEB.parent / "tests" / "fixtures" / "make_usaciv_colours.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def kebab(name):
+    return re.sub(r"([A-Z0-9])", lambda m: "-" + m.group(1).lower(), name)
+
+
+def theme_colours():
+    """The COLOR object of theme.js, read as text: {key: #rrggbb}."""
+    src = (WEB / "js" / "theme.js").read_text()
+    block = re.search(r"export const COLOR = \{(.*?)\n\};", src, re.S).group(1)
+    return dict(re.findall(r"^\s*(\w+): '(#[0-9a-f]{6})',?\s*$", block, re.M))
 
 
 def theme_fonts():
@@ -50,6 +71,89 @@ class OneFontHome(unittest.TestCase):
         found = []
         for path in sorted(WEB.glob("css/*.css")) + sorted(WEB.glob("js/**/*.js")):
             found += [f"{path.relative_to(WEB)}:{n}" for n, line in enumerate(path.read_text().splitlines(), 1) if re.search(r"--(serif|sans)\b", line)]
+        self.assertEqual(found, [])
+
+
+# The art-direction palette, as CSS token -> value. Every one is also a COLOR key, except --rule.
+PALETTE = {
+    "night": "#0e1512", "night-raised": "#17221d", "bone": "#e8e2cf", "bone-dim": "#b3ab92",
+    "old-gold": "#c8a252", "old-gold-bright": "#ecd08e", "rubric": "#b3331c", "rubric-on-dark": "#e2633f",
+    "mithril": "#c9d6dc", "sea-deep": "#0b2030", "sea-coast": "#1c4c63", "sea-lake": "#2a6884",
+    "paper": "#f2e8cf", "paper-2": "#e6d6ae", "iron-gall": "#1f1a17", "sepia": "#3b2a1e",
+    "rise": "#8fc47a", "fall": "#e58a6a",
+}
+RULE = "color-mix(in srgb, var(--old-gold) 55%, transparent)"
+
+# Colours that usaciv used and the palette keeps on purpose, each with its reason.
+ALLOWED = {"#ecd08e": "spec section 7 names it"}
+
+# The pairs of text and ground that must reach 4.5:1 (WCAG AA for body text).
+TEXT_PAIRS = [
+    *[(fg, "night") for fg in ("bone", "bone-dim", "old-gold", "old-gold-bright", "rubric-on-dark", "mithril", "rise", "fall")],
+    ("bone", "night-raised"), ("bone-dim", "night-raised"),
+    ("iron-gall", "paper"), ("sepia", "paper"), ("rubric", "paper"),
+]
+
+
+def main_chrome_files():
+    """The files wearing the palette so far. Task 4 adds the City View and the Advisors."""
+    files = [WEB / "index.html", WEB / "css" / "style.css", WEB / "js" / "main.js"]
+    files += sorted((WEB / "js" / "ui").glob("*.js"))
+    files += [p for p in sorted((WEB / "js" / "app").glob("*.js")) if p.name != "share.js"]
+    return files
+
+
+class Palette(unittest.TestCase):
+    def test_root_tokens(self):
+        root = root_block((WEB / "css" / "style.css").read_text())
+        for name, value in PALETTE.items():
+            m = re.search(rf"--{name}:\s*(.*?);", root)
+            self.assertIsNotNone(m, f"--{name} missing from :root")
+            self.assertEqual(m.group(1).lower(), value, name)
+        m = re.search(r"--rule:\s*(.*?);", root)
+        self.assertIsNotNone(m, "--rule missing from :root")
+        self.assertEqual(m.group(1), RULE)
+
+    def test_theme_matches_css(self):
+        root = root_block((WEB / "css" / "style.css").read_text())
+        colours = theme_colours()
+        self.assertEqual(sorted(kebab(k) for k in colours), sorted(PALETTE))
+        for key, value in colours.items():
+            self.assertEqual(re.search(rf"--{kebab(key)}:\s*(.*?);", root).group(1).lower(), value, key)
+
+    def test_no_usaciv_colour(self):
+        fixture = json.loads((WEB.parent / "tests" / "fixtures" / "usaciv_chrome_colours.json").read_text())
+        old = set(fixture["colours"])
+        read = load_generator().colours_in
+        found = []
+        for path in main_chrome_files():
+            for n, line in enumerate(path.read_text().splitlines(), 1):
+                found += [f"{path.relative_to(WEB)}:{n} {c}" for c in sorted(read(line) & old) if c not in ALLOWED]
+        self.assertEqual(found, [])
+        self.assertTrue(all(ALLOWED.values()), "every ALLOWED entry gives a reason")
+
+    def test_no_usaciv_token_names(self):
+        fixture = json.loads((WEB.parent / "tests" / "fixtures" / "usaciv_chrome_colours.json").read_text())
+        names = "|".join(re.escape(t) for t in fixture["tokens"])
+        found = []
+        for path in sorted(WEB.glob("css/*.css")) + sorted(WEB.glob("js/**/*.js")):
+            found += [f"{path.relative_to(WEB)}:{n}" for n, line in enumerate(path.read_text().splitlines(), 1) if re.search(rf"(?<![\w-])({names})(?![\w-])", line)]
+        self.assertEqual(found, [])
+
+    def test_text_pairs(self):
+        # Contrast is computed here as theme.js computes it; a failure names the pair.
+        def lum(h):
+            c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+            return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+        for fg, bg in TEXT_PAIRS:
+            hi, lo = sorted((lum(PALETTE[fg]), lum(PALETTE[bg])), reverse=True)
+            self.assertGreaterEqual((hi + 0.05) / (lo + 0.05), 4.5, f"{fg} on {bg}")
+
+    def test_rubric_only_on_paper(self):
+        found = []
+        for path in sorted(WEB.glob("css/*.css")):
+            found += [f"{path.relative_to(WEB)}:{n}" for n, line in enumerate(path.read_text().splitlines(), 1) if re.search(r"(?<![\w-])color:\s*var\(--rubric\)", line)]
         self.assertEqual(found, [])
 
 

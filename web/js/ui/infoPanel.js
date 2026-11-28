@@ -71,7 +71,7 @@ export function industries(o, nation, limit = 0) {
         : lq <= 0.6 ? `<span class="lq lo" title="${tip}">×${lq.toFixed(1)}</span>` : "";
       return `<div class="ind"><span aria-hidden="true">${icon(`i-${k}`, DISTRICT_ICON[k] || "•")}</span>
         <span>${esc(nation.industries?.[k] || k)}${badge}</span><span class="n">${compact(v)} · ${pct(share, 0)}</span>
-        <div class="bar"><i style="width:${(share / maxShare) * 100}%;background:${lq >= 1.3 ? "#9fd76a" : "#c9a45c"}"></i></div></div>`;
+        <div class="bar"><i style="width:${(share / maxShare) * 100}%;background:${lq >= 1.3 ? "var(--rise)" : "var(--old-gold)"}"></i></div></div>`;
     })
     .join("");
 }

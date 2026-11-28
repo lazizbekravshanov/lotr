@@ -4,6 +4,7 @@ import { compact, esc } from "../format.js";
 import { lensScale } from "../world.js";
 import { rampColor, parseHex } from "../color.js";
 import { icon, glyph } from "./icon.js";
+import { COLOR } from "../theme.js";
 
 export { glyph };
 
@@ -247,7 +248,7 @@ export function initLensDock(opts) {
   function renderCategoricalLegend(l) {
     const counts = catCounts(l);
     const sw = l.categories.map((c, k) => `<button type="button" class="lg-cat" data-k="${k}" aria-pressed="false"
-        title="${esc(c.description || c.name)} (${counts[k]} hexes)"><i style="background:${esc(c.color || l.ramp[k] || "#888")}"></i><span>${esc(c.name)}</span></button>`).join("");
+        title="${esc(c.description || c.name)} (${counts[k]} hexes)"><i style="background:${esc(c.color || l.ramp[k] || "var(--bone-dim)")}"></i><span>${esc(c.name)}</span></button>`).join("");
     legend.hidden = false;
     legend.innerHTML = `
       <div class="lg-head"><span class="lg-ic">${glyph(l, 18)}</span><span class="title">${esc(l.name)}</span>
@@ -354,7 +355,7 @@ export function initLensDock(opts) {
       ctx.fillStyle = `rgba(${r | 0},${g | 0},${bl | 0},${inBand ? 1 : 0.22})`;
       ctx.fillRect(b * bw + 0.5, cssH - hh, Math.max(1, bw - 1), hh);
     }
-    ctx.fillStyle = "rgba(201,164,92,.45)";
+    ctx.fillStyle = `rgba(${parseHex(COLOR.oldGold)},.55)`;
     ctx.fillRect(0, cssH - 1, cssW, 1);
   }
 

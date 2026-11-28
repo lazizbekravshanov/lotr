@@ -1,3 +1,5 @@
+import { COLOR } from "../theme.js";
+
 // Minimap: a pre-rendered thumbnail of the current colours + the camera's view box.
 export class Minimap {
   constructor(canvas, world, camera, onJump) {
@@ -32,7 +34,7 @@ export class Minimap {
     const g = this.w.grid;
     const ctx = this.base.getContext("2d");
     const k = this.k * this.dpr;
-    ctx.fillStyle = "#0d2a47";
+    ctx.fillStyle = COLOR.seaDeep;
     ctx.fillRect(0, 0, this.base.width, this.base.height);
     const cw = g.W * k + 1, ch = g.H * k + 1;
     for (let i = 0; i < g.size; i++) {
@@ -53,7 +55,7 @@ export class Minimap {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(this.base, 0, 0);
     const k = this.k * this.dpr;
-    ctx.strokeStyle = "#ffe9a8";
+    ctx.strokeStyle = COLOR.oldGoldBright;
     ctx.lineWidth = 1.5 * this.dpr;
     ctx.strokeRect(v.x0 * k, v.y0 * k, (v.x1 - v.x0) * k, (v.y1 - v.y0) * k);
   }
