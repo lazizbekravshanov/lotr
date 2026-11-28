@@ -3,12 +3,13 @@
 // metro's real districts from districts.json, at schematic positions: see model.js placeDistricts). The border sits under the banners; the marks draw over the faded neighbour banners but under the open
 // city's own (see drawMarks). Share images get both (snapshot: true).
 import { drawIcon, hasIcon } from "../../icons.js";
+import { FONT } from "../../theme.js";
 import { compact } from "./fmt.js";
 import { css } from "../../color.js";
 import { LAND, resourceValue } from "./model.js";
 
-const SANS = "-apple-system, 'Segoe UI', system-ui, sans-serif";
-const SERIF = '"Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif';
+const SANS = FONT.sans;
+const SERIF = FONT.display;
 const reduced = (() => {
   try { return matchMedia("(prefers-reduced-motion: reduce)"); } catch { return { matches: false }; }
 })();

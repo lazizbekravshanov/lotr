@@ -1,6 +1,7 @@
 // Derived, render-ready data computed once from world.json (+ lens colours on demand).
 // Works with world.json v2 (water / relief / cover / pct / tables) and falls back to v1 (`terrain` codes).
 import { makeGrid, hash01 } from "./hex.js";
+import { FONT } from "./theme.js";
 import { V1_TERRAIN, resolveTables, elevColor, OCEAN_DEEP } from "./terrain.js";
 import { css, mix, shade, desaturate, rampColor, parseHex, STATE_PALETTE } from "./color.js";
 
@@ -319,7 +320,7 @@ export function relabelStates(w) {
 }
 
 // State-name letter spacing (fraction of the font size); map.js draws with the same values.
-export const LABEL_FONT = '"Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif';
+export const LABEL_FONT = FONT.display;
 export const LABEL_SPACING = 0.32;
 let measureCtx = null;
 /** Width of `text` in em at LABEL_FONT with LABEL_SPACING between letters (falls back to an estimate). */

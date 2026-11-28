@@ -10,6 +10,7 @@
 // and water.js (ocean texture, foam, lakes, rivers). This file orders the layers and draws the map furniture
 // (borders, resources, state names, fog, selection). web/dev/art.html shows every art piece side by side.
 import { css, smoothstep } from "../color.js";
+import { FONT } from "../theme.js";
 import { OCEAN_DEEP_CSS } from "../terrain.js";
 import { LABEL_FONT, LABEL_SPACING, stateIndex, stateOutline } from "../world.js";
 import { drawIcon, hasIcon } from "../icons.js";
@@ -494,7 +495,7 @@ function drawResources(ctx, vp, w, r0, r1, c0, c1, Rpx, filterSpec = null) {
     ctx.globalAlpha = 1;
   }
 
-  ctx.font = "700 9px -apple-system, system-ui, sans-serif";
+  ctx.font = `700 9px ${FONT.sans}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   for (const [[sx, sy, size], n] of extras) {
