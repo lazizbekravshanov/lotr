@@ -65,7 +65,7 @@
   background: rgba(0,0,0,.28); border: 1px solid rgba(201,164,92,.28); box-shadow: inset 0 1px 0 rgba(255,235,190,.05);
 }
 .cv-big .lbl { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--bone-dim); }
-.cv-big b { font: 600 19px var(--font-display); color: var(--bone); font-variant-numeric: tabular-nums; }
+.cv-big b { font: 600 19px var(--font-sans); color: var(--bone); font-variant-numeric: tabular-nums; }
 .cv-big .cv-sub, .cv-growth { font-size: 12px; color: var(--bone-dim); }
 .cv-growth small { color: var(--bone-dim); font-size: 11px; }
 
@@ -73,7 +73,7 @@
 .cv-rank { display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: help; text-align: center; }
 .cv-medal {
   display: grid; place-items: center; min-width: 40px; height: 40px; padding: 0 4px; border-radius: 50%;
-  font: bold 13px var(--font-display); color: #1a1408; font-variant-numeric: tabular-nums;
+  font: bold 13px var(--font-sans); color: #1a1408; font-variant-numeric: tabular-nums;
   box-shadow: 0 0 0 2px #120d06, 0 0 0 3px rgba(232,199,122,.55), 0 3px 6px rgba(0,0,0,.5), inset 0 2px 2px rgba(255,255,255,.45), inset 0 -3px 4px rgba(0,0,0,.25);
 }
 .cv-rank.gold .cv-medal { background: radial-gradient(circle at 50% 30%, #fff1c2, #e3b851 55%, #9c7425); }
@@ -156,7 +156,7 @@
 .cv-gdp { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .cv-gdp > div { display: flex; flex-direction: column; padding: 7px 9px; border-radius: 5px; background: rgba(0,0,0,.26); border: 1px solid rgba(242,201,76,.25); }
 .cv-gdp .lbl { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--bone-dim); }
-.cv-gdp b { font: 600 18px var(--font-display); color: #f2c94c; font-variant-numeric: tabular-nums; }
+.cv-gdp b { font: 600 18px var(--font-sans); color: #f2c94c; font-variant-numeric: tabular-nums; }
 .cv-gdp small { font-size: 11px; color: var(--bone-dim); }
 .cv-yields { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .cv-yield {
@@ -223,7 +223,7 @@
 .cv-cz-top { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
 .cv-cz-top:empty { display: none; }
 .cv-cz-chip { display: flex; flex-direction: column; padding: 5px 8px; border-radius: 5px; background: rgba(0,0,0,.26); border: 1px solid rgba(201,164,92,.25); cursor: help; }
-.cv-cz-chip b { font: 600 17px var(--font-display); color: var(--old-gold-bright); font-variant-numeric: tabular-nums; }
+.cv-cz-chip b { font: 600 17px var(--font-sans); color: var(--old-gold-bright); font-variant-numeric: tabular-nums; }
 .cv-cz-chip span { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--bone-dim); }
 .cv-cz-chip small { font-size: 10.5px; color: var(--bone-dim); }
 .cv-great {

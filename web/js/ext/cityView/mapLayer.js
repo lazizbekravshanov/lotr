@@ -374,7 +374,7 @@ export function createMapLayer(app, { focusRect = () => null } = {}) {
   }
 
   function siteLabelWidth(ctx, name, val, more) {
-    ctx.font = `bold 11px ${SERIF}`;
+    ctx.font = `11px ${SERIF}`;
     const nw = ctx.measureText(name).width;
     ctx.font = `600 10px ${SANS}`;
     const vw = val ? ctx.measureText(val).width + 6 : 0;
@@ -383,7 +383,7 @@ export function createMapLayer(app, { focusRect = () => null } = {}) {
   }
 
   function siteLabel(ctx, sx, sy, name, val, more, color, focused) {
-    ctx.font = `bold 11px ${SERIF}`;
+    ctx.font = `11px ${SERIF}`;
     const nw = ctx.measureText(name).width;
     ctx.font = `600 10px ${SANS}`;
     const vw = val ? ctx.measureText(val).width + 6 : 0;
@@ -404,7 +404,7 @@ export function createMapLayer(app, { focusRect = () => null } = {}) {
     ctx.strokeStyle = "rgba(0,0,0,.6)";
     ctx.stroke();
     ctx.textAlign = "left";
-    ctx.font = `bold 11px ${SERIF}`;
+    ctx.font = `11px ${SERIF}`;
     ctx.fillStyle = "#f6dc96";
     ctx.fillText(name, x + 14, sy + 0.5);
     ctx.font = `600 10px ${SANS}`;

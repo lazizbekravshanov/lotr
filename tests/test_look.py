@@ -74,6 +74,42 @@ class OneFontHome(unittest.TestCase):
         self.assertEqual(found, [])
 
 
+class Fonts(unittest.TestCase):
+    def test_budget(self):
+        files = [p for p in (WEB / "fonts").rglob("*") if p.is_file()]
+        self.assertEqual([p.name for p in files if p.suffix in (".ttf", ".otf", ".woff")], [])
+        total = sum(p.stat().st_size for p in files if p.suffix == ".woff2")
+        self.assertGreater(total, 0, "no fonts under web/fonts")
+        self.assertLess(total, 250_000)
+
+    def test_licences(self):
+        folders = {p.parent for p in (WEB / "fonts").rglob("*.woff2")}
+        self.assertTrue(folders, "no fonts under web/fonts")
+        for folder in folders:
+            licence = folder / "OFL.txt"
+            self.assertTrue(licence.is_file(), f"{folder.name} has no OFL.txt")
+            self.assertIn("SIL OPEN FONT LICENSE", licence.read_text())
+
+    def test_css_points_at_files(self):
+        css = (WEB / "css" / "fonts.css").read_text()
+        for url in re.findall(r"url\(['\"]?(.*?)['\"]?\)", css):
+            self.assertTrue((WEB / "css" / url).resolve().is_file(), f"fonts.css points at {url}")
+        faced = {m.strip("'\"") for m in re.findall(r"font-family:\s*(.*?);", css)}
+        fonts = theme_fonts()
+        for key in ("display", "text", "wordmark", "runic"):
+            first = fonts[key].split(",")[0].strip().strip("'\"")
+            self.assertIn(first, faced, f"no @font-face for {first}")
+
+    def test_figures_are_not_in_the_display_face(self):
+        # IM Fell has no tabular figures, so dense numbers are set in the sans (spec section 7).
+        found = []
+        for path in sorted(WEB.glob("css/*.css")):
+            for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", path.read_text()):
+                if "tabular-nums" in body and "--font-display" in body:
+                    found.append(f"{path.name}: {selector.strip()}")
+        self.assertEqual(found, [])
+
+
 # The art-direction palette, as CSS token -> value. Every one is also a COLOR key, except --rule.
 PALETTE = {
     "night": "#0e1512", "night-raised": "#17221d", "bone": "#e8e2cf", "bone-dim": "#b3ab92",

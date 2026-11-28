@@ -1,6 +1,7 @@
 import { Camera } from "./camera.js";
 import { prepareWorld, applyLens, stateIndex, relabelStates } from "./world.js";
 import { createLore } from "./lore.js";
+import { fontsReady } from "./theme.js";
 import * as mapRender from "./render/map.js";
 import { drawBanners } from "./render/banners.js";
 import { renderTopbar } from "./ui/topbar.js";
@@ -52,10 +53,13 @@ const SELECT_ANIM_MS = 33; // ~30 fps while a state's border highlight animates
 const isMobile = () => matchMedia("(max-width: 700px)").matches;
 
 async function main() {
-  const [world, cities, nation, lenses, sources, resources, statesData, legendarium] = await Promise.all([
+  // The canvas draws with web fonts it cannot wait for, so they load alongside the data and the world is prepared
+  // only once both are in: state labels are then fitted to the faces that are drawn (or to the fallback, on failure).
+  const fontsP = fontsReady();
+  const [world, cities, nation, lenses, sources, resources, statesData, legendarium, fonts] = await Promise.all([
     loadJSON("world"), loadJSON("cities"), loadJSON("nation"),
     loadJSON("lenses", true), loadJSON("sources", true), loadJSON("resources", true), loadJSON("states", true),
-    loadJSON("legendarium", true),
+    loadJSON("legendarium", true), fontsP,
   ]);
   const lensFile = lenses && Array.isArray(lenses.lenses) ? lenses : { vintage: "", groups: [], lenses: [] };
   // The legendarium (js/lore.js): Middle-earth names over the real data, switchable to real names. Names are applied
@@ -1384,7 +1388,7 @@ async function main() {
     ui,
     panels: { city: openCityPanel, state: openStatePanel, close: closeCityPanel, element: panelEl },
     // the built-in modules, for poking at things from the console
-    search, share, help, lensDock: dock, reports, pedia, minimap, shareInfo, url, perf,
+    search, share, help, lensDock: dock, reports, pedia, minimap, shareInfo, url, perf, fonts,
     stats() {
       const avg = (a) => (a.length ? a.reduce((p, q) => p + q, 0) / a.length : 0);
       return { staticAvg: avg(perf.static), staticLast: perf.static.at(-1), frameAvg: avg(perf.frame), frameLast: perf.frame.at(-1) };

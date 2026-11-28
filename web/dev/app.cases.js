@@ -171,4 +171,11 @@ export const cases = [
     assert.equal(app.state.selectedRealm, null);
     assert(app.state.highlight === mine, "selecting a city must not wipe another's highlight");
   }],
+
+  ["the canvas faces are loaded before the first draw", async (assert, { open }) => {
+    const { app, doc } = await open("");
+    assert.equal(JSON.stringify(app.fonts.failed), "[]", "no canvas face failed");
+    assert(app.fonts.loaded.length > 0, "fontsReady reported its faces");
+    assert(doc.fonts.check('16px "IM Fell English SC"'), "IM Fell English SC is loaded");
+  }],
 ];

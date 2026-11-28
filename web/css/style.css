@@ -24,6 +24,8 @@
   --font-sans: -apple-system, "Segoe UI", system-ui, sans-serif;
   --font-runic: "Noto Sans Runic", "Segoe UI Historic", sans-serif;
   --topbar-h: 40px;
+  /* IM Fell English SC and Uncial Antiqua come in one weight; a bold request must not smear them. */
+  font-synthesis-weight: none;
 }
 
 * { box-sizing: border-box; }
@@ -153,7 +155,7 @@ kbd {
 .yr-head h2 { margin: 0; font: normal 21px var(--font-display); letter-spacing: .08em; text-transform: uppercase; color: var(--old-gold-bright); line-height: 1.15; }
 .yr-close { flex: none; align-self: flex-start; }
 .yr-total { padding: 10px 16px 2px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-.yr-total > b { font: bold 34px/1 var(--font-display); letter-spacing: .02em; text-shadow: 0 2px 3px rgba(0,0,0,.6); font-variant-numeric: tabular-nums; }
+.yr-total > b { font: bold 34px/1 var(--font-sans); letter-spacing: .02em; text-shadow: 0 2px 3px rgba(0,0,0,.6); font-variant-numeric: tabular-nums; }
 .yr-ctx { list-style: none; margin: 0; padding: 0; font-size: 12px; color: var(--bone); line-height: 1.5; flex: 1; min-width: 180px; }
 .yr-ctx li::before { content: "◆"; color: var(--old-gold); font-size: 8px; margin-right: 6px; vertical-align: 2px; }
 .yr-def { margin: 8px 16px 2px; font-size: 12px; line-height: 1.45; color: var(--bone-dim); }

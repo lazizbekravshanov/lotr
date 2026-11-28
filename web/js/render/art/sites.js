@@ -1278,7 +1278,7 @@ const PLAQUE_FONT = FONT.display;
  */
 export function drawPlaque(ctx, text, x, y, { kind = "landmark", sub = "", scale = 1, measureOnly = false } = {}) {
   const fs = 10.5 * scale, fs2 = 9 * scale;
-  ctx.font = `600 ${fs.toFixed(1)}px ${PLAQUE_FONT}`;
+  ctx.font = `${fs.toFixed(1)}px ${PLAQUE_FONT}`;
   const tw = ctx.measureText(text).width;
   let sw = 0;
   if (sub) {
@@ -1306,7 +1306,7 @@ export function drawPlaque(ctx, text, x, y, { kind = "landmark", sub = "", scale
   ctx.stroke();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = `600 ${fs.toFixed(1)}px ${PLAQUE_FONT}`;
+  ctx.font = `${fs.toFixed(1)}px ${PLAQUE_FONT}`;
   ctx.fillStyle = "#f6e7bf";
   ctx.fillText(text, x, y0 + 8.4 * scale);
   if (sub) {
