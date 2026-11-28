@@ -233,6 +233,7 @@ kbd {
 }
 .tooltip b { color: var(--old-gold-bright); font-family: var(--font-display); }
 .tooltip .muted { color: var(--bone-dim); }
+.tooltip .tip-note, .tooltip .tip-why { font: 13px/1.4 var(--font-text); }
 .tooltip svg.icon { vertical-align: -2px !important; }
 
 /* ---------- city / state panel ---------- */
@@ -362,7 +363,7 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
 .lg-hint.on { color: var(--old-gold-bright); font-style: normal; }
 /* A lens's caveat (lens.note), e.g. what a religion count does and does not measure. Shown everywhere, even on phones. */
 .lg-note { margin: -2px 0 6px; padding: 4px 7px; border-left: 2px solid var(--old-gold); background: color-mix(in srgb, var(--old-gold) 8%, transparent);
-  color: var(--bone); font-size: 10.5px; line-height: 1.35; }
+  color: var(--bone); font: 11.5px/1.35 var(--font-text); }
 /* Categorical lenses: swatches instead of the histogram; click one to show only it. */
 .lg-cats { display: flex; flex-wrap: wrap; gap: 3px 4px; }
 .lg-cat { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px 2px 4px; cursor: pointer; font-size: 11px;

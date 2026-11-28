@@ -102,7 +102,11 @@ class Fonts(unittest.TestCase):
 
     def test_prose_is_in_the_text_face(self):
         # Running prose in the chrome is set in EB Garamond; labels, tables and figures keep the sans, names the display face.
-        prose = ["#pedia-body", ".help-row", ".help-foot", ".legend .desc", ".yr-def", ".yr-ctx", ".lore-card"]
+        # The legend is the only place lens descriptions show (the picker's tiles carry names; descriptions are title
+        # attributes). The map tooltip's own labels and figures stay sans; its sentences are .tip-note (the source and
+        # caveat line that ext/layers/tips.js prints) and .tip-why (a lore reason).
+        prose = ["#pedia-body", ".help-row", ".help-foot", ".legend .desc", ".lg-note", ".yr-def", ".yr-ctx", ".lore-card",
+                 ".tooltip .tip-note", ".tooltip .tip-why"]
         css = "".join((WEB / "css" / name).read_text() for name in ("style.css", "cityview.css"))
         css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
         face = {}

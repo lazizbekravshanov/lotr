@@ -6,6 +6,8 @@ import { FORT_KINDS, fortKind, WONDER_KINDS } from "../../render/art/sites.js";
 import { MODE_STYLE } from "../../render/art/improvements.js";
 
 const muted = (s) => `<span class="muted">${s}</span>`;
+// A sentence (a source or a caveat), set in the reading face; muted() is for short labels.
+const note = (s) => `<span class="muted tip-note">${s}</span>`;
 const num = (n, d = 1) => (n == null || !Number.isFinite(n) ? "–" : compact(n));
 const sign = (x) => (x > 0 ? "+" : x < 0 ? "−" : "±");
 
@@ -30,7 +32,7 @@ export const tips = {
     ];
     if (p.foreign != null || p.domestic != null) lines.push(`Foreign ${num(p.foreign)} · domestic ${num(p.domestic)}`);
     if (p.imports != null || p.exports != null) lines.push(`Imports ${num(p.imports)} · exports ${num(p.exports)}`);
-    lines.push(muted("USACE principal ports; placed at the port area's centre (long river ports are approximate)."));
+    lines.push(note("USACE principal ports; placed at the port area's centre (long river ports are approximate)."));
     return lines.join("<br>");
   },
   airport(a) {
@@ -45,7 +47,7 @@ export const tips = {
       lines.push(`<b>${num(a.enplanements)}</b> boardings in ${esc(a.year)}${ch}`);
     }
     if (a.cargo_lbs != null) lines.push(`All-cargo landed weight ${num(a.cargo_lbs)} lb`);
-    lines.push(muted("FAA CY enplanements and all-cargo data."));
+    lines.push(note("FAA CY enplanements and all-cargo data."));
     return lines.join("<br>");
   },
   fort(f, m) {
@@ -58,7 +60,7 @@ export const tips = {
       `${esc(name)}${f.joint ? " · joint base" : ""} · ${esc(tier)}${esc(status)}`,
     ];
     if (f.area_km2 != null) lines.push(`Boundary ${int(f.area_km2)} km²`);
-    lines.push(muted("DoD MIRTA. Sized by boundary area: no per-base headcount is published."));
+    lines.push(note("DoD MIRTA. Sized by boundary area: no per-base headcount is published."));
     return lines.join("<br>");
   },
   range(r, m) {
@@ -66,7 +68,7 @@ export const tips = {
     return [
       `<b>${esc(r.name)}</b> ${muted(esc(r.state || ""))}`,
       `Restricted ground · ${esc(comp?.name || "")} · ${int(r.area_km2)} km²`,
-      muted("One of the 30 largest DoD boundaries (MIRTA), drawn on the hexes it covers."),
+      note("One of the 30 largest DoD boundaries (MIRTA), drawn on the hexes it covers."),
     ].join("<br>");
   },
   wonder(x, m) {
@@ -79,7 +81,7 @@ export const tips = {
     const entry = lore?.ok && lore.tongue === "legend" ? lore.entry("wonders", x.id) : null;
     if (entry) {
       if (x.real && x.real.name !== x.name) lines.push(muted(esc(x.real.name)));
-      lines.push(`<span class="lore-basis">${esc(lore.basisLabel(entry.basis))}</span>${esc(entry.why)}`);
+      lines.push(`<span class="tip-why"><span class="lore-basis">${esc(lore.basisLabel(entry.basis))}</span>${esc(entry.why)}</span>`);
     }
     if (x.kind === "university") {
       lines.push(`${esc(k)} · #${esc(x.rank)} by research spending`);
@@ -94,7 +96,7 @@ export const tips = {
       if (mt.visits != null) lines.push(`<b>${num(mt.visits)}</b> recreation visits (${esc(mt.year)})${mt.visits_of ? ` ${muted(`(${esc(mt.visits_of)})`)}` : ""}`);
       if (mt.area_km2 != null) lines.push(`${int(mt.area_km2)} km²`);
     }
-    if (rule?.text) lines.push(muted(esc(rule.text)));
+    if (rule?.text) lines.push(note(esc(rule.text)));
     return lines.join("<br>");
   },
   route(rt, m) {
@@ -110,7 +112,7 @@ export const tips = {
     ];
     if (modes) lines.push(modes);
     if (com) lines.push(`Top commodity: ${esc(com)}`);
-    lines.push(muted("Both directions summed. Drawn as an arc between each zone's largest city: FAF records where freight starts and ends, not its route."));
+    lines.push(note("Both directions summed. Drawn as an arc between each zone's largest city: FAF records where freight starts and ends, not its route."));
     return lines.join("<br>");
   },
 };

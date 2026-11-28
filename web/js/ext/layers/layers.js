@@ -34,7 +34,7 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
     if (!html || !it.nudged || typeof html !== "string") return html;
     const city = m.w.cityByCell.get(it.cell);
     const where = city ? `${esc(city.name)}'s city hex` : "a city hex";
-    return `${html}<br><span class="muted">Drawn on the next hex so it stays visible; its true location falls in ${where}.</span>`;
+    return `${html}<br><span class="muted tip-note">Drawn on the next hex so it stays visible; its true location falls in ${where}.</span>`;
   };
   const ver = () => `v${m.version}`;
   const grid = () => m.w.grid;
