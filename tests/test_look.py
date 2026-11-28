@@ -152,6 +152,30 @@ TEXT_PAIRS = [
 RULE_CONTRAST_EXEMPT = {}
 
 
+# Rules whose translucent `color` is not text (or is a state WCAG exempts), with the reason each is exempt.
+TRANSLUCENT_EXEMPT = {}
+
+
+def translucent_over_night(value, tokens):
+    """A colour with alpha, composited over night as #rrggbb; None when it is opaque or not a colour this test knows."""
+    value = value.strip()
+    rgba = re.fullmatch(r"rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\s*\)", value)
+    if rgba:
+        r, g, b, alpha = rgba.groups()
+        return translucent_over_night(f"color-mix(in srgb, #{int(r):02x}{int(g):02x}{int(b):02x} {float(alpha) * 100}%, transparent)", tokens)
+    m = re.fullmatch(r"color-mix\(in srgb,\s*(.*)\)", value)
+    if not m:
+        return None
+    (a, b) = split_top(m.group(1))
+    pa = re.fullmatch(r"(.*?)\s+([\d.]+)%", a)
+    if b != "transparent" or not pa:
+        return None
+    ca = resolve(pa.group(1), tokens)
+    if not ca:
+        return None
+    return resolve(f"color-mix(in srgb, {ca} {pa.group(2)}%, {PALETTE['night']})", tokens)
+
+
 def lum(h):
     c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
     c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
@@ -274,6 +298,24 @@ class Palette(unittest.TestCase):
                 for bg in background_stops(props["background"], tokens) if fg else []:
                     if ratio(fg, bg) < 4.5:
                         found.append(f"{name}: {selector.strip()}: {props['color']} on {bg} is {ratio(fg, bg):.1f}:1")
+        self.assertEqual(found, [])
+
+    def test_translucent_text_contrast(self):
+        # Text whose colour has alpha and whose rule paints no opaque background sits on a panel; composite it over night.
+        style = (WEB / "css" / "style.css").read_text()
+        tokens = dict(re.findall(r"^\s*(--[\w-]+):\s*(.*?);", root_block(style), re.M))
+        found = []
+        for name in ("style.css", "cityview.css", "advisors.css"):
+            css = (WEB / "css" / name).read_text().replace(root_block(style), "")
+            for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+                sel = selector.strip().split("*/")[-1].strip()
+                props = dict(re.findall(r"(?<![\w-])([\w-]+):\s*(.*?)(?:;|$)", body.replace("\n", " ")))
+                color = props.get("color", "")
+                if not color or sel in TRANSLUCENT_EXEMPT or background_stops(props.get("background", ""), tokens):
+                    continue
+                fg = translucent_over_night(color, tokens)
+                if fg and ratio(fg, PALETTE["night"]) < 4.5:
+                    found.append(f"{name}: {sel}: {color} over night is {ratio(fg, PALETTE['night']):.1f}:1")
         self.assertEqual(found, [])
 
     def test_rubric_only_on_paper(self):

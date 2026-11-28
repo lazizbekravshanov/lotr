@@ -236,7 +236,7 @@
   background: color-mix(in srgb, var(--night) 96%, transparent); border: 1px solid var(--rule); border-radius: 4px; color: var(--bone); box-shadow: 0 4px 12px rgba(0,0,0,.5);
 }
 .adv-ptip b { color: var(--old-gold-bright); font-weight: 600; }
-.adv-shint { text-align: right; margin-top: 1px; font-size: 10px; color: color-mix(in srgb, var(--bone) 50%, transparent); pointer-events: none; } /* under the plot, clear of guide labels */
+.adv-shint { text-align: right; margin-top: 1px; font-size: 10px; color: var(--bone-dim); pointer-events: none; } /* under the plot, clear of guide labels */
 
 /* ---------- table ---------- */
 .adv-table { --cols: 1fr; margin: 4px 0; font-size: 12px; }
