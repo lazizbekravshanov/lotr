@@ -114,7 +114,7 @@ export function composeImage(info, { height = IMG_H } = {}) {
 
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = "#ecd08e";
-  ctx.font = `bold 36px ${SERIF}`;
+  ctx.font = `36px ${SERIF}`;
   spaced(ctx, 5);
   ctx.fillText("UNITED STATES", 112, cy + 2);
   spaced(ctx, 0);
@@ -164,14 +164,14 @@ export function composeImage(info, { height = IMG_H } = {}) {
     spaced(ctx, 2);
     ctx.fillText(sel.kind === "state" ? "STATE" : "CITY", rx, cy - 30);
     spaced(ctx, 0);
-    ctx.font = `bold 24px ${SERIF}`;
+    ctx.font = `24px ${SERIF}`;
     ctx.fillStyle = "#f3e6c4";
     ctx.fillText(fit(ctx, sel.name, 460), rx, cy - 6);
   }
   ctx.font = `14px ${SANS}`;
   ctx.fillStyle = "#b9ab88";
   ctx.fillText(CREDIT, rx, cy + 20);
-  ctx.font = `bold 17px ${SERIF}`;
+  ctx.font = `17px ${SERIF}`;
   ctx.fillStyle = "#c9a45c";
   spaced(ctx, 1);
   ctx.fillText(siteLabel(), rx, cy + 42);

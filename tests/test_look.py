@@ -100,6 +100,19 @@ class Fonts(unittest.TestCase):
             first = fonts[key].split(",")[0].strip().strip("'\"")
             self.assertIn(first, faced, f"no @font-face for {first}")
 
+    def test_prose_is_in_the_text_face(self):
+        # Running prose in the chrome is set in EB Garamond; labels, tables and figures keep the sans, names the display face.
+        prose = ["#pedia-body", ".help-row", ".help-foot", ".legend .desc", ".yr-def", ".yr-ctx", ".lore-card"]
+        css = "".join((WEB / "css" / name).read_text() for name in ("style.css", "cityview.css"))
+        css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+        face = {}
+        for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+            m = re.search(r"(?<![\w-])font(?:-family)?:\s*[^;]*?(var\(--font-\w+\))", body)
+            if m:
+                for sel in selectors.split(","):
+                    face[sel.strip()] = m.group(1)
+        self.assertEqual({sel: face.get(sel) for sel in prose}, {sel: "var(--font-text)" for sel in prose})
+
     def test_figures_are_not_in_the_display_face(self):
         # IM Fell has no tabular figures, so dense numbers are set in the sans (spec section 7).
         found = []
