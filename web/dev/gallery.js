@@ -4,7 +4,7 @@
 // Sections: terrain specimens (cover × relief at four zoom tiers), a synthetic landscape rendered by map.js
 // drawStatic (coast, lake, river, borders, cities), city tiles by population, water pieces, the static map layers
 // (roads, rail, ports, airports, forts, ranges, wonders, trade) on the landscape, every site glyph, citizen figures,
-// every icon, banners.
+// every icon beside usaciv's (the frozen copy in dev/usaciv/icons.js), banners.
 // Everything here is synthetic except the banners, which use real cities from data/cities.json.
 import { prepareWorld, applyLens, terrainColors } from "../js/world.js";
 import { resolveTables, COVER } from "../js/terrain.js";
@@ -15,6 +15,7 @@ import { drawCityTile, cityTileVisible, cityIsDot, cityClass } from "../js/rende
 import { drawOceanTexture, drawWaterGlyphs, drawRivers } from "../js/render/art/water.js";
 import { lodFor } from "../js/render/art/lod.js";
 import { drawIcon, ICON_IDS, ALIASES } from "../js/icons.js";
+import * as OLD from "./usaciv/icons.js";
 import { drawBanners } from "../js/render/banners.js";
 import { drawPort, drawAirport, drawTradeMarker, MODE_STYLE } from "../js/render/art/improvements.js";
 import { drawFort, drawWonder, drawPlaque, WONDER_MOTIFS, MOTIF_LABELS } from "../js/render/art/sites.js";
@@ -378,21 +379,29 @@ function renderWater() {
 function renderIcons() {
   const ids = ICON_IDS.filter((id) => !(id in ALIASES)).sort();
   const sec = section("icons", `Icons (${ids.length})`,
-    "Every icon in <code>icons.js</code> as drawn on the map by <code>drawIcon()</code>: medallions at 14, 20 and 32 px, then the bare glyph at 32 px. " +
-    "Aliases are left out.");
-  const cellW = 150, cellH = 64, perRow = Math.max(1, Math.floor((Math.min(window.innerWidth, 1800) - 60) / cellW));
+    "Every icon in <code>icons.js</code> as drawn on the map by <code>drawIcon()</code>: medallions at 14, 20 and 32 px, then the bare glyph at 32 px, " +
+    "with usaciv's glyph of the same id beside it, from the frozen copy in <code>dev/usaciv/icons.js</code>. Aliases are left out.");
+  const half = 150, cellW = half * 2, cellH = 64, perRow = Math.max(1, Math.floor((Math.min(window.innerWidth, 1800) - 60) / cellW));
   const rows = Math.ceil(ids.length / perRow);
   const ctx = makeCanvas(sec, cellW * perRow + 10, rows * cellH + 10);
+  const small = "10.5px ui-monospace, Menlo, monospace";
+  // One set's glyph at the gallery's sizes, in a half cell whose top left is (x, y).
+  const sizes = (draw, id, x, y) => {
+    let cx = x + 10;
+    for (const size of [14, 20, 32]) {
+      draw(ctx, id, cx, y + 22, size);
+      cx += size + 8;
+    }
+    draw(ctx, id, cx + 12, y + 22, 32, { medallion: false, color: "#f8f0d8" });
+  };
   ids.forEach((id, k) => {
     const x = (k % perRow) * cellW + 8, y = Math.floor(k / perRow) * cellH + 6;
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    let cx = x + 10;
-    for (const size of [14, 20, 32]) {
-      drawIcon(ctx, id, cx, y + 22, size);
-      cx += size + 8;
-    }
-    drawIcon(ctx, id, cx + 12, y + 22, 32, { medallion: false, color: "#f8f0d8" });
-    text(ctx, id, x + cellW / 2 - 8, y + 50, { color: dimColor(), font: "10.5px ui-monospace, Menlo, monospace" });
+    sizes(drawIcon, id, x, y);
+    text(ctx, id, x + half / 2 - 8, y + 50, { color: dimColor(), font: small });
+    if (!OLD.hasIcon(id)) return;
+    sizes(OLD.drawIcon, id, x + half, y);
+    text(ctx, "usaciv", x + half * 1.5 - 8, y + 50, { color: dimColor(), font: small });
   });
   // Resource medallions with the value-pip ring (map.js passes 1–5 pips from the site's size within its type).
   const pipIds = ["r-nuclear", "r-wind", "r-solar", "r-coal_mine", "r-oil"].filter((id) => ICON_IDS.includes(id));

@@ -1,9 +1,38 @@
-// Self-test cases for web/js/theme.js: waiting for the fonts, and the contrast of the palette.
+// Self-test cases for the look: web/js/theme.js (waiting for the fonts, the contrast of the palette) and the icon
+// set, which is redrawn in groups and checked against usaciv's, frozen in dev/usaciv/icons.js.
 // Each case is [name, fn(assert)]; assert(cond, msg) and assert.equal(a, b, msg) (deep, by JSON).
 import { fontsReady, contrast } from "../js/theme.js";
 import { ACCENTS } from "../js/ext/advisors/core/accents.js";
+import { ICONS } from "../js/icons.js";
+import * as OLD from "./usaciv/icons.js";
 
 const FACES = ['400 16px "A"', '400 16px "B"', '600 16px "B"'];
+
+// Every usaciv drawing as a whole, so a glyph copied under another id is caught too.
+const OLD_DRAWINGS = new Set(Object.values(OLD.ICONS).map((icon) => JSON.stringify(icon.paths)));
+
+/**
+ * The ids (aliases allowed) that are not yet our own: the drawing is missing, its whole paths list equals any usaciv
+ * glyph's, or one of its path strings is still among those of usaciv's glyph with the same id. `icons` is the live
+ * set unless a case passes another.
+ */
+export function stillUsaciv(ids, icons = ICONS) {
+  return ids.filter((id) => {
+    const icon = icons[id];
+    if (!icon) return true;
+    if (OLD_DRAWINGS.has(JSON.stringify(icon.paths))) return true;
+    const old = new Set((OLD.ICONS[id]?.paths || []).map((p) => p.d));
+    return icon.paths.some((p) => old.has(p.d));
+  });
+}
+
+// The first group redrawn: the five yields, the seven lens groups and the interface glyphs. y-gdp, people, book and
+// map are aliases of y-gold, pop, pedia and terrain, so the group holds 22 drawings under 26 ids.
+const GROUP_1 = [
+  "y-food", "y-production", "y-gold", "y-science", "y-culture", "y-gdp",
+  "g-people", "g-prosperity", "g-knowledge", "g-life", "g-land", "g-faith", "g-hazards",
+  "pop", "unemployment", "pedia", "search", "share", "help", "close", "resources", "terrain", "layers", "people", "book", "map",
+];
 
 export const cases = [
   ["fontsReady resolves at once without a font set", async (assert) => {
@@ -32,5 +61,17 @@ export const cases = [
     for (const [id, a] of Object.entries(ACCENTS)) {
       for (const k of ["color", "dark"]) assert(/^#[0-9a-f]{6}$/.test(a[k]), `${id}.${k} is ${a[k]}`);
     }
+  }],
+  ["stillUsaciv catches a missing, a copied and a kept drawing", (assert) => {
+    const own = { d: "M1 1h2v2H1Z" };
+    const icons = {
+      mine: { paths: [own] },
+      copied: OLD.ICONS["r-wind"], // usaciv's wind turbine under another id
+      close: { paths: [own, OLD.ICONS.close.paths[0]] }, // one of usaciv's own strokes left in
+    };
+    assert.equal(stillUsaciv(["mine", "copied", "close", "gone"], icons), ["copied", "close", "gone"]);
+  }],
+  ["glyphs: yields, lens groups and interface are redrawn", (assert) => {
+    assert.equal(stillUsaciv(GROUP_1), []);
   }],
 ];

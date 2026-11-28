@@ -2,8 +2,12 @@
 //
 // Every icon is drawn in a 24x24 box as one or more SVG path strings. Filled
 // paths use the even-odd rule, so a sub-path inside another one cuts a hole
-// (that is how flasks get empty glass, books get spines, etc.). Overlapping
-// solid parts are kept in separate path entries so they never cancel out.
+// (that is how the chest gets its keyhole and the cup shows the tone of its
+// inside). Overlapping solid parts are kept in separate path entries so they
+// never cancel out.
+//
+// The hand is an engraver's, after the woodcuts and hand-drawn maps of old books: a bold silhouette that reads at
+// 16px, the tone for a shaded side or a second figure, and a few engraved lines (0.8 to 1.1) for hatching and seams.
 //
 // Glyphs are two-tone. Each path entry is one of three layers, painted in this order:
 //   tone   (T / TS)  secondary parts (the person behind, smoke, a box's shaded side) at ~55% of the glyph colour
@@ -49,19 +53,35 @@ function rrect(x, y, w, h, r) {
   return `M${f(x + r)} ${f(y)}H${f(x + w - r)}a${r} ${r} 0 0 1 ${r} ${r}V${f(y + h - r)}a${r} ${r} 0 0 1 ${-r} ${r}H${f(x + r)}a${r} ${r} 0 0 1 ${-r} ${-r}V${f(y + r)}a${r} ${r} 0 0 1 ${r} ${-r}Z`;
 }
 
-function gear(cx, cy, teeth, rOut, rIn, hole) {
-  const pts = [];
-  const step = (Math.PI * 2) / teeth;
-  for (let i = 0; i < teeth; i++) {
-    const a = i * step - Math.PI / 2;
-    const t = step * 0.22; // half tooth width (angle)
-    const v = step * 0.30; // half valley shoulder
-    pts.push([cx + Math.cos(a - v) * rIn, cy + Math.sin(a - v) * rIn]);
-    pts.push([cx + Math.cos(a - t) * rOut, cy + Math.sin(a - t) * rOut]);
-    pts.push([cx + Math.cos(a + t) * rOut, cy + Math.sin(a + t) * rOut]);
-    pts.push([cx + Math.cos(a + v) * rIn, cy + Math.sin(a + v) * rIn]);
-  }
-  return poly(pts) + circle(cx, cy, hole);
+/** A pointed oval (a head of grain, a leaf): tips `len` apart along deg, `w` across at the middle. */
+function leaf(cx, cy, len, w, deg = 0) {
+  const a = (deg * Math.PI) / 180, ux = Math.cos(a), uy = Math.sin(a), h = len / 2;
+  const x1 = cx - ux * h, y1 = cy - uy * h, x2 = cx + ux * h, y2 = cy + uy * h;
+  // a quadratic's control point sits twice as far out as the curve's widest point
+  return `M${f(x1)} ${f(y1)}Q${f(cx - uy * w)} ${f(cy + ux * w)} ${f(x2)} ${f(y2)}Q${f(cx + uy * w)} ${f(cy - ux * w)} ${f(x1)} ${f(y1)}Z`;
+}
+
+/** An ear of grain centred on (cx, cy), its tip along deg: a plump oval with the seams between its kernels cut as chevrons. */
+function ear(cx, cy, len, w, deg) {
+  const a = 0.3 * w, h = 0.15 * len, t = 0.85;
+  const seam = (y0) => poly(rot([[-a, y0 - h / 2], [0, y0 + h / 2], [a, y0 - h / 2], [a, y0 - h / 2 - t], [0, y0 + h / 2 - t], [-a, y0 - h / 2 - t]], cx, cy, deg + 90));
+  return leaf(cx, cy, len, w, deg) + seam(0.2 * len) + seam(-0.05 * len);
+}
+
+/** A flame standing on (cx, base), h tall and w across, its tip leaning right and a lesser tongue on its left. */
+function flame(cx, base, h, w) {
+  const X = (u) => f(cx + u * w), Y = (v) => f(base - v * h);
+  return `M${X(0.08)} ${Y(1)}C${X(0.22)} ${Y(0.78)} ${X(0.5)} ${Y(0.62)} ${X(0.5)} ${Y(0.34)}C${X(0.5)} ${Y(0.12)} ${X(0.26)} ${Y(0)} ${X(0)} ${Y(0)}` +
+    `C${X(-0.26)} ${Y(0)} ${X(-0.5)} ${Y(0.12)} ${X(-0.5)} ${Y(0.36)}C${X(-0.5)} ${Y(0.54)} ${X(-0.36)} ${Y(0.66)} ${X(-0.22)} ${Y(0.76)}` +
+    `C${X(-0.2)} ${Y(0.62)} ${X(-0.12)} ${Y(0.54)} ${X(-0.02)} ${Y(0.52)}C${X(-0.08)} ${Y(0.7)} ${X(-0.02)} ${Y(0.86)} ${X(0.08)} ${Y(1)}Z`;
+}
+
+/** A crystal standing on (x, y), leaning deg: its lit left half and its shaded right half, h tall and 2·hw across. */
+function crystal(x, y, h, hw, deg = 0) {
+  return [
+    poly(rot([[-hw, 0], [-hw, 1.4 * hw - h], [0, -h], [0, 0]], x, y, deg)),
+    poly(rot([[0, 0], [0, -h], [hw, 1.4 * hw - h], [hw, 0]], x, y, deg)),
+  ];
 }
 
 /** Star polygon with n points, outer radius r, inner radius r·inner (first point straight up). */
@@ -90,14 +110,18 @@ const BOLT = (ox = 0, oy = 0, k = 1) =>
 const DROP = 'M12 2.2C12 2.2 4.8 10.4 4.8 15.2a7.2 7.2 0 0 0 14.4 0C19.2 10.4 12 2.2 12 2.2Z';
 const FLAME = 'M12.6 1.8c.4 3.6 5.9 6.2 5.9 12.4a6.5 6.5 0 0 1-13 0c0-3.2 1.8-5.4 3.1-6.6-.1 2.2.8 3.6 2 4-.6-3.6.3-7.1 2-9.8Z';
 
-const PERSON_A = [
-  F(circle(8.6, 7.2, 3.3)),
-  F('M2.4 20.5v-1.2a6.2 6.2 0 0 1 12.4 0v1.2Z'),
-];
-const PERSON_B = [
-  F(circle(17.2, 8.4, 2.7)),
-  F('M16.1 20.5v-1.6c0-1.9-.6-3.7-1.7-5a5.2 5.2 0 0 1 7.2 4.8v1.8Z'),
-];
+/** One of the folk, full length: a head over a cloak that widens to the hem; k scales the head and the cloak, hat adds a brimmed hat. */
+function folk(cx, top, bottom, k = 1, hat = false) {
+  const r = 2.7 * k, sy = top + 2 * r + 0.7 * k, sw = 3.3 * k, hw = 4.7 * k, cy = top + r, by = cy - 0.35 * r;
+  return [
+    circle(cx, cy, r),
+    `M${f(cx - sw)} ${f(sy + 2.6 * k)}C${f(cx - sw)} ${f(sy + 0.6 * k)} ${f(cx - 2 * k)} ${f(sy)} ${f(cx)} ${f(sy)}` +
+      `C${f(cx + 2 * k)} ${f(sy)} ${f(cx + sw)} ${f(sy + 0.6 * k)} ${f(cx + sw)} ${f(sy + 2.6 * k)}` +
+      `L${f(cx + hw)} ${f(bottom)}Q${f(cx)} ${f(bottom + 1.2 * k)} ${f(cx - hw)} ${f(bottom)}Z`,
+    ...(hat ? [`M${f(cx - 1.75 * r)} ${f(by)}Q${f(cx)} ${f(by + 0.75 * r)} ${f(cx + 1.75 * r)} ${f(by)}Q${f(cx + 1.1 * r)} ${f(by - 0.45 * r)} ${f(cx + 0.8 * r)} ${f(by - 0.4 * r)}` +
+      `C${f(cx + 0.85 * r)} ${f(cy - 1.55 * r)} ${f(cx - 0.85 * r)} ${f(cy - 1.55 * r)} ${f(cx - 0.8 * r)} ${f(by - 0.4 * r)}Q${f(cx - 1.1 * r)} ${f(by - 0.45 * r)} ${f(cx - 1.75 * r)} ${f(by)}Z`] : []),
+  ];
+}
 
 const HOUSE = 'M12 2.6L22.4 11.6H19.4V21.4H14.4V15.4H9.6V21.4H4.6V11.6H1.6Z';
 
@@ -105,151 +129,221 @@ const HOUSE = 'M12 2.6L22.4 11.6H19.4V21.4H14.4V15.4H9.6V21.4H4.6V11.6H1.6Z';
 const RAW = {
   // ---- yields
   'y-food': {
+    // Harvest: a sheaf of wheat bound at the waist, its heads in a crown, the back stalks spread in the second tone
     bg: '#4f7a22',
     paths: [
-      T('M12 21.6C8.7 21.1 6.6 18.8 6 15.9c2.8.6 5 2.5 6 5.7Z'),
-      T('M12 21.6c3.3-.5 5.4-2.8 6-5.7-2.8.6-5 2.5-6 5.7Z'),
-      S('M12 22V7.5', 1.6),
-      F(ellipse(12, 4.6, 1.6, 2.8)),
-      F(ellipse(9.9, 8.8, 2.9, 1.5, 55)),
-      F(ellipse(14.1, 8.8, 2.9, 1.5, 125)),
-      F(ellipse(9.9, 12.8, 2.9, 1.5, 55)),
-      F(ellipse(14.1, 12.8, 2.9, 1.5, 125)),
-      F(ellipse(9.9, 16.8, 2.9, 1.5, 55)),
-      F(ellipse(14.1, 16.8, 2.9, 1.5, 125)),
+      T('M10.6 15.4C9.4 18 7.2 20.2 4.2 21.4c2 .9 4.8 1.2 7.8 1.2s5.8-.3 7.8-1.2c-3-1.2-5.2-3.4-6.4-6Z'),
+      F('M10.4 14.4C10.2 16.8 8.8 19.4 6.4 21.4Q7.6 22.6 9.2 22Q10.6 22.8 12 22.1Q13.4 22.8 14.8 22Q16.4 22.6 17.6 21.4C15.2 19.4 13.8 16.8 13.6 14.4Z'),
+      S('M12 8.4V12.6M10 9L11.2 12.6M14 9L12.8 12.6M8.3 10.8L10.6 12.8M15.7 10.8L13.4 12.8', 1.6),
+      F(ear(6.4, 8.4, 6, 3.1, -128)), F(ear(17.6, 8.4, 6, 3.1, -52)),
+      F(ear(9, 5.8, 6.6, 3.2, -108)), F(ear(15, 5.8, 6.6, 3.2, -72)),
+      F(ear(12, 4.8, 7, 3.3, -90)),
+      F('M8.8 12.3Q12 13.1 15.2 12.3V14.5Q12 15.3 8.8 14.5Z'),
+      D('M9.2 14.5Q12 15.3 14.8 14.5', 0.9),
+      D('M11.3 15.6c-.3 2.2-1.2 4.2-2.6 5.8M12.7 15.6c.3 2.2 1.2 4.2 2.6 5.8', 0.9),
     ],
   },
   'y-production': {
+    // Craft: a smith's hammer raised over an anvil, a spark between them
     bg: '#7a4a24',
-    paths: [F(gear(12, 12, 8, 10.4, 7.6, 3.2)), D(circle(12, 12, 5.5), 1.2)],
+    paths: [
+      T(star(20.4, 9.2, 2.2, 0.3, 4)),
+      F('M2 12.3Q4.8 11.8 7.6 11.8H20.8V14.2Q17.4 14.4 16.4 16.4V18.4Q17.6 19.4 20.2 20.2V21.8H15.2Q13.5 19.8 11.8 21.8H6.6V20.2Q9.4 19.4 10.6 18.4V16.6Q9.4 14.6 6.4 14Q4 13.4 2 12.3Z'),
+      S('M15.2 5.2L7.2 10.4', 2.2),
+      F(poly(rot([[3.6, -1.8], [-1.4, -1.6], [-3.6, -0.5], [-3.6, 0.5], [-1.4, 1.6], [3.6, 1.8]], 16, 4.6, 56.3))),
+      D('M3.6 12.9Q6 13.7 8.6 13.8H20.4', 0.9),
+    ],
   },
   'y-gold': {
+    // Gold: a heap of coins at the foot of a cup; the inside of the cup shows in the tone
     bg: '#9a7414',
     paths: [
-      F(ellipse(12, 5, 8, 2.6) + ellipse(12, 5, 4.2, 1.1)),
-      F('M4 6.8A8 2.6 0 0 0 20 6.8V9.6A8 2.6 0 0 1 4 9.6Z'),
-      F('M4 11.4A8 2.6 0 0 0 20 11.4V14.2A8 2.6 0 0 1 4 14.2Z'),
-      F('M4 16A8 2.6 0 0 0 20 16V18.8A8 2.6 0 0 1 4 18.8Z'),
-      D(ellipse(12, 5, 6.2, 1.85), 0.9),
-      D('M7 8.9v1.4M12 9.5v1.4M17 8.9v1.4M7 13.5v1.4M12 14.1v1.4M17 13.5v1.4', 0.9),
+      T(ellipse(17, 3, 3.9, 0.8)),
+      F('M12.4 3C12.4 2.2 14.4 1.8 17 1.8S21.6 2.2 21.6 3C21.6 7 19.8 9.2 17.7 9.8V11C18.5 11.2 18.5 12.4 17.7 12.6V14C19.4 14.3 20.6 15 21 16H13C13.4 15 14.6 14.3 16.3 14V12.6C15.5 12.4 15.5 11.2 16.3 11V9.8C14.2 9.2 12.4 7 12.4 3Z' +
+        ellipse(17, 3, 3.9, 0.8)),
+      F('M1.6 21.8C1.4 19.8 2.6 18.4 4.2 18 4.4 16.4 5.8 15.2 7.4 15.2 8 13.8 9.4 13 10.8 13.4 12.4 13.8 13.2 15 13.2 16.4 14.8 16.6 16 17.6 16.2 19 17.6 19.2 18.6 20.2 18.6 21.8Z' +
+        ellipse(6.2, 19, 2.4, 1.5, -10) + ellipse(6.2, 19, 1.75, 0.9, -10) +
+        ellipse(10.4, 16.3, 2.3, 1.4, -10) + ellipse(10.4, 16.3, 1.65, 0.8, -10) +
+        ellipse(13.6, 19.8, 2.3, 1.4, -10) + ellipse(13.6, 19.8, 1.65, 0.8, -10)),
+      D('M20 5.2C19.6 7.2 18.8 8.4 17.8 9', 0.9),
     ],
   },
   'y-science': {
+    // Lore: an open book with a quill standing behind its right page
     bg: '#245d92',
     paths: [
-      F('M8.6 1.8h6.8v2.2h-1.2v5.2l6.1 10.3a2 2 0 0 1-1.7 3H5.4a2 2 0 0 1-1.7-3L9.8 9.2V4H8.6Z' +
-        'M11.9 4h.2v5.8l2.9 4.9H9l2.9-4.9Z'),
-      T(circle(11.2, 13, 0.85) + circle(12.5, 11.5, 0.55)),
-      D('M6.4 18.6h11.2', 1),
+      T('M1.2 9.6V21.2C4.6 20.6 9 21 12 22.6 15 21 19.4 20.6 22.8 21.2V9.6Z'),
+      F('M14.6 10.6C15 7.4 17.4 3.4 21.8 1.2 21.8 4.6 20 7.8 16.4 9.6Z'),
+      F('M2 8.6C5.4 6.8 9.4 7.2 11.4 9.4V20.8C9 19 5.4 18.6 2 19.8Z'),
+      F('M22 8.6C18.6 6.8 14.6 7.2 12.6 9.4V20.8C15 19 18.6 18.6 22 19.8Z'),
+      D('M4.2 11.4C6 10.6 7.8 10.6 9.4 11.6M4.2 14.2C6 13.4 7.8 13.4 9.4 14.4M4.2 17C6 16.2 7.8 16.2 9.4 17.2M14.6 14.4C16.2 13.4 18 13.4 19.8 14.2M14.6 17.2C16.2 16.2 18 16.2 19.8 17', 0.9),
+      D('M15.4 9.8C16.8 6.8 18.8 4 21.4 1.8', 0.8),
     ],
   },
   'y-culture': {
+    // Song: a harp, the neck curving over its strings, the strings in the tone
     bg: '#6a3488',
     paths: [
-      F('M3.6 3.6C9 1.8 15 1.8 20.4 3.6c.5 9.4-2.6 16.6-8.4 18.6C6.2 20.2 3.1 13 3.6 3.6Z' +
-        ellipse(8.4, 9.2, 2.2, 1.3, 15) + ellipse(15.6, 9.2, 2.2, 1.3, -15) +
-        'M7.4 13.8Q12 19.6 16.6 13.8Q12 16.2 7.4 13.8Z'),
-      D('M6.2 6.6q2-1.1 4-.1M17.8 6.6q-2-1.1-4-.1', 1.1),
+      TS('M7.8 4.6V19.4M10.9 5.4V15.8M14 5.4V12.2M17 4.6V8.6', 1.6),
+      S('M4.6 3.8C3.4 9.6 3.6 15.4 5.2 20.6', 2.2),
+      S('M5 3.4C8.6 1.8 10.6 5.6 14.2 4.8S18.8 2.4 20.6 4.2', 2.2),
+      F(circle(4.2, 3.2, 1.8)),
+      F('M19.4 5.4C21 4.8 22.4 6 21.6 7.6L10.6 21.8H5.6Z'),
+      F('M3.4 20.4H11.4V22.2H3.4Z'),
+      D('M17 9.8L9.4 19.2', 0.9),
     ],
   },
 
   // ---- UI
-  pop: { bg: '#2f4a6b', paths: [...PERSON_B.map((p) => T(p.d)), ...PERSON_A] },
+  pop: {
+    // Folk: two of the folk side by side, the second in the tone behind
+    bg: '#2f4a6b',
+    paths: [
+      ...folk(16.2, 3.8, 21.4, 0.92).map(T),
+      ...folk(8.2, 3.4, 21.8, 1, true).map(F),
+      D('M10.4 13.6c.7 2.4.8 5 .4 7.6', 0.9),
+    ],
+  },
   unemployment: {
+    // Idle hands: a pair of work gloves hung up on a peg rail
     bg: '#6b3a2f',
     paths: [
-      TS('M8.8 7.4V5.6a1.4 1.4 0 0 1 1.4-1.4h3.6a1.4 1.4 0 0 1 1.4 1.4v1.8', 2.2),
-      D('M3.4 11.8h6M14.6 11.8h6', 1),
-      F(rrect(2.4, 7.4, 19.2, 13.6, 2) + poly([[10.8, 9.6], [13.2, 9.6], [13.2, 13.6], [16, 13.6], [12, 18.6], [8, 13.6], [10.8, 13.6]])),
+      T('M19.6 6H12.8V9.6H13.2V18C13.2 20.8 14.4 22.4 16.2 22.4S19.2 20.8 19.2 18V15.8C20.4 16.8 21.6 16.8 21.8 15.6 22 13.6 21 12 19.2 11.6V9.6H19.6Z'),
+      S('M2.4 3H21.6', 2.2),
+      S('M7.8 3V5M16.2 3V6', 1.6),
+      F('M4.4 5H11.2V8.6H10.8V17C10.8 19.8 9.6 21.4 7.8 21.4S4.8 19.8 4.8 17V14.8C3.6 15.8 2.4 15.8 2.2 14.6 2 12.6 3 11 4.8 10.6V8.6H4.4Z'),
+      D('M6.8 21V18.2M8.8 21V18.2M4.8 8.6H10.8', 0.9),
     ],
   },
   pedia: {
+    // the Almanac, a great bound book: clasps across a thick fore-edge, the leaves in the tone
     bg: '#5a3d22',
     paths: [
-      F('M1.8 5.2c3.2-1.6 6.6-1.6 9.4.6V21c-2.8-1.8-6.2-1.9-9.4-.6Z'),
-      F('M22.2 5.2c-3.2-1.6-6.6-1.6-9.4.6V21c2.8-1.8 6.2-1.9 9.4-.6Z'),
-      D('M3.8 8.4c1.8-.6 3.6-.5 5.4.4M3.8 11.6c1.8-.6 3.6-.5 5.4.4M3.8 14.8c1.8-.6 3.6-.5 5.4.4' +
-        'M20.2 8.4c-1.8-.6-3.6-.5-5.4.4M20.2 11.6c-1.8-.6-3.6-.5-5.4.4M20.2 14.8c-1.8-.6-3.6-.5-5.4.4', 1),
+      T('M16.8 3.4H20.2V20.6H16.8Z'),
+      F('M20 2.4H20.8Q21.6 2.4 21.6 3.2V20.8Q21.6 21.6 20.8 21.6H20Z'),
+      F('M3.2 2.2H17.4V21.8H3.2Q2.4 21.8 2.4 21V3Q2.4 2.2 3.2 2.2Z'),
+      F('M15.6 6H21.6V8.4H15.6Z' + 'M15.6 15.6H21.6V18H15.6Z'),
+      D('M4.6 2.6V21.4', 0.9),
+      D(poly([[10.6, 8.2], [13.2, 12], [10.6, 15.8], [8, 12]]), 0.9),
+      D('M18 3.8V5.6M18 8.8V15.2M18 18.4V20.2M19.2 3.8V5.6M19.2 8.8V15.2M19.2 18.4V20.2', 0.8),
     ],
   },
-  search: { paths: [T(circle(10, 10, 5)), S(circle(10, 10, 6.2), 2.6), S('M14.8 14.8L20.8 20.8', 3.4)] },
-  share: {
+  search: {
+    // a reading glass with a turned handle, a glint on the glass
     paths: [
-      TS('M17.6 5.4L6.4 12L17.6 18.6', 2.2),
-      F(circle(18, 5, 3)), F(circle(6, 12, 3)), F(circle(18, 19, 3)),
+      T(circle(9.6, 9.6, 5.6)),
+      F(circle(9.6, 9.6, 7.6) + circle(9.6, 9.6, 5.6)),
+      F(poly(rot([[7.2, -1.9], [8.8, -1.9], [8.8, -1.2], [9.8, -1.2], [9.8, -1.6], [15.2, -2.1], [16, -1.7], [16.5, -0.9],
+        [16.6, 0], [16.5, 0.9], [16, 1.7], [15.2, 2.1], [9.8, 1.6], [9.8, 1.2], [8.8, 1.2], [8.8, 1.9], [7.2, 1.9]], 9.6, 9.6, 45))),
+      S('M6.2 8.6A3.6 3.6 0 0 1 8.6 6.2', 1.6),
+    ],
+  },
+  share: {
+    // an arrow loosed up and away, fletched in the tone
+    paths: [
+      T(poly(rot([[0.6, 0.5], [4.8, 0.5], [3.8, 2.7], [-0.4, 2.9]], 4.6, 19.4, -75.2)) +
+        poly(rot([[0.6, -0.5], [4.8, -0.5], [3.8, -2.7], [-0.4, -2.9]], 4.6, 19.4, -75.2))),
+      S('M4.6 19.4C6.4 12.6 10.6 8.2 16.6 7', 2.2),
+      F(poly([[22.6, 5.8], [14.9, 3.7], [17.4, 6.9], [16.4, 10.8]])),
     ],
   },
   help: {
+    // a question mark cut in the old way, swelling on its bow, with a lozenge for its point
     paths: [
-      S('M8.4 8.6a3.7 3.7 0 1 1 5.4 3.3c-1.1.6-1.8 1.4-1.8 2.6v1', 2.8),
-      F(circle(12, 19.6, 1.8)),
+      F('M5.4 7.8C5.4 4.2 8.4 2 12.2 2 16.4 2 19 4.6 19 7.6 19 10.6 16.6 12 14.6 13 13.6 13.6 13.4 14.4 13.4 15.6H10.8' +
+        'C10.8 13.6 11.4 12.4 13 11.2 14.8 9.8 15.4 8.8 15.4 7.4 15.4 5.6 14.2 4.4 12 4.4 10.2 4.4 9.2 5.4 9 6.4' +
+        'C9.6 6.8 9.8 7.4 9.8 8 9.8 9.2 8.8 10 7.6 10 6.2 10 5.4 9 5.4 7.8Z'),
+      F(poly([[12.1, 17.2], [14.3, 19.5], [12.1, 21.8], [9.9, 19.5]])),
     ],
   },
-  close: { paths: [S('M5.5 5.5L18.5 18.5M18.5 5.5L5.5 18.5', 3.2)] },
+  close: {
+    // two tapered strokes crossed, as a quill makes them
+    paths: [45, -45].map((a) => F(poly(rot([[-9.4, -0.9], [-8.4, -1.4], [0, -2], [8.4, -1.4], [9.4, -0.9], [9.7, 0],
+      [9.4, 0.9], [8.4, 1.4], [0, 2], [-8.4, 1.4], [-9.4, 0.9], [-9.7, 0]], 12, 12, a)))),
+  },
   resources: {
+    // the riches under the land: crystals breaking out of a rock, lit on one face and shaded on the other
     bg: '#2c5f6b',
     paths: [
-      T('M8.2 10.6h7.6L12 17.2Z'),
-      F('M7 3h10l5 6-10 12.4L2 9Z' + 'M3.7 8.3h16.6v1.2H3.7Z' + 'M8.2 10.6h7.6L12 17.2Z'),
-      D('M9.4 3.4L8 8.2M14.6 3.4L16 8.2M12 3.4V8.2', 0.9),
+      ...[[11.6, 19.4, 16.6, 3.1, -4], [17, 19.8, 10.6, 2.5, 26], [6.4, 19.8, 9.4, 2.4, -30]].flatMap(([x, y, h, w, a]) => {
+        const [lit, shade] = crystal(x, y, h, w, a);
+        return [T(shade), F(lit)];
+      }),
+      F('M2.4 22C2.6 19.8 4.2 18.6 6.4 18.8 8 17.8 10.6 17.8 12.4 18.6 14.6 17.6 17.6 17.8 19.2 19 20.8 19.2 21.8 20.4 21.6 22Z'),
+      D('M6.6 20.4l1.6.8M14.8 20.2l1.4-.6', 0.9),
     ],
   },
   terrain: {
+    // a map: a sheet unrolled between its two rods, mountains and a river left in ink
     bg: '#4e6a2e',
     paths: [
-      F('M2 6l6-2.2 8 2.2 6-2.2v14.4l-6 2.2-8-2.2-6 2.2Z' +
-        'M7.4 4.2h1.2V18h-1.2Z' + 'M15.4 6.2h1.2V20h-1.2Z'),
-      D('M3.6 15.4l2.6-2.4 2.6 1.6 3.4-4.2 2.6 1.4 3.6-3.6', 1.1),
+      T(rrect(1.6, 1.8, 20.8, 3, 1.5) + rrect(1.6, 19.2, 20.8, 3, 1.5)),
+      F('M3.4 5.2H20.6V18.8H3.4Z' + poly([[5, 12.6], [8.4, 6.8], [11.8, 12.6]]) + poly([[12.2, 12.6], [14.8, 8.6], [17.4, 12.6]]) +
+        'M4.8 16.6C8 15 10.4 17.6 13.6 15.8 15.4 14.8 17.2 14.2 19.2 14.2V15.4C17.4 15.4 16 16 14.2 17 10.6 19.2 8 16.4 4.8 17.8Z'),
     ],
   },
   layers: {
+    // the lenses are seeing-stones: a stone on its stand, the stand in the tone, mist turning inside
     paths: [
-      F('M12 2.6L22 7.8 12 13 2 7.8Z'),
-      S('M2.6 12.2L12 17.1L21.4 12.2', 2.2),
-      TS('M2.6 16.4L12 21.3L21.4 16.4', 2.2),
+      T('M7.4 15.6Q12 18.4 16.6 15.6L15.2 18.8H8.8Z' + 'M5.2 21.8C5.2 20 6.6 19.4 8.6 19.4H15.4C17.4 19.4 18.8 20 18.8 21.8Z'),
+      F(circle(12, 9.4, 7.4)),
+      D('M7.8 8C9.4 5.6 13.4 6.2 13 8.8 12.6 11.4 16 12 16.8 9.6', 1),
     ],
   },
 
   // ---- lens groups
   'g-people': {
+    // Folk: a family, two grown and a child, one grown figure in the tone behind
     bg: '#2f4a6b',
     paths: [
-      T(circle(5.4, 9.6, 2.3)), T('M1.2 20.5v-1.4a4.2 4.2 0 0 1 6.4-3.6 7 7 0 0 0-1.4 5Z'),
-      T(circle(18.6, 9.6, 2.3)), T('M22.8 20.5v-1.4a4.2 4.2 0 0 0-6.4-3.6 7 7 0 0 1 1.4 5Z'),
-      F(circle(12, 7.2, 3.3)), F('M5.8 20.5v-1.2a6.2 6.2 0 0 1 12.4 0v1.2Z'),
+      ...folk(15.6, 2, 21.2, 0.95).map(T),
+      ...folk(7, 3.4, 21.8, 0.95, true).map(F),
+      ...folk(16.4, 10, 22, 0.66).map(F),
+      D('M9.1 13.8c.6 2.4.7 4.8.3 7.2', 0.9),
     ],
   },
   'g-prosperity': {
+    // Hearth and hoard: an iron-bound chest seen from the corner, its end in the tone, a keyhole in front
     bg: '#7a5a14',
     paths: [
-      T('M3 15h3.6v6H3Z' + 'M8.8 12h3.6v9H8.8Z' + 'M14.6 9h3.6v12h-3.6Z'),
-      S('M3 10.6L9 5.6L12.6 8L19.6 2.8', 2.2),
-      F(poly([[21.6, 1.4], [21.2, 6.6], [16.6, 3.2]])),
+      T('M16.4 10.2C16.4 8.2 17.5 6.1 18.8 5.4 20.1 4.7 21.2 5.8 21.2 7.8Z' + 'M16.4 10.8L21.2 8.4V17.8L16.4 20.2Z'),
+      F('M2.4 10.2C2.4 8.2 3.5 6.1 4.8 5.4H18.8C17.5 6.1 16.4 8.2 16.4 10.2Z'),
+      F('M2.4 10.8H16.4V21.8H13.8V20.6H5V21.8H2.4Z' + 'M9.4 12.4A1.3 1.3 0 0 1 10.1 14.8L10.6 17.2H8.2L8.7 14.8A1.3 1.3 0 0 1 9.4 12.4Z'),
+      D('M6.2 5.8V20.4M12.6 5.8V20.4', 1),
+      D('M18 13.4v5.6M19.8 12.6v5.4', 0.8),
     ],
   },
   'g-knowledge': {
+    // Lore: a scholar's oil lamp burning on a closed book, the book in the tone
     bg: '#245d92',
     paths: [
-      F('M12 1.8a7 7 0 0 0-4.2 12.6v2.4h8.4v-2.4A7 7 0 0 0 12 1.8Z' + 'M11.1 15.6V11h-1.6V9.6h5V11h-1.6v4.6Z'),
-      T(rrect(8.2, 18, 7.6, 1.8, 0.6)), T(rrect(9.4, 20.6, 5.2, 1.8, 0.6)),
-      D('M9.6 4.6a4.4 4.4 0 0 0-1.6 2.6', 1),
+      T('M3.4 18.2H20.2V21.8H3.4C2.4 21.8 1.8 21 1.8 20S2.4 18.2 3.4 18.2Z'),
+      S('M4.6 10.6C1.6 9.8 1.4 15 4.4 15.2', 2.2),
+      F('M3 12.6C3 10 6.6 8.8 10.4 9 13.8 9.2 16.6 10.2 19 11.4H20.4C18.4 13.4 15.8 15.4 11.8 15.8 7.4 16.2 3 15.4 3 12.6Z' + ellipse(9.8, 10.6, 1.8, 0.6)),
+      F('M8 16.2H14.4L15.4 17.6H7Z'),
+      F(flame(19.2, 10, 8.6, 5)),
+      D('M5.8 13.8C8.6 14.8 12.2 14.8 15.2 13.8M4.6 20H19.6', 0.9),
     ],
   },
   'g-life': {
+    // Days: the sun with its rays, the crescent moon in the tone behind
     bg: '#2e6b5a',
     paths: [
-      T(circle(12, 12, 7.9)),
-      F(circle(12, 12, 10) + circle(12, 12, 7.8)),
-      S('M12 6.6V12L15.8 14.4', 2.2),
-      F(circle(12, 12, 1.4)),
+      T('M8.4 9.6A6.6 6.6 0 1 0 15.6 19.2 5.2 5.2 0 0 1 8.4 9.6Z'),
+      F(circle(14, 9.6, 4.2) + [0, 1, 2, 3, 4, 5, 6, 7].map((k) => {
+        const a = (k * Math.PI) / 4 - Math.PI / 2, r1 = 5.6, r2 = k % 2 ? 7.6 : 8.8, w = 0.26;
+        return poly([[14 + r1 * Math.cos(a - w), 9.6 + r1 * Math.sin(a - w)], [14 + r2 * Math.cos(a), 9.6 + r2 * Math.sin(a)], [14 + r1 * Math.cos(a + w), 9.6 + r1 * Math.sin(a + w)]]);
+      }).join('')),
+      D(circle(14, 9.6, 2.6), 0.9),
     ],
   },
   'g-land': {
+    // Land: mountains drawn in profile as a map-maker draws them, hatched on the shaded side, a farther peak in the gap
     bg: '#4e6a2e',
     paths: [
-      T(circle(17.6, 4.8, 2.4)),
-      F('M1.4 20.6L8.8 7.6L13.2 14.4L16.2 10.2L22.6 20.6Z'),
-      D('M6.4 11.8l1.6 1.2 1.4-1.3 1.6 1.4M14.6 12.6l1.6 1.2 1.4-.9', 1),
+      T(poly([[8.6, 15], [12.6, 5.6], [16.8, 15]])),
+      F('M1.2 20.4C3.6 16.8 5.6 11.6 8.2 3.2 9.6 7.4 11 10.8 12.6 13.4 13.6 11.6 14.8 9.8 16.4 7.8 18.4 12 20.4 16.8 22.8 20.4Z'),
+      D('M9.4 6.8l-1.4 2.2M10.4 9.2l-1.4 2.2M11.6 11.4l-1.4 2.2M17.4 10.2l-1.2 2M18.6 12.6l-1.2 2M19.8 15l-1.2 2', 0.9),
     ],
   },
 
@@ -882,24 +976,26 @@ const RAW = {
   },
   // lens groups (ui/lenses.js and ui/pedia.js look up `g-<group id>`)
   'g-faith': {
+    // Faith: a lit candle in its holder, the glow in the tone; plain on purpose, as its lenses keep their real names
     bg: '#5a3a7a',
     paths: [
-      // a generic meeting house: steps, a peaked roof, a round window; no single tradition's symbol
-      T(rrect(2.4, 19.6, 19.2, 2.6, 0.6)),
-      F('M3.6 19.6V10.4L12 3l8.4 7.4v9.2h-5.6v-4.8a2.8 2.8 0 0 0-5.6 0v4.8Z' + circle(12, 9.6, 1.7)),
-      D('M12 3V1.2', 1.4),
+      T(circle(12, 6.4, 4.6)),
+      F(flame(12, 9.8, 8.6, 5.4)),
+      S('M12 10.4V12', 1.6),
+      F('M9.4 13Q9.4 12.2 10.2 12.2H13.8Q14.6 12.2 14.6 13V19.4H9.4V16.6Q8.6 16.4 8.6 15.4V14Q8.6 13.4 9.4 13Z'),
+      F('M4.6 19.8H19.4C19.4 21.2 16 22.2 12 22.2S4.6 21.2 4.6 19.8Z'),
+      S('M19 19.8C21.6 19.8 22.4 17.4 21 16.4 19.8 15.6 18.4 16.6 18.8 18', 1.6),
+      D('M13.4 13.6V18.6', 0.9),
     ],
   },
   'g-hazards': {
+    // Perils: a storm, the cloud in the tone, the lightning in front, rain driving
     bg: '#5a4a6a',
     paths: [
-      // a storm swirl
-      T(circle(12, 12, 9.6)),
-      F(circle(12, 12, 3.6) + circle(12, 12, 1.6)),
-      S('M12 8.4C12.4 4.4 15.6 2 20.4 2.6', 2.4),
-      S('M12 15.6C11.6 19.6 8.4 22 3.6 21.4', 2.4),
-      S('M15.6 12C19.6 12.4 22 15.6 21.4 20.4', 1.6),
-      S('M8.4 12C4.4 11.6 2 8.4 2.6 3.6', 1.6),
+      T('M4.6 13.4C1.8 13.4 1.2 9.2 4.2 8.8 4.6 5.6 8.6 4.2 10.6 6.6 11.8 3 17.4 2.6 18.4 7 21.8 6.8 23.2 11.4 19.8 13.4Z'),
+      TS('M5 15.6l-1.4 3M7.6 15.8l-1.4 3M19.6 15.6l-1.4 3', 1.6),
+      F(poly([[11.6, 8.6], [16.8, 8.6], [14.2, 13.4], [17.4, 13.4], [9, 23], [11.2, 15.8], [8.2, 15.8]])),
+      D('M4.4 11.8h5M17.8 11.8h2.8', 0.8),
     ],
   },
 };

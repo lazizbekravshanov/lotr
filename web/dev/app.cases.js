@@ -2,6 +2,7 @@
 // cover what the pure self-test (lore.cases.js) cannot: what each screen shows after the Names switch, the
 // address-bar keys, and the realm and lens rules of the real tongue.
 // Each case is [name, async fn(assert, {open})]; open(hash) loads a fresh copy of the site and resolves {app, win, doc}.
+import { hasIcon } from "../js/icons.js";
 
 const NYC = "35620"; // New York: Fornost Erain in the legend tongue
 const PHILLY = "37980"; // Philadelphia: Michel Delving
@@ -27,6 +28,17 @@ function pressNames(doc) {
   b.click();
 }
 const advisorUp = (app, doc) => app.mode === "advisor" && app.advisors.data() && doc.querySelector(".adv-body") && !doc.querySelector(".adv-loading");
+// Every string `icon` field anywhere in a data file.
+function iconFields(o, out = []) {
+  if (Array.isArray(o)) for (const v of o) iconFields(v, out);
+  else if (o && typeof o === "object") {
+    for (const [k, v] of Object.entries(o)) {
+      if (k === "icon" && typeof v === "string") out.push(v);
+      else iconFields(v, out);
+    }
+  }
+  return out;
+}
 
 export const cases = [
   ["address bar: names, realm and unknown values", async (assert, { open }) => {
@@ -177,5 +189,17 @@ export const cases = [
     assert.equal(JSON.stringify(app.fonts.failed), "[]", "no canvas face failed");
     assert(app.fonts.loaded.length > 0, "fontsReady reported its faces");
     assert(doc.fonts.check('16px "IM Fell English SC"'), "IM Fell English SC is loaded");
+  }],
+
+  ["every icon id the data names has a drawing", async (assert, { open }) => {
+    const { app } = await open("");
+    const data = { nation: app.data.nation, lenses: app.data.lenses, resources: app.data.resources, districts: await app.loadData("districts") };
+    const missing = [];
+    for (const [name, file] of Object.entries(data)) {
+      const ids = iconFields(file);
+      assert(ids.length > 0, `the ${name} data names icons`);
+      missing.push(...ids.filter((id) => !hasIcon(id)).map((id) => `${name}: ${id}`));
+    }
+    assert.equal(missing, []);
   }],
 ];
