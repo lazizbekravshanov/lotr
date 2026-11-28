@@ -95,6 +95,66 @@ TEXT_PAIRS = [
 ]
 
 
+# Rules whose `color` paints no text, with the reason each is exempt from the contrast check.
+RULE_CONTRAST_EXEMPT = {}
+
+
+def lum(h):
+    c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+
+
+def ratio(a, b):
+    hi, lo = sorted((lum(a), lum(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def split_top(text):
+    """Splits on commas outside brackets."""
+    parts, depth, cur = [], 0, ""
+    for ch in text:
+        depth += (ch == "(") - (ch == ")")
+        if ch == "," and depth == 0:
+            parts.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    return parts + [cur.strip()]
+
+
+def resolve(value, tokens):
+    """A CSS colour as #rrggbb, or None when it is not opaque or not a colour this test knows."""
+    value = value.strip()
+    if value.startswith("var("):
+        return resolve(tokens.get(value[4:-1].split(",")[0].strip()), tokens) if value[4:-1].split(",")[0].strip() in tokens else None
+    if re.fullmatch(r"#[0-9a-fA-F]{6}", value):
+        return value.lower()
+    m = re.fullmatch(r"color-mix\(in srgb,\s*(.*)\)", value)
+    if not m:
+        return None
+    (a, b) = split_top(m.group(1))
+    pa = re.fullmatch(r"(.*?)\s+([\d.]+)%", a)
+    ca, cb = resolve(pa.group(1), tokens), resolve(b, tokens)
+    if not (ca and cb):
+        return None
+    p = float(pa.group(2)) / 100
+    return "#" + "".join("%02x" % round(int(ca[i:i + 2], 16) * p + int(cb[i:i + 2], 16) * (1 - p)) for i in (1, 3, 5))
+
+
+def background_stops(value, tokens):
+    """The opaque colours a background value paints; stops with alpha or that are not colours are skipped."""
+    m = re.fullmatch(r"(?:linear|radial)-gradient\((.*)\)", value.strip())
+    parts = split_top(m.group(1))[1:] if m else [value]
+    stops = []
+    for part in parts:
+        part = re.sub(r"\s+\d+(\.\d+)?%$", "", part.strip())
+        c = resolve(part, tokens)
+        if c:
+            stops.append(c)
+    return stops
+
+
 def main_chrome_files():
     """The files wearing the palette so far. Task 4 adds the City View and the Advisors."""
     files = [WEB / "index.html", WEB / "css" / "style.css", WEB / "js" / "main.js"]
@@ -141,14 +201,23 @@ class Palette(unittest.TestCase):
         self.assertEqual(found, [])
 
     def test_text_pairs(self):
-        # Contrast is computed here as theme.js computes it; a failure names the pair.
-        def lum(h):
-            c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
-            c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
-            return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
         for fg, bg in TEXT_PAIRS:
-            hi, lo = sorted((lum(PALETTE[fg]), lum(PALETTE[bg])), reverse=True)
-            self.assertGreaterEqual((hi + 0.05) / (lo + 0.05), 4.5, f"{fg} on {bg}")
+            self.assertGreaterEqual(ratio(PALETTE[fg], PALETTE[bg]), 4.5, f"{fg} on {bg}")
+
+    def test_rule_contrast(self):
+        # A rule that sets both color and a background must keep its text readable on every opaque stop.
+        css = (WEB / "css" / "style.css").read_text()
+        tokens = dict(re.findall(r"^\s*(--[\w-]+):\s*(.*?);", root_block(css), re.M))
+        found = []
+        for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css.replace(root_block(css), "")):
+            props = dict(re.findall(r"(?<![\w-])([\w-]+):\s*(.*?)(?:;|$)", body.replace("\n", " ")))
+            if "color" not in props or "background" not in props or selector.strip() in RULE_CONTRAST_EXEMPT:
+                continue
+            fg = resolve(props["color"], tokens)
+            for bg in background_stops(props["background"], tokens) if fg else []:
+                if ratio(fg, bg) < 4.5:
+                    found.append(f"{selector.strip()}: {props['color']} on {bg} is {ratio(fg, bg):.1f}:1")
+        self.assertEqual(found, [])
 
     def test_rubric_only_on_paper(self):
         found = []

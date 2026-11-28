@@ -83,11 +83,11 @@ svg.icon { display: inline-block; flex: none; }
 .tb-buttons { display: flex; gap: 6px; flex: none; }
 .btn {
   display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex: none;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--night-raised) 20%, var(--bone)), var(--night-raised)); border: 1px solid var(--old-gold); border-radius: 4px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--bone) 20%, var(--night-raised)), var(--night-raised)); border: 1px solid var(--old-gold); border-radius: 4px;
   padding: 4px 10px; cursor: pointer; font-family: var(--font-display); font-size: 13px; color: var(--old-gold-bright); line-height: 18px;
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--bone) 15%, transparent), 0 1px 2px rgba(0,0,0,.5);
 }
-.btn:hover { background: linear-gradient(180deg, color-mix(in srgb, var(--night-raised) 30%, var(--bone)), color-mix(in srgb, var(--night-raised) 12%, var(--bone))); }
+.btn:hover { background: linear-gradient(180deg, color-mix(in srgb, var(--bone) 30%, var(--night-raised)), color-mix(in srgb, var(--bone) 12%, var(--night-raised))); }
 .btn[aria-expanded="true"] { background: linear-gradient(180deg, color-mix(in srgb, var(--old-gold) 32%, var(--night)), color-mix(in srgb, var(--old-gold) 20%, var(--night))); }
 .btn-icon { padding: 4px 7px; }
 
@@ -146,7 +146,7 @@ kbd {
   background: linear-gradient(180deg, color-mix(in srgb, var(--bone) 7%, transparent), transparent); }
 .yr-head::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: linear-gradient(90deg, var(--yc), transparent 70%); opacity: .7; }
 .yr-ic { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; flex: none;
-  background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--night-raised) 12%, var(--bone)), var(--night)); border: 2px solid var(--old-gold); box-shadow: 0 0 0 1px var(--night), inset 0 0 6px rgba(0,0,0,.6); }
+  background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--bone) 12%, var(--night-raised)), var(--night)); border: 2px solid var(--old-gold); box-shadow: 0 0 0 1px var(--night), inset 0 0 6px rgba(0,0,0,.6); }
 .yr-ic svg, .yr-ic .emoji { filter: drop-shadow(0 1px 1px rgba(0,0,0,.6)); }
 .yr-titles { flex: 1; min-width: 0; }
 .yr-kind { font-size: 10px; letter-spacing: .22em; text-transform: uppercase; color: var(--old-gold); }
@@ -317,7 +317,7 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
 }
 .lens-btn:hover { border-color: var(--old-gold); }
 .lens-btn.active { background: linear-gradient(180deg, color-mix(in srgb, var(--old-gold) 32%, var(--night)), color-mix(in srgb, var(--old-gold) 20%, var(--night))); border-color: var(--old-gold-bright); color: var(--old-gold-bright); }
-.lens-more { font-family: var(--font-display); color: var(--old-gold-bright); border-color: color-mix(in srgb, var(--old-gold) 60%, transparent); background: linear-gradient(180deg, color-mix(in srgb, var(--night-raised) 15%, var(--bone)), var(--night-raised)); }
+.lens-more { font-family: var(--font-display); color: var(--old-gold-bright); border-color: color-mix(in srgb, var(--old-gold) 60%, transparent); background: linear-gradient(180deg, color-mix(in srgb, var(--bone) 15%, var(--night-raised)), var(--night-raised)); }
 .lens-more .caret { font-size: 10px; opacity: .8; }
 .lens-more[aria-expanded="true"] .caret { display: inline-block; transform: rotate(180deg); }
 .res-toggle { color: var(--bone-dim); margin-right: 4px; }
