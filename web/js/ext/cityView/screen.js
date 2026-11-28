@@ -168,7 +168,7 @@ export function countiesTable(m, data) {
   return `<div class="cv-ctable" role="table" aria-label="Member counties">
     <div class="cv-cr cv-cr-h" role="row"><span role="columnheader">County</span><span role="columnheader">People</span><span role="columnheader">/km²</span><span role="columnheader">Income</span></div>
     ${show.map((r) => `<div class="cv-cr" role="row">
-      <span role="cell" class="cv-cn">${esc(r[col.name])} <small>${esc(r[col.state])}</small>${bar(r[col.population] / maxPop, "var(--sc, #c9a45c)")}</span>
+      <span role="cell" class="cv-cn">${esc(r[col.name])} <small>${esc(r[col.state])}</small>${bar(r[col.population] / maxPop, "var(--sc, var(--old-gold))")}</span>
       <span role="cell">${compact(r[col.population])}</span><span role="cell">${r[col.density] != null ? int(r[col.density]) : "–"}</span>
       <span role="cell">${money(r[col.income])}</span></div>`).join("")}
     ${rows.length > show.length ? `<p class="muted cv-note">and ${rows.length - show.length} more.</p>` : ""}
@@ -207,13 +207,13 @@ function economy(m) {
       <span class="cv-ind-ic" style="--bg:${esc(d.color)}">${icon(d.icon, "?", { size: 13 })}</span>
       <span class="cv-ind-n">${esc(d.short)}</span>
       <span class="cv-ind-v">${money(d.value)} <small>${pct(d.share, 0)}</small></span>
-      ${bar(d.share / maxShare, "#7c8494", 0)}
+      ${bar(d.share / maxShare, "var(--bone-dim)", 0)}
     </div>`
     : `<div class="cv-ind" title="${esc(d.label)}: ${money(d.value)} (${pct(d.share)} of the metro's GDP; U.S. ${pct(d.natShare)})${d.estimated ? ". Includes an estimate for small counties whose figure BEA withholds." : ""}">
       <span class="cv-ind-ic" style="--bg:${esc(d.color)}">${icon(d.icon, "•", { size: 13 })}</span>
       <span class="cv-ind-n">${esc(d.short)}${lqBadge(d.lq)}</span>
       <span class="cv-ind-v">${d.estimated ? "≈" : ""}${money(d.value)} <small>${pct(d.share, 0)}</small></span>
-      ${bar(d.share / maxShare, d.lq != null && d.lq >= 1.25 ? "#9fd76a" : "#c9a45c", d.natShare / maxShare)}
+      ${bar(d.share / maxShare, d.lq != null && d.lq >= 1.25 ? "var(--rise)" : "var(--old-gold)", d.natShare / maxShare)}
     </div>`;
   return `
   <section class="cv-sec" id="cv-economy" data-sec="economy" aria-labelledby="cv-h-economy">
@@ -262,7 +262,7 @@ function resources(m) {
     const t = s.type;
     const val = resourceValue(s.item, t, compact);
     return `<button type="button" class="cv-site" data-site="${k}" title="Fly to ${esc(s.item.name)}">
-      <span class="cv-med" style="--bg:${esc(t?.color || "#3a4a5e")}">${glyph(t, 16)}</span>
+      <span class="cv-med" style="--bg:${esc(t?.color || "var(--sea-coast)")}">${glyph(t, 16)}</span>
       <span class="cv-site-t"><b>${esc(s.item.name)}</b><small>${esc(t?.name || s.item.type)}${s.item.state ? ` · ${esc(s.item.state)}` : ""}</small>
         ${s.item.detail ? `<small class="cv-site-d">${esc(s.item.detail)}</small>` : ""}</span>
       <span class="cv-site-v">${esc(val)}<i aria-hidden="true">›</i></span>
@@ -310,7 +310,7 @@ export function compareTable(m, set = "size") {
       <span role="cell">${k === 0 ? `<b class="cv-cmp-n">${esc(c.name)}</b>` : `<button type="button" class="cv-cmp-n" data-peer="${esc(c.id)}" title="Open ${esc(c.full || c.name)} in the City View">${esc(c.name)}</button>`}<small>${esc((c.states || []).join("–"))}</small></span>
       ${cols.map(([, f, fmt], j) => {
         const v = f(c);
-        const col = v != null && v < 0 ? "#f08a6a" : k === 0 ? "#ecd08e" : "#8fa6bd";
+        const col = v != null && v < 0 ? "var(--fall)" : k === 0 ? "var(--old-gold-bright)" : "var(--mithril)";
         return `<span role="cell"><em>${v == null ? "–" : esc(fmt(v))}</em>${bar(v == null ? 0 : Math.abs(v) / max[j], col)}</span>`;
       }).join("")}
     </div>`).join("")}

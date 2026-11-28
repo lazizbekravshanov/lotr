@@ -14,16 +14,16 @@ import { esc, el } from "./core/util.js";
 import { icon } from "../../ui/icon.js";
 
 export const ADVISORS = [
-  { id: "energy", name: "Energy & Resources", role: "Minister of Power", color: "#d98a2b", dark: "#3a1f08", blurb: "Where the power comes from, and what lies underground.", load: () => import("./views/energy.js") },
-  { id: "economy", name: "Economy", role: "Treasurer", color: "#c9a43a", dark: "#3a2c08", blurb: "Who makes what: GDP by industry and the metros that lead it.", load: () => import("./views/economy.js") },
-  { id: "people", name: "People", role: "Keeper of the Census", color: "#c46a4f", dark: "#3a140c", blurb: "Where people live, where they are moving, how old and how new.", load: () => import("./views/people.js") },
-  { id: "prosperity", name: "Prosperity & Housing", role: "Steward of the Hearth", color: "#3f9c82", dark: "#082a22", blurb: "Incomes, home prices, rents and who is being left behind.", load: () => import("./views/prosperity.js") },
-  { id: "knowledge", name: "Knowledge", role: "Royal Scholar", color: "#4a86d6", dark: "#0a1c3a", blurb: "Degrees, broadband and the science workforce.", load: () => import("./views/knowledge.js") },
-  { id: "land", name: "Land", role: "Surveyor General", color: "#6e9a3c", dark: "#18280a", blurb: "Forest, farmland, desert and city: what covers the country.", load: () => import("./views/land.js") },
-  { id: "military", name: "Military", role: "General", color: "#8796ab", dark: "#141b26", blurb: "Bases and ranges, troops and defense dollars by state, and where veterans live.", load: () => import("./views/military.js") },
-  { id: "commerce", name: "Commerce", role: "Master of Trade", color: "#2fa4b8", dark: "#062630", blurb: "The great freight routes between metros, and the busiest ports and airports.", load: () => import("./views/commerce.js") },
-  { id: "culture", name: "Culture", role: "Keeper of Wonders", color: "#c25b9a", dark: "#2e0c22", blurb: "Wonders of the land, faith and wellbeing, and the disasters places endure.", load: () => import("./views/culture.js") },
-  { id: "explorer", name: "Explorer", role: "Cartographer", color: "#9a7bc9", dark: "#1e1236", blurb: "Slice and dice every number: any level, any columns, any chart.", load: () => import("./views/explorer.js") },
+  { id: "energy", name: "Energy & Resources", role: "Minister of Power", color: "var(--old-gold-bright)", dark: "color-mix(in srgb, var(--old-gold-bright) 20%, var(--night))", blurb: "Where the power comes from, and what lies underground.", load: () => import("./views/energy.js") },
+  { id: "economy", name: "Economy", role: "Treasurer", color: "var(--old-gold)", dark: "color-mix(in srgb, var(--old-gold) 22%, var(--night))", blurb: "Who makes what: GDP by industry and the metros that lead it.", load: () => import("./views/economy.js") },
+  { id: "people", name: "People", role: "Keeper of the Census", color: "var(--rubric-on-dark)", dark: "color-mix(in srgb, var(--rubric-on-dark) 22%, var(--night))", blurb: "Where people live, where they are moving, how old and how new.", load: () => import("./views/people.js") },
+  { id: "prosperity", name: "Prosperity & Housing", role: "Steward of the Hearth", color: "var(--rise)", dark: "color-mix(in srgb, var(--rise) 18%, var(--night))", blurb: "Incomes, home prices, rents and who is being left behind.", load: () => import("./views/prosperity.js") },
+  { id: "knowledge", name: "Knowledge", role: "Royal Scholar", color: "var(--mithril)", dark: "color-mix(in srgb, var(--mithril) 16%, var(--night))", blurb: "Degrees, broadband and the science workforce.", load: () => import("./views/knowledge.js") },
+  { id: "land", name: "Land", role: "Surveyor General", color: "color-mix(in srgb, var(--rise) 55%, var(--old-gold))", dark: "color-mix(in srgb, var(--rise) 16%, var(--night))", blurb: "Forest, farmland, desert and city: what covers the country.", load: () => import("./views/land.js") },
+  { id: "military", name: "Military", role: "General", color: "var(--bone-dim)", dark: "color-mix(in srgb, var(--bone-dim) 16%, var(--night))", blurb: "Bases and ranges, troops and defense dollars by state, and where veterans live.", load: () => import("./views/military.js") },
+  { id: "commerce", name: "Commerce", role: "Master of Trade", color: "color-mix(in srgb, var(--sea-lake) 55%, var(--mithril))", dark: "color-mix(in srgb, var(--sea-lake) 35%, var(--night))", blurb: "The great freight routes between metros, and the busiest ports and airports.", load: () => import("./views/commerce.js") },
+  { id: "culture", name: "Culture", role: "Keeper of Wonders", color: "color-mix(in srgb, var(--fall) 55%, var(--mithril))", dark: "color-mix(in srgb, var(--fall) 16%, var(--night))", blurb: "Wonders of the land, faith and wellbeing, and the disasters places endure.", load: () => import("./views/culture.js") },
+  { id: "explorer", name: "Explorer", role: "Cartographer", color: "var(--bone)", dark: "color-mix(in srgb, var(--bone) 14%, var(--night))", blurb: "Slice and dice every number: any level, any columns, any chart.", load: () => import("./views/explorer.js") },
 ];
 const byId = new Map(ADVISORS.map((a) => [a.id, a]));
 // The council picker groups its advisors (any advisor not listed here is added to the last group).
@@ -142,7 +142,7 @@ export function install(app) {
     const adv = id ? byId.get(id) : null;
     current = adv ? adv.id : "council";
     if (adv) lastId = adv.id;
-    root.style.setProperty("--adv", adv?.color || "#c9a45c");
+    root.style.setProperty("--adv", adv?.color || "var(--old-gold)");
     root.querySelectorAll(".adv-tabs [role=tab]").forEach((b) => {
       const on = b.dataset.adv === current;
       b.setAttribute("aria-selected", String(on));

@@ -209,10 +209,12 @@ def background_stops(value, tokens):
 
 
 def main_chrome_files():
-    """The files wearing the palette so far. Task 4 adds the City View and the Advisors."""
+    """The files wearing the palette so far: the main chrome, the City View and the Advisors."""
     files = [WEB / "index.html", WEB / "css" / "style.css", WEB / "js" / "main.js"]
     files += sorted((WEB / "js" / "ui").glob("*.js"))
     files += [p for p in sorted((WEB / "js" / "app").glob("*.js")) if p.name != "share.js"]
+    files += [WEB / "css" / "cityview.css", WEB / "css" / "advisors.css"]
+    files += [WEB / "js" / "ext" / "advisors" / "index.js", WEB / "js" / "ext" / "cityView" / "screen.js"]
     return files
 
 
@@ -259,17 +261,19 @@ class Palette(unittest.TestCase):
 
     def test_rule_contrast(self):
         # A rule that sets both color and a background must keep its text readable on every opaque stop.
-        css = (WEB / "css" / "style.css").read_text()
-        tokens = dict(re.findall(r"^\s*(--[\w-]+):\s*(.*?);", root_block(css), re.M))
+        style = (WEB / "css" / "style.css").read_text()
+        tokens = dict(re.findall(r"^\s*(--[\w-]+):\s*(.*?);", root_block(style), re.M))
         found = []
-        for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css.replace(root_block(css), "")):
-            props = dict(re.findall(r"(?<![\w-])([\w-]+):\s*(.*?)(?:;|$)", body.replace("\n", " ")))
-            if "color" not in props or "background" not in props or selector.strip() in RULE_CONTRAST_EXEMPT:
-                continue
-            fg = resolve(props["color"], tokens)
-            for bg in background_stops(props["background"], tokens) if fg else []:
-                if ratio(fg, bg) < 4.5:
-                    found.append(f"{selector.strip()}: {props['color']} on {bg} is {ratio(fg, bg):.1f}:1")
+        for name in ("style.css", "cityview.css", "advisors.css"):
+            css = (WEB / "css" / name).read_text().replace(root_block(style), "")
+            for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+                props = dict(re.findall(r"(?<![\w-])([\w-]+):\s*(.*?)(?:;|$)", body.replace("\n", " ")))
+                if "color" not in props or "background" not in props or selector.strip() in RULE_CONTRAST_EXEMPT:
+                    continue
+                fg = resolve(props["color"], tokens)
+                for bg in background_stops(props["background"], tokens) if fg else []:
+                    if ratio(fg, bg) < 4.5:
+                        found.append(f"{name}: {selector.strip()}: {props['color']} on {bg} is {ratio(fg, bg):.1f}:1")
         self.assertEqual(found, [])
 
     def test_rubric_only_on_paper(self):
