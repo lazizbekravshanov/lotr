@@ -96,15 +96,6 @@ function lobed(cx, cy, r, n, depth, deg = -90) {
   return d + 'Z';
 }
 
-/** A bell hanging from (cx, top), h tall to its lip and w across it, with the band of its sound-bow cut. */
-function bell(cx, top, h, w) {
-  const X = (u) => f(cx + u * w), Y = (v) => f(top + v * h);
-  return `M${X(0)} ${Y(0)}C${X(0.2)} ${Y(0)} ${X(0.28)} ${Y(0.14)} ${X(0.29)} ${Y(0.36)}C${X(0.3)} ${Y(0.62)} ${X(0.36)} ${Y(0.8)} ${X(0.47)} ${Y(0.89)}` +
-    `Q${X(0.54)} ${Y(0.95)} ${X(0.47)} ${Y(1)}H${X(-0.47)}Q${X(-0.54)} ${Y(0.95)} ${X(-0.47)} ${Y(0.89)}` +
-    `C${X(-0.36)} ${Y(0.8)} ${X(-0.3)} ${Y(0.62)} ${X(-0.29)} ${Y(0.36)}C${X(-0.28)} ${Y(0.14)} ${X(-0.2)} ${Y(0)} ${X(0)} ${Y(0)}Z` +
-    `M${X(-0.32)} ${Y(0.74)}Q${X(0)} ${Y(0.8)} ${X(0.32)} ${Y(0.74)}L${X(0.35)} ${Y(0.8)}Q${X(0)} ${Y(0.86)} ${X(-0.35)} ${Y(0.8)}Z`;
-}
-
 /** Star polygon with n points, outer radius r, inner radius r·inner (first point straight up). */
 function star(cx, cy, r, inner = 0.45, n = 5) {
   const pts = [];
@@ -433,15 +424,16 @@ const RAW = {
     ],
   },
   'l-broadband': {
-    // Broadband: beacons lit on two hills, the word passing from the near fire to the far one
+    // Broadband: beacons along a ridge, a great fire blazing on its crib of logs on the summit and a lesser one answering
+    // from the shoulder, as the word passes from fire to fire
     bg: '#2a5a7a',
     paths: [
-      T('M9.6 22C11.6 16.8 14.6 13.8 18 13.8S22.4 15.4 22.8 17.2V22Z' + circle(12.6, 5.2, 0.7) + circle(14.8, 4.6, 0.7) + circle(17, 5.2, 0.7)),
-      F(flame(18.4, 13.4, 5.6, 4)),
-      F('M1.2 22C3 18 5.8 16 9 16S15.2 18 17 22Z'),
-      // the near beacon's crossed logs, one entry each so that their crossing does not cancel out
-      ...[28, -28].map((a) => F(poly(rot([[-3.4, -0.65], [3.4, -0.65], [3.4, 0.65], [-3.4, 0.65]], 9, 15.2, a)))),
-      F(flame(9, 14.6, 10, 6.6)),
+      F('M1.2 22L6 15.2 9.4 18 12 16.8 16 15.4 22.8 22Z'),
+      F(flame(6, 14, 4.8, 3.6)),
+      F(rrect(11.6, 12.6, 8.8, 1.5, 0.75) + rrect(12.8, 10.8, 6.4, 1.4, 0.7)),
+      // the great fire: the family's flame, its lesser tongue cut deep so that the fire keeps its shape at 15 px
+      F('M17.4 0.8C18 3 21.4 4.6 21.4 7.2 21.4 8.8 19.4 9.8 16.2 9.8 13 9.8 11 8.8 11 7.2 11 5.6 11.8 4.4 12.8 3.2 12.8 5 13.6 6 14.6 6.4 14.4 4.4 15.6 2.4 17.4 0.8Z'),
+      D('M13.2 13.35H18.8M14.4 11.5H17.6M18.8 18.2l-1.2 1.6M20.4 19.6l-1 1.4M8.2 17.6l-.9 1.2', 0.8),
     ],
   },
   'l-commute': {
@@ -1004,27 +996,26 @@ const RAW = {
 
   // ---- county lenses
   'l-faith': {
-    // Faith: a bell under its beam, rung to call a congregation together. It is plain on purpose, as the faith lenses keep
-    // their real names, and it is not the lens group's candle.
+    // Faith: an open doorway with light coming from it, a house of gathering. The arch is plain on purpose, with nothing
+    // of any one tradition, as the faith lenses keep their real names and count every congregation.
     bg: '#5a3a7a',
     paths: [
-      T(rrect(3.6, 1.2, 16.8, 2, 1)),
-      TS('M2.8 11.4c-1 1.6-1 3.6 0 5.2M21.2 11.4c1 1.6 1 3.6 0 5.2', 1.6),
-      F(rrect(10.2, 2.2, 3.6, 2.8, 1.2)),
-      F(bell(12, 4.6, 13.4, 16)),
-      F(circle(12, 20.4, 2)),
+      T('M3.4 17V3.4H20.6V17H16.2V10A4.2 4.2 0 0 0 7.8 10V17Z'),
+      F('M7.8 17V10A4.2 4.2 0 0 1 16.2 10V17Z' + 'M9 16V9.2L11 10.4V15.4Z'),
+      F('M7.4 18.2H16.6L21.6 22.2H2.4Z'),
+      D('M6.6 10A5.4 5.4 0 0 1 17.4 10M10.4 18.8L8.4 21.6M13.6 18.8L15.6 21.6', 0.9),
     ],
   },
   'l-faith-tradition': {
-    // Largest tradition: a peal of three bells on one beam, the greatest of them in front and the others in the tone
+    // Largest tradition: three lit doorways in one plain wall, the greatest in the middle with its light on the ground. The
+    // wall is kept a plain oblong, so that its outline never makes a cross.
     bg: '#5a3a7a',
     paths: [
-      T(bell(4.8, 5.4, 8.2, 7.2) + bell(19.2, 5.4, 8.2, 7.2)),
-      F('M4.2 3.6H5.4V5.8H4.2Z' + 'M18.6 3.6H19.8V5.8H18.6Z'),
-      F(rrect(1.4, 1.6, 21.2, 2.2, 1.1)),
-      F(rrect(10.4, 3.4, 3.2, 2.4, 1)),
-      F(bell(12, 5.6, 12.4, 14)),
-      F(circle(12, 20.2, 1.8)),
+      T('M1.6 17.6V4H22.4V17.6H20.8V12.6A1.8 1.8 0 0 0 17.2 12.6V17.6H15V9.6A3 3 0 0 0 9 9.6V17.6H6.8V12.6A1.8 1.8 0 0 0 3.2 12.6V17.6Z'),
+      F('M9 17.6V9.6A3 3 0 0 1 15 9.6V17.6Z' + 'M10 16.6V9.2L11.6 10.2V16Z' +
+        'M3.2 17.6V12.6A1.8 1.8 0 0 1 6.8 12.6V17.6Z' + 'M17.2 17.6V12.6A1.8 1.8 0 0 1 20.8 12.6V17.6Z'),
+      F('M8.4 18.8H15.6L19.6 22.2H4.4Z'),
+      D('M7.8 9.6A4.2 4.2 0 0 1 16.2 9.6M10.8 19.4L9.4 21.6M13.2 19.4L14.6 21.6', 0.9),
     ],
   },
   'l-amenities': {
