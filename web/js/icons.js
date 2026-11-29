@@ -63,7 +63,8 @@ function leaf(cx, cy, len, w, deg = 0) {
 
 /** An ear of grain centred on (cx, cy), its tip along deg: a plump oval with the seams between its kernels cut as chevrons. */
 function ear(cx, cy, len, w, deg) {
-  const a = 0.3 * w, h = 0.15 * len, t = 0.85;
+  // The seams thin out on heads shorter than 6, so the upper one never reaches past the head's edge at any length.
+  const a = 0.3 * w, h = 0.15 * len, t = 0.85 * Math.min(1, len / 6);
   const seam = (y0) => poly(rot([[-a, y0 - h / 2], [0, y0 + h / 2], [a, y0 - h / 2], [a, y0 - h / 2 - t], [0, y0 + h / 2 - t], [-a, y0 - h / 2 - t]], cx, cy, deg + 90));
   return leaf(cx, cy, len, w, deg) + seam(0.2 * len) + seam(-0.05 * len);
 }
@@ -216,15 +217,14 @@ const RAW = {
     ],
   },
   pedia: {
-    // the Almanac, a great bound book: clasps across a thick fore-edge, the leaves in the tone
+    // the Almanac, a great bound book: clasps across a thick fore-edge, the leaves in the tone; the groove at the
+    // spine and the lozenge boss are cut through the cover, so the book still reads below 16px, where details drop
     bg: '#5a3d22',
     paths: [
       T('M16.8 3.4H20.2V20.6H16.8Z'),
       F('M20 2.4H20.8Q21.6 2.4 21.6 3.2V20.8Q21.6 21.6 20.8 21.6H20Z'),
-      F('M3.2 2.2H17.4V21.8H3.2Q2.4 21.8 2.4 21V3Q2.4 2.2 3.2 2.2Z'),
+      F('M3.2 2.2H17.4V21.8H3.2Q2.4 21.8 2.4 21V3Q2.4 2.2 3.2 2.2Z' + 'M4.4 3H5.4V21H4.4Z' + poly([[10.8, 8.4], [13.4, 12], [10.8, 15.6], [8.2, 12]])),
       F('M15.6 6H21.6V8.4H15.6Z' + 'M15.6 15.6H21.6V18H15.6Z'),
-      D('M4.6 2.6V21.4', 0.9),
-      D(poly([[10.6, 8.2], [13.2, 12], [10.6, 15.8], [8, 12]]), 0.9),
       D('M18 3.8V5.6M18 8.8V15.2M18 18.4V20.2M19.2 3.8V5.6M19.2 8.8V15.2M19.2 18.4V20.2', 0.8),
     ],
   },
@@ -283,11 +283,11 @@ const RAW = {
     ],
   },
   layers: {
-    // the lenses are seeing-stones: a stone on its stand, the stand in the tone, mist turning inside
+    // the lenses are seeing-stones: a stone on its stand, the stand in the tone, a band of mist cut through the stone
+    // so that it never reads as a bare bulb
     paths: [
       T('M7.4 15.6Q12 18.4 16.6 15.6L15.2 18.8H8.8Z' + 'M5.2 21.8C5.2 20 6.6 19.4 8.6 19.4H15.4C17.4 19.4 18.8 20 18.8 21.8Z'),
-      F(circle(12, 9.4, 7.4)),
-      D('M7.8 8C9.4 5.6 13.4 6.2 13 8.8 12.6 11.4 16 12 16.8 9.6', 1),
+      F(circle(12, 9.4, 7.4) + 'M6.6 10.4C7 6.6 11.6 5.4 13.2 8.2 14.2 10 15.6 10.6 17.4 9 16.8 12.4 13 13.2 11.6 10.6 10.6 8.8 8.4 8.4 6.6 10.4Z'),
     ],
   },
 
