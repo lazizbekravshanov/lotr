@@ -34,6 +34,17 @@ const GROUP_1 = [
   "pop", "unemployment", "pedia", "search", "share", "help", "close", "resources", "terrain", "layers", "people", "book", "map",
 ];
 
+// The second group: the 18 lenses, the 3 tile and trade glyphs and the 3 wonders, with the 6 aliases among them, so 24
+// drawings under 30 ids. l-people and l-density alias pop, redrawn in the first group; t-port and t-airport alias the
+// harbour and aerodrome districts, which are redrawn with the districts.
+const GROUP_2 = [
+  "l-income", "l-home", "l-poverty", "l-age", "l-foreign-born", "l-degrees", "l-broadband", "l-commute", "l-homeownership",
+  "l-uninsured", "l-forest", "l-farmland", "l-developed", "l-faith", "l-faith-tradition", "l-amenities", "l-disasters", "l-veterans",
+  "l-degree", "l-bachelors", "l-homeowner", "l-foreign_born", "l-faith_tradition",
+  "t-road", "t-rail", "t-trade",
+  "w-park", "w-university", "w-landmark", "w-natural",
+];
+
 export const cases = [
   ["fontsReady resolves at once without a font set", async (assert) => {
     assert.equal(await fontsReady({ fonts: null }), { loaded: [], failed: [] });
@@ -73,5 +84,8 @@ export const cases = [
   }],
   ["glyphs: yields, lens groups and interface are redrawn", (assert) => {
     assert.equal(stillUsaciv(GROUP_1), []);
+  }],
+  ["glyphs: lenses, tiles and wonders are redrawn", (assert) => {
+    assert.equal(stillUsaciv(GROUP_2), []);
   }],
 ];
