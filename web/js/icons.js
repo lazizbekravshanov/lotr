@@ -131,6 +131,26 @@ function cube(cx, cy, a) {
   ];
 }
 
+/** An upright barrel from y1 down to y0, its heads hw either side of cx, swelling by `bulge` at the waist, a hoop near each head. */
+function barrel(cx, y1, y0, hw, bulge) {
+  const m = (y1 + y0) / 2, k = hw + 2 * bulge;
+  const hoop = (y) => `M${f(cx - hw + 0.5)} ${f(y)}Q${f(cx)} ${f(y + 0.6)} ${f(cx + hw - 0.5)} ${f(y)}V${f(y + 0.8)}Q${f(cx)} ${f(y + 1.4)} ${f(cx - hw + 0.5)} ${f(y + 0.8)}Z`;
+  return `M${f(cx - hw)} ${f(y1)}Q${f(cx)} ${f(y1 - 0.9)} ${f(cx + hw)} ${f(y1)}Q${f(cx + k)} ${f(m)} ${f(cx + hw)} ${f(y0)}` +
+    `Q${f(cx)} ${f(y0 + 0.9)} ${f(cx - hw)} ${f(y0)}Q${f(cx - k)} ${f(m)} ${f(cx - hw)} ${f(y1)}Z` + hoop(y1 + 1.6) + hoop(y0 - 2.8);
+}
+
+/** A wheel of radius r about (cx, cy): its rim and hub whole, and the gaps between its six spokes cut out. */
+function wheel(cx, cy, r) {
+  const ro = r - 1.1, rh = 0.3 * r, dO = Math.asin(0.4 / ro), dH = Math.asin(0.4 / rh);
+  const at = (rr, a) => `${f(cx + rr * Math.cos(a))} ${f(cy + rr * Math.sin(a))}`;
+  let d = circle(cx, cy, r);
+  for (let k = 0; k < 6; k++) {
+    const a1 = (k * Math.PI) / 3, a2 = ((k + 1) * Math.PI) / 3;
+    d += `M${at(ro, a1 + dO)}A${f(ro)} ${f(ro)} 0 0 1 ${at(ro, a2 - dO)}L${at(rh, a2 - dH)}A${f(rh)} ${f(rh)} 0 0 0 ${at(rh, a1 + dH)}Z`;
+  }
+  return d;
+}
+
 const S = (d, width = 2.2) => ({ d, stroke: 'currentColor', width });
 const F = (d) => ({ d });
 /** Secondary-tone fill / stroke (drawn behind the main glyph, lighter). */
@@ -138,11 +158,6 @@ const T = (d) => ({ d, tone: true });
 const TS = (d, width = 2.2) => ({ d, stroke: 'currentColor', width, tone: true });
 /** Engraved detail line, drawn over the glyph. */
 const D = (d, width = 1.1) => ({ d, detail: true, width });
-
-// Shared shapes ---------------------------------------------------------
-const BOLT = (ox = 0, oy = 0, k = 1) =>
-  poly([[13.2, 7.5], [8.6, 14], [11.6, 14], [10.6, 19], [15.4, 12.2], [12.4, 12.2], [13.2, 7.5]]
-    .map(([x, y]) => [ox + 12 + (x - 12) * k, oy + 13 + (y - 13) * k]));
 
 /** One of the folk, full length: a head over a cloak that widens to the hem; k scales the head and the cloak, hat adds a brimmed hat. */
 function folk(cx, top, bottom, k = 1, hat = false) {
@@ -753,228 +768,286 @@ const RAW = {
     ],
   },
 
-  // ---- industries (nation.industries keys; agriculture, mining, real_estate, education and arts are aliases below)
+  // ---- industries (nation.industries keys, each drawn as its craft; agriculture, mining, real_estate, education and arts
+  //      are aliases below)
   'i-construction': {
+    // Building: a wall going up in courses of dressed stone, a mason's trowel over the step where the next stone goes
     bg: '#8a5426',
     paths: [
-      F('M3.6 15.6a8.4 8.4 0 0 1 16.8 0Z' + 'M10.9 8.4h2.2v5.6h-2.2Z'),
-      T(rrect(1.4, 16.6, 21.2, 3.4, 1.2)),
-      D('M6.6 12.4a6 6 0 0 1 2.2-3', 1),
+      F([[1.4, 18.8, 5.8, 3.6], [8, 18.8, 6.6, 3.6], [15.4, 18.8, 7.2, 3.6], [1.4, 14.6, 2.8, 3.4], [5, 14.6, 6.4, 3.4], [12.2, 14.6, 5.6, 3.4],
+        [1.4, 10.4, 5.8, 3.4], [8, 10.4, 4.2, 3.4]].map(([x, y, w, h]) => rrect(x, y, w, h, 0.5)).join('')),
+      // the trowel: its pointed blade, the cranked neck and the handle
+      F(poly([[13.2, 13.2], [16.2, 6.9], [18.6, 8.4], [19.8, 10.9]])),
+      S('M18.4 8.5L18.6 6.7', 1.6),
+      S('M18.8 6.6L21 4.6', 2.2),
+      D('M14.1 12.4L17.5 9.3', 0.8),
     ],
   },
   'i-manufacturing': {
+    // Making: a wright's handsaw laid on the trestle he works at, the trestle in the tone
     bg: '#7a4a24',
     paths: [
-      F('M1.8 21.8V10.2L7.2 13.4V10.2L12.6 13.4V10.2L16.6 12.8V2.6H21.6V21.8Z' +
-        'M4.2 15.8h2.6v2.6H4.2Z' + 'M9.2 15.8h2.6v2.6H9.2Z' + 'M14.2 15.8h2.6v2.6h-2.6Z'),
-      T('M4.2 15.8h2.6v2.6H4.2Z' + 'M9.2 15.8h2.6v2.6H9.2Z' + 'M14.2 15.8h2.6v2.6h-2.6Z'),
-      D('M17.2 5h3.8', 1),
+      T('M1.4 17H22.6V19.4H20.6V22.4H19V19.4H5V22.4H3.4V19.4H1.4Z'),
+      // the blade, its nine teeth cut along the lower edge from the heel to the point
+      F(poly([[2.2, 9.8], [15.2, 6.4], ...Array.from({ length: 19 }, (_, k) => [15.4 - (13.2 * k) / 18 - (k % 2) * 0.3, 13.4 - (0.8 * k) / 18 + (k % 2)])])),
+      F('M14.6 5.2L20.6 3.6Q22.8 3.2 22.6 5.6L22.2 13.2Q22 15.2 20 15.2H15.4Z' + 'M16.8 7.4L20.2 6.6L20 12.4H17.2Z'),
     ],
   },
   'i-wholesale': {
+    // Trading in bulk: barrels of goods stood in a merchant's store, a third behind them in the tone
     bg: '#6b5428',
     paths: [
-      F(poly([[12, 1.8], [21.4, 6.4], [12, 11], [2.6, 6.4]]) + poly([[8.4, 3.6], [10.2, 2.7], [19.4, 7.3], [17.6, 8.2]])),
-      T(poly([[2, 8], [11.1, 12.5], [11.1, 22.4], [2, 17.9]])),
-      F(poly([[12.9, 12.5], [22, 8], [22, 17.9], [12.9, 22.4]])),
+      T(barrel(16.4, 3.4, 13, 2.6, 1.3)),
+      F(barrel(7.2, 11.4, 22, 3, 1.4)),
+      F(barrel(16.8, 13.4, 22, 2.6, 1.2)),
     ],
   },
   'i-retail': {
+    // Trading: a market stall under a striped awning, its wares set out along the counter
     bg: '#7a3a5a',
     paths: [
-      TS('M8.2 8.6V6.6a3.8 3.8 0 0 1 7.6 0v2', 2.2),
-      F(poly([[4, 8], [20, 8], [21.4, 22], [2.6, 22]]) + circle(8.2, 11, 1.1) + circle(15.8, 11, 1.1)),
+      T('M3.4 10H20.6V15.6H3.4Z'),
+      // the awning in five panels, bright and dim by turns, each scalloped along its edge
+      ...[0, 1, 2, 3, 4].map((i) => {
+        const b0 = 1.4 + i * 4.24, t0 = 3.2 + i * 3.52;
+        const d = `M${f(t0)} 3.6H${f(t0 + 3.52)}L${f(b0 + 4.24)} 8.6Q${f(b0 + 2.12)} 11 ${f(b0)} 8.6Z`;
+        return i % 2 ? T(d) : F(d);
+      }),
+      S('M2.6 9.4V16M21.4 9.4V16', 1.6),
+      F(circle(7.4, 13.8, 1.9) + circle(12, 13.6, 2.1) + circle(16.6, 13.8, 1.9)),
+      F('M1.8 15.8H22.2V22.4H1.8Z' + 'M2.8 17.4H21.2V18.2H2.8Z'),
     ],
   },
   'i-transportation': {
+    // Carting: a carter's covered wagon, its hooped cover rising at both ends, its tongue out in front
     bg: '#3a5a6b',
     paths: [
-      F(rrect(1.2, 4.4, 13.6, 11.2, 1)),
-      T('M15.8 7.8h4l2.8 4.2v3.6h-6.8Z' + 'M17.1 9.1h2.1l1.8 2.7h-3.9Z'),
-      D('M3.4 7.4h9.2M3.4 10h9.2M3.4 12.6h9.2', 0.9),
-      F(circle(6, 18.6, 2.7) + circle(6, 18.6, 1)),
-      F(circle(18.2, 18.6, 2.7) + circle(18.2, 18.6, 1)),
+      F('M2.6 13.2C1.6 10 1 6.4 1.6 3.8Q9.2 7.8 16.8 3.8C17.4 6.4 16.8 10 15.8 13.2Z' + 'M6.2 7.2Q6.8 10 6.4 12.4H7.2Q7.6 10 7.2 7.6Z' +
+        'M11.4 7.6Q11 10 11.4 12.4H12.2Q12.6 10 12.2 7.2Z'),
+      F('M1.6 13.8H16.8V15.4H1.6Z'),
+      S('M16.6 14.6L22.2 16.3', 1.6),
+      F(wheel(5, 18.4, 4) + wheel(14.2, 19.2, 3.2)),
     ],
   },
-  'i-utilities': { bg: '#2a5f86', paths: [F(BOLT(0, -1, 1.75))] },
+  'i-utilities': {
+    // Utilities: the village well, its roof in the tone over the windlass and the bucket, the shaft dark in its stone head
+    bg: '#2a5f86',
+    paths: [
+      T('M1.2 6.2L12 1 22.8 6.2Z'),
+      F('M4.4 5.4H6V7.6H18V5.4H19.6V13H18V9.4H6V13H4.4Z'),
+      S('M19.6 8.5H21.4V10.8', 1.6),
+      TS('M12 9.4V11', 1.6),
+      F('M10.4 11H13.6L13.2 12.6H10.8Z'),
+      F('M2.6 14.4A9.4 2.2 0 0 1 21.4 14.4V20.6A9.4 1.8 0 0 1 2.6 20.6Z' + ellipse(12, 14.4, 8, 1.2) +
+        'M3.6 17.4A8.4 1.6 0 0 0 20.4 17.4V18.2A8.4 1.6 0 0 1 3.6 18.2Z'),
+    ],
+  },
   'i-information': {
+    // Tidings: a letter folded and sealed for the messenger, its seal in the tone where the folds meet
     bg: '#25557e',
     paths: [
-      F(circle(12, 6, 2.1)),
-      F(poly([[11, 8.4], [13, 8.4], [17.8, 22.2], [15.2, 22.2], [12, 12.6], [8.8, 22.2], [6.2, 22.2]])),
-      F('M8.8 16.4h6.4v1.9H8.8Z'),
-      S('M8.6 3.4a4 4 0 0 0 0 5.2M15.4 3.4a4 4 0 0 1 0 5.2', 1.6),
-      TS('M5.4 1.4a7 7 0 0 0 0 9.2M18.6 1.4a7 7 0 0 1 0 9.2', 1.6),
+      T(circle(12, 13.6, 3)),
+      F(rrect(2.2, 6.2, 19.6, 12.6, 0.8) + poly([[3.6, 7.6], [4.4, 7], [9.3, 10.6], [8.5, 11.2]]) + poly([[20.4, 7.6], [19.6, 7], [14.7, 10.6], [15.5, 11.2]]) +
+        circle(12, 13.6, 2.6)),
     ],
   },
   'i-finance': {
+    // Money-changing: the changer's balance held up by its ring, a pile of coin weighing down one pan, the cords in the tone
     bg: '#7a6420',
     paths: [
-      F(poly([[12, 1.6], [22.6, 7], [22.6, 9.2], [1.4, 9.2], [1.4, 7]]) + circle(12, 6.4, 1.3)),
-      T('M3.2 10.4h3v7.8h-3Z' + 'M8.2 10.4h3v7.8h-3Z' + 'M12.8 10.4h3v7.8h-3Z' + 'M17.8 10.4h3v7.8h-3Z'),
-      F(rrect(1.4, 19.4, 21.2, 3, 0.6)),
+      TS('M4.6 7.6L1.6 16.6M4.6 7.6L7.6 16.6M19.4 5.4L16.4 14.4M19.4 5.4L22.4 14.4', 1.6),
+      F(circle(12, 2.6, 1.5) + circle(12, 2.6, 0.6)),
+      S('M12 4V6.4', 1.6),
+      S('M3.8 7.7L20.2 5.3', 2.2),
+      F('M1 16.4H8.2Q7.6 19.6 4.6 19.6T1 16.4Z' + 'M15.8 14.2H23Q22.4 17.4 19.4 17.4T15.8 14.2Z'),
+      F(ellipse(4.6, 15.3, 2.6, 0.8) + ellipse(4.6, 13.5, 2.4, 0.8) + ellipse(4.6, 11.7, 2.2, 0.8)),
     ],
   },
   'i-professional': {
+    // Counsel and reckoning: a pair of compasses standing open on a drawn plan, the plan in the tone
     bg: '#25557e',
     paths: [
-      F(poly(rot([[-1.9, -6.2], [1.9, -6.2], [1.9, 5.6], [-1.9, 5.6]], 10.2, 8.4, -32))),
-      F(poly(rot([[-2.8, -8.2], [2.8, -8.2], [2.8, -6.8], [-2.8, -6.8]], 10.2, 8.4, -32))),
-      TS('M16.4 8.8c3.4 2.4 3.6 6.8 1.4 10.2', 2.2),
-      F('M8 15.4h8.6v1.9H8Z'),
-      F(rrect(3.6, 19.6, 16.8, 2.8, 1)),
+      T(poly(rot([[-9.4, -3.6], [9.4, -3.6], [9.4, 3.6], [-9.4, 3.6]], 12, 18.4, -4))),
+      F('M9.4 0.8H11V2.4H9.4Z'),
+      F(circle(10.2, 4.2, 2.3) + circle(10.2, 4.2, 0.9)),
+      F(poly([[8.2, 5.4], [10.2, 6.4], [5.6, 21.6], [5, 21.4]])),
+      F(poly([[10.4, 6.4], [12.2, 5.2], [19.6, 18.8], [19.1, 19.2]])),
     ],
   },
   'i-management': {
+    // Stewardship: the steward's keys, three of them hung on one ring, their bits to the right
     bg: '#3a4a6e',
     paths: [
-      F('M7 22.4V3.8L17 1.6V22.4Z' +
-        'M9 6.4h2.2v2H9Z' + 'M12.8 5.6h2.2v2.4h-2.2Z' +
-        'M9 10.2h2.2v2H9Z' + 'M12.8 10.2h2.2v2h-2.2Z' +
-        'M9 14h2.2v2H9Z' + 'M12.8 14h2.2v2h-2.2Z' + 'M10.9 18.4h2.2v4h-2.2Z'),
-      T('M1.6 22.4V11.4H5.8V22.4Z'),
-      T('M18.2 22.4V8.4H22.4V22.4Z'),
+      F(circle(12, 5, 3.6) + circle(12, 5, 2.3)),
+      ...[-24, 0, 24].map((a) => F(poly(rot([[-0.8, 3.4], [0.8, 3.4], [0.8, 14.2], [2.8, 14.2], [2.8, 15.4], [1.8, 15.4], [1.8, 16.4], [2.8, 16.4],
+        [2.8, 17.4], [-0.8, 17.4]], 12, 5, a)))),
     ],
   },
   'i-admin': {
+    // Clerks: a quill standing in its inkpot beside a written sheet, the sheet in the tone
     bg: '#4a5a6a',
     paths: [
-      F(rrect(3.8, 4.2, 16.4, 18.4, 2) + 'M7.4 9.6h9.2v1.9H7.4Z' + 'M7.4 13.6h9.2v1.9H7.4Z' + 'M7.4 17.6h6v1.9h-6Z'),
-      T(rrect(8.2, 1.4, 7.6, 4.6, 1.2) + circle(12, 3.4, 0.9)),
+      T(poly(rot([[-4.2, -5.4], [4.2, -5.4], [4.2, 5.4], [-4.2, 5.4]], 5.8, 16.6, -6))),
+      F(leaf(9.4, 7.2, 15.6, 4.6, -128)),
+      S('M14 13.4L15.8 15.6', 1.6),
+      F('M13 15.4H19.4V16.6H18.6V17.4C21.4 18 22.6 19.2 22.4 20.6 22.2 22 21 22.4 19.4 22.4H13C11.4 22.4 10.2 22 10 20.6 9.8 19.2 11 18 13.8 17.4V16.6H13Z'),
+      D('M13.4 12.3L5.8 2.6', 0.8),
+      D('M3.2 13.6L8.2 13M3.6 16.4L8.6 15.8M4 19.2L9 18.6', 0.9),
     ],
   },
   'i-health': {
+    // Healing: a mortar and pestle for grinding the healing herbs, a sprig of the herb behind in the tone
     bg: '#8a2f34',
-    paths: [F('M9 2.2h6v6.8h6.8v6H15v6.8H9V15H2.2V9H9Z'), D('M10.6 3.8h2.8v6.8h6.8v2.8h-6.8v6.8h-2.8v-6.8H3.8v-2.8h6.8Z', 1)],
+    paths: [
+      T(leaf(18.4, 3.4, 5, 2.4, -70) + leaf(20.6, 7.6, 4.6, 2.2, -20) + leaf(15.8, 7.4, 4.6, 2.2, -130)),
+      S('M12 10L7.4 3.4', 2.2),
+      F(circle(6.8, 2.6, 1.8)),
+      // the mortar: a deep stone bowl on a heavy foot, its rim set off by a groove
+      F('M4.8 10.8Q12 9.2 19.2 10.8C19.2 14.6 17.6 17.4 15.4 18.4V19.4Q17.6 19.8 17.6 21V22.4H6.4V21Q6.4 19.8 8.6 19.4V18.4C6.4 17.4 4.8 14.6 4.8 10.8Z' +
+        'M6 12.6Q12 11.2 18 12.6L17.8 13.4Q12 12 6.2 13.4Z'),
+    ],
   },
   'i-accommodation': {
+    // Hostelry: a tankard of ale, its foam heaped over the brim and its staves bound with hoops
     bg: '#7a4a2a',
     paths: [
-      F('M3.6 2h1.6v5.6h1.3V2h1.6v5.6h1.3V2H11v6.6a3.2 3.2 0 0 1-2.5 3.1v9.3a1.3 1.3 0 0 1-2.6 0v-9.3A3.2 3.2 0 0 1 3.4 8.6V2Z'),
-      T('M17.6 2c2.8 1.4 3.6 5.4 3.6 10h-2.1v9a1.3 1.3 0 0 1-2.6 0V3.2A1.2 1.2 0 0 1 17.6 2Z'),
+      F('M4.4 10.2H15.2V20.4Q15.2 22.4 13.2 22.4H6.4Q4.4 22.4 4.4 20.4Z' + 'M5.6 12.6H14V13.4H5.6Z' + 'M5.6 18.8H14V19.6H5.6Z'),
+      F('M14.8 11.6H18.4Q21.4 11.6 21.4 14.6V16.2Q21.4 19.2 18.4 19.2H14.8V17.2H18.2Q19.4 17.2 19.4 16V14.8Q19.4 13.6 18.2 13.6H14.8Z'),
+      F('M3.4 9.6C2.4 9.6 2 8.4 2.8 7.6 2.4 5.8 4.2 4.6 5.8 5.4 6.6 3.4 9.4 3 10.8 4.6 12.2 3.4 14.8 3.8 15.2 5.8 16.8 5.8 17.6 7.6 16.4 8.8 16.4 9.6 15.8 10.4 15 10.4H4.4Q3.4 10.4 3.4 9.6Z'),
     ],
   },
   'i-other': {
+    // The rest, as the menders' trades: a cobbler's boot with its cuff turned down, his hammer behind it in the tone
     bg: '#4a4a52',
     paths: [
-      F((() => {
-        // open-ended wrench head: a ring with a jaw cut toward the upper left
-        const cx = 7.6, cy = 7.6, r = 5.6, a0 = (225 * Math.PI) / 180, d = (27 * Math.PI) / 180;
-        const at = (a, rr) => [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr];
-        const [x1, y1] = at(a0 + d, r), [x2, y2] = at(a0 - d, r);
-        const jw = 1.75, depth = 0.6; // half jaw width, how far past centre the jaw goes
-        const ux = Math.cos(a0), uy = Math.sin(a0), px = -uy, py = ux;
-        const j1 = [cx - ux * depth + px * jw, cy - uy * depth + py * jw];
-        const j2 = [cx - ux * depth - px * jw, cy - uy * depth - py * jw];
-        const e1 = [cx + ux * r + px * jw, cy + uy * r + py * jw];
-        const e2 = [cx + ux * r - px * jw, cy + uy * r - py * jw];
-        // choose the jaw edge nearest each arc end
-        const near = (p, a, b) => (Math.hypot(p[0] - a[0], p[1] - a[1]) < Math.hypot(p[0] - b[0], p[1] - b[1]) ? a : b);
-        const s1 = near([x1, y1], e1, e2), s2 = s1 === e1 ? e2 : e1;
-        const k1 = s1 === e1 ? j1 : j2, k2 = s1 === e1 ? j2 : j1;
-        return `M${f(x1)} ${f(y1)}A${r} ${r} 0 1 1 ${f(x2)} ${f(y2)}L${f(s2[0])} ${f(s2[1])}L${f(k2[0])} ${f(k2[1])}L${f(k1[0])} ${f(k1[1])}L${f(s1[0])} ${f(s1[1])}Z`;
-      })()),
-      S('M10.8 10.8L19.8 19.8', 4),
+      T(poly(rot([[-2.2, -5.6], [2.2, -5.6], [2.2, -3.4], [0.9, -3.4], [0.9, 4.6], [-0.9, 4.6], [-0.9, -3.4], [-2.2, -3.4]], 17.6, 7.2, 30))),
+      F('M6.2 2.4H13.6L13.4 4.4 13 13.8C13.2 15 14.6 15.6 16.6 16 19.6 16.6 21.6 17.8 21.8 19.6V20.4H10.6L10.4 21.2H6.4L6.2 19.6C5.6 17.4 5.8 13 6 8L6.4 4.4Z' +
+        'M7.2 5.4H12.4V6.2H7.2Z'),
+      F('M5.8 21H22V22.4H5.8Z'),
     ],
   },
   'i-public_admin': {
+    // The realm's own service: a crown on its cushion, the cushion in the tone
     bg: '#3a4a6e',
     paths: [
-      F('M5.4 12.2a6.6 6.6 0 0 1 13.2 0Z'),
-      F('M11.3 6.2V2.8h1.4v3.4Z'), F(circle(12, 2.2, 1.1)),
-      F('M3 12.9h18v1.6H3Z'),
-      T('M5 15.4h2v4H5Z' + 'M9 15.4h2v4H9Z' + 'M13 15.4h2v4h-2Z' + 'M17 15.4h2v4h-2Z'),
-      D('M7.6 10.4a4.6 4.6 0 0 1 3-3', 1),
-      F('M2 20.2h20v2.4H2Z'),
+      T(rrect(1.2, 19.6, 21.6, 2.8, 1)),
+      F('M3.6 14.2L2.8 7.8 6.2 11.2 7.6 5.6 10.2 10.2 12 3.6 13.8 10.2 16.4 5.6 17.8 11.2 21.2 7.8 20.4 14.2Z'),
+      F(rrect(3.4, 14.8, 17.2, 4.2, 0.8) + poly([[12, 15.6], [13.6, 16.9], [12, 18.2], [10.4, 16.9]]) + circle(7, 16.9, 0.9) + circle(17, 16.9, 0.9)),
+      F(circle(2.8, 6.8, 1.1) + circle(7.6, 4.6, 1.1) + circle(12, 2.4, 1.2) + circle(16.4, 4.6, 1.1) + circle(21.2, 6.8, 1.1)),
     ],
   },
 
   // ---- districts (districts.json catalog `icon` ids)
   'd-campus': {
+    // House of Lore: a round tower of study under a pointed roof, a lamp burning late in its high window; the tower's
+    // shaded side and the far slope of its roof are in the tone
     bg: '#2c5a9a',
     paths: [
-      T('M6.2 10.6v4.6c3.6 2.6 8 2.6 11.6 0v-4.6L12 13.4Z'),
-      F('M12 3.2L22.8 8.4 12 13.6 1.2 8.4Z'),
-      S('M20.6 9.4v6.2', 1.6), F(circle(20.6, 16.6, 1.4)),
-      D('M6.8 8.4L12 6l5.2 2.4', 1),
+      T('M13.8 9.4H17V22.4H13.8Z' + 'M12 1.4L17.6 8.8H12Z'),
+      F('M6.4 8.8L12 1.4V8.8H18V10.2H6V8.8Z'),
+      F('M7 22.4V10.2H13.8V22.4H11.6V19.2A1.2 1.2 0 0 0 9.2 19.2V22.4Z' + 'M8.6 16.4V13.2A1.8 1.8 0 0 1 12.2 13.2V16.4Z' + flame(10.4, 15.6, 2.4, 1.4)),
     ],
   },
   'd-commercial-hub': {
+    // Counting-house: the counting-frame, its beads told off along two wires, the wires in the tone
     bg: '#8a6a14',
     paths: [
-      F('M9.2 2.4h5.6l-1.8 3.4c4.6 1.2 7.8 5.4 7.8 10 0 4.2-3.6 6.2-8.8 6.2S3.2 20 3.2 15.8c0-4.6 3.2-8.8 7.8-10Z'),
-      D('M9.4 6.2h5.2', 1.2),
-      D('M14.3 11.4c-.5-.9-1.4-1.3-2.5-1.3-1.4 0-2.3.7-2.3 1.7s1 1.5 2.3 1.8 2.4.8 2.4 1.9-1 1.8-2.4 1.8c-1.2 0-2.1-.5-2.6-1.4M11.8 9v9.4', 1.3),
+      TS('M3.6 9.2H20.4M3.6 14.8H20.4', 1.6),
+      F(rrect(1.4, 4.4, 21.2, 15.2, 1.4) + rrect(3.6, 6.6, 16.8, 10.8, 0.4) +
+        [[6.2, 9.2], [9.8, 9.2], [17.8, 9.2], [6.2, 14.8], [14.2, 14.8], [17.8, 14.8]].map(([x, y]) => poly([[x - 1.6, y], [x, y - 1.8], [x + 1.6, y], [x, y + 1.8]])).join('')),
+      F('M3 19.4H5.2V22H3Z' + 'M18.8 19.4H21V22H18.8Z'),
     ],
   },
   'd-industrial-zone': {
+    // Forges: the smith's tongs drawing a bar from the forge fire, the fire in the tone behind, the hearth beneath
     bg: '#8a4424',
     paths: [
-      T(circle(18.2, 3.4, 1.7)), T(circle(15.2, 2.2, 1.2)),
-      F('M1.6 22V11.4l5.2 3.4v-3.4l5.2 3.4v-3.4l5.2 3.4V6h4.2v16Z' +
-        'M3.8 17.2h2.2v2.2H3.8Z' + 'M9 17.2h2.2v2.2H9Z' + 'M14.2 17.2h2.2v2.2h-2.2Z'),
+      T(flame(16.6, 16.4, 13, 10.4)),
+      F('M9.2 16.8H22.6V22.4H9.2Z' + 'M10.4 18.8H21.4V19.6H10.4Z'),
+      F(poly([[0.8, 4.6], [2.2, 3.4], [10.6, 11.6], [9.6, 12.8]])),
+      F(poly([[0.8, 9.6], [1.6, 8], [10.8, 11.4], [10.2, 13]])),
+      F(circle(10.4, 12.2, 1.8)),
+      F(poly([[11.6, 11.4], [19, 12.4], [18.8, 14.4], [11.4, 13.4]])),
     ],
   },
   'd-harbor': {
+    // Havens: a swan-ship moored at a stone quay, her neck raised at the prow and her tail at the stern, her line made
+    // fast to a bollard; the line and the harbour water are in the tone
     bg: '#1f5f86',
     paths: [
-      T('M4.6 8.8h4.2v4.6H4.6Z' + 'M9.4 8.8h4.2v4.6H9.4Z' + 'M7 4.6h4.2v3.8H7Z'),
-      F('M15 6.4h4.2v7.2H15Z' + 'M16 7.6h2.2v1.8H16Z'),
-      F('M1.4 13.6h21.2l-3 5.4H4.4Z'),
-      S('M1.6 21.8q2.6-1.6 5.2 0t5.2 0 5.2 0 5.2 0', 1.6),
+      TS('M9.4 21.4q2.1-1 4.2 0t4.2 0 4.2 0', 1.6),
+      TS('M4.4 12.8Q7 14.4 9 13.6', 1.6),
+      F('M1.2 14.8H3.4V12.2H5V14.8H6.4V22.4H1.2Z'),
+      F('M8.8 14.4H18C19.4 11.6 20.6 9.6 19.8 7.6 19.2 6 17.6 5.4 17.8 3.8 18 2.4 19.6 1.8 20.6 2.6L22.8 4.2 20.8 4.4C20 4.6 19.8 5.4 20.4 6.4 21.8 8.6 21.8 11.8 20.6 14.6 19.6 17.4 17.6 18.8 14.8 18.8H11.4C9.2 18.8 8.2 17.4 8 15.8 7.8 14.2 7.6 12.6 8 10.8 8.4 12.4 8.6 13.6 8.8 14.4Z'),
+      D('M10 16.2Q13.6 15.2 17.4 16.4', 0.9),
     ],
   },
   'd-theater-square': {
+    // Hall of Song: a fiddle stood on its end, its waisted body cut with sound-holes, its neck ending in the scroll
     bg: '#5e3480',
     paths: [
-      T('M1.8 19.4h20.4v2.6H1.8Z'),
-      F('M1.6 2.2h20.8v3.2H1.6Z'),
-      F('M2.4 5.4h5.8c-.8 5-2.4 9.6-1.4 14H2.4Z'),
-      F('M21.6 5.4h-5.8c.8 5 2.4 9.6 1.4 14h4.4Z'),
-      F(star(12, 12.4, 3.6, 0.45)),
+      F('M12 7.4C9.2 7.4 7.6 8.4 7.8 10.6 8 12 9.2 12.6 9.2 13.6 9.2 14.6 7.2 15.4 7.2 18 7.2 20.8 9.4 22.2 12 22.2S16.8 20.8 16.8 18C16.8 15.4 14.8 14.6 14.8 13.6 14.8 12.6 16 12 16.2 10.6 16.4 8.4 14.8 7.4 12 7.4Z' +
+        'M10 15.2C10.6 16.2 10.6 17.6 9.8 18.6L10.4 18.8C11.2 17.6 11.2 16.2 10.6 15Z' + 'M14 15.2C13.4 16.2 13.4 17.6 14.2 18.6L13.6 18.8C12.8 17.6 12.8 16.2 13.4 15Z'),
+      F('M11.2 1.4H12.8V8H11.2Z'),
+      F(circle(12.6, 1.8, 1.2)),
+      D('M11.4 8V20.4M12.6 8V20.4M10.8 16.6H13.2', 0.8),
     ],
   },
   'd-entertainment-complex': {
+    // Inn and fairground: an inn's sign hanging from its post, a tankard painted on its board, and a pennant flying from
+    // the post-head for the fair; the board is in the tone
     bg: '#8a2f5e',
     paths: [
-      T([0, 1, 2, 3, 4, 5, 6, 7].map((k) => circle(12 + 7.4 * Math.cos((k * Math.PI) / 4), 10 + 7.4 * Math.sin((k * Math.PI) / 4), 1.5)).join('')),
-      S(circle(12, 10, 7.4), 1.8),
-      S('M12 2.6V17.4M4.6 10h14.8M6.8 4.8l10.4 10.4M17.2 4.8L6.8 15.2', 1.1),
-      F('M12 11.2L6.6 22.4h2.6L12 15.6l2.8 6.8h2.6Z'),
-      F(circle(12, 10, 1.9)),
+      T(rrect(7.2, 10.2, 11.6, 9.8, 0.8)),
+      F('M2.6 21V3A1 1 0 0 1 4.6 3V21H5.8V22.4H1.4V21Z'),
+      F('M4.6 7.8H17.8Q19.6 7.8 19.6 9.6H18.2Q18.2 9.2 17.6 9.2H4.6Z'),
+      S('M8.8 9.2V10.6M17.2 9.2V10.6', 1.6),
+      F('M9.8 11.6H14.8V12.4H14.4V13.2H16.2V17.2H14.4V18H10.2V12.4H9.8Z' + 'M14.4 14.2H15.2V16.2H14.4Z'),
+      F('M4.6 1.6L10.4 2.8 4.6 4Z'),
     ],
   },
   'd-aerodrome': {
+    // Eyrie: an eagle settling on its nest of sticks high on a crag, its far wing still raised; the crag and the far wing
+    // are in the tone
     bg: '#3a5a86',
     paths: [
-      F(poly(rot([[0, -10.4], [1.3, -8.8], [1.3, -3], [9.6, 1.8], [9.6, 3.8], [1.3, 1.4], [1.2, 6.6], [4, 8.6], [4, 10.2],
-        [0, 9.2], [-4, 10.2], [-4, 8.6], [-1.2, 6.6], [-1.3, 1.4], [-9.6, 3.8], [-9.6, 1.8], [-1.3, -3], [-1.3, -8.8]], 12, 12, 45))),
+      T('M3.8 22.4L5.4 18.2 4.6 15.8 6.6 14.6H17.6L19.6 16.4 18.8 19 20.6 22.4Z'),
+      T('M11.4 6.2C9 3.4 5.4 2 1.8 2.2 3.4 3.4 2.8 4.2 4.2 5.2 3.4 5.8 3.8 6.6 5 7 4.6 7.8 5.2 8.4 6.6 8.6Z'),
+      F('M4.2 13.2L5.2 12.6 6 13.4 7.4 12.6 8.4 13.6 10 12.8H14L15.6 13.6 16.6 12.6 18 13.4 18.8 12.6 19.8 13.2 18.8 15.8Q12 17.6 5.2 15.8Z'),
+      // the eagle: its round head and hooked beak, its near wing folded and set off from its body by a groove
+      F('M14.6 1.6C16.2 1.6 17.4 2.4 17.9 3.4 19.8 3.4 21.2 4.6 21.2 6.4 21.2 7.2 20.9 7.8 20.4 8.2L20.3 7.2C20 6.6 19.4 6.4 18.6 6.6L17.8 7C18.2 9 17.8 11 16.6 12.2 15.4 13.2 13.8 13.4 12.2 13.2L9.4 13.4 6.6 16.4 7.2 13.2 8.6 11.2C9.2 8.6 10.2 6.4 11.6 4.8 12 3 13.2 1.6 14.6 1.6Z' +
+        'M15.2 7.6C14 9.6 12.4 11 10.4 11.8L11 12.4C13 11.6 14.8 10.2 16 8Z'),
     ],
   },
   'd-government-plaza': {
+    // Citadel: a walled keep on its hill, a tower at either corner and the keep rising over the gate, the hill in the tone
     bg: '#4e5a34',
     paths: [
-      F(poly([[12, 1.8], [22.6, 8.2], [1.4, 8.2]]) + star(12, 5.8, 1.7, 0.45)),
-      T('M3.4 9.6h2.8v8.6H3.4Z' + 'M8.2 9.6H11v8.6H8.2Z' + 'M13 9.6h2.8v8.6H13Z' + 'M17.8 9.6h2.8v8.6h-2.8Z'),
-      F(rrect(1.6, 19.2, 20.8, 3.2, 0.6)),
+      T('M1.2 22.4L3.4 19.2H20.6L22.8 22.4Z'),
+      F('M2.6 19.4V8.4H4.2V9.6H5.4V8.4H7V12.6H9.2V3H10.4V4.2H11.4V3H12.6V4.2H13.6V3H14.8V12.6H17V8.4H18.6V9.6H19.8V8.4H21.4V19.4H13.4V16.8A1.4 1.4 0 0 0 10.6 16.8V19.4Z' +
+        'M4.4 12H5.2V14.6H4.4Z' + 'M18.8 12H19.6V14.6H18.8Z' + 'M11.6 6.4H12.4V9H11.6Z'),
     ],
   },
   'd-encampment': {
+    // Muster-field: the host's pavilions pitched in the field, the nearer with its door open, a standard flying beside
+    // them; the farther pavilion is in the tone
     bg: '#6a3a2a',
     paths: [
-      T('M13.4 21.8l5.2-9 4.2 9Z'),
-      F('M1.4 21.8L10.4 6.6l9 15.2Z' + 'M10.4 13.4l-3.2 8.4h6.4Z'),
-      S('M10.4 6.8V1.4', 1.6),
-      F('M10.4 1.4h6.6l-1.6 1.8 1.6 1.8h-6.6Z'),
+      T('M16.6 7.2C16.8 11.6 19 16.4 22.4 21.8H11.2C13.4 16.4 15.4 11.6 16.6 7.2Z'),
+      F('M8.6 3.4C8.8 9.4 11.8 15.8 15.8 21.8H10.4L8.6 14.2 6.8 21.8H1.4C5.4 15.8 8.4 9.4 8.6 3.4Z'),
+      F(circle(8.6, 2.6, 1.1)),
+      S('M20.8 22V2.4', 1.6),
+      F('M20.2 2.2H13.4L15.4 4.8 13.4 7.4H20.2Z'),
     ],
   },
   'd-aqueduct': {
+    // Mill and water-works: the water-works' aqueduct striding over the river on its arches, the water it carries running
+    // along its top and falling from its end; the water is in the tone
     bg: '#22706e',
     paths: [
-      T('M1.2 2.8h21.6v2.6H1.2Z'),
-      F('M1.2 5.4h21.6v2.6H1.2Z'),
-      F('M1.6 8v14h2.2v-6.4a2.5 2.5 0 0 1 5 0V22h2.4v-6.4a2.5 2.5 0 0 1 5 0V22h2.4v-6.4a2.5 2.5 0 0 1 5 0V22h-.2V8Z'),
-      D('M3.4 11.6a1.6 1.6 0 0 1 3.2 0M10.4 11.6a1.6 1.6 0 0 1 3.2 0M17.4 11.6a1.6 1.6 0 0 1 3.2 0', 1),
+      TS('M1.6 21.4q1.8-1.2 3.6 0t3.6 0 3.6 0 3.6 0', 1.6),
+      T('M1.2 3.8H18.6Q21.6 4 21.8 8.4L22.2 21.4H20.4L20 8.4Q19.8 5.8 18.6 5.8H1.2Z'),
+      F('M1.2 6.4H18.8V18.8H17.2V13.2A3.2 3.2 0 0 0 10.8 13.2V18.8H9.2V13.2A3.2 3.2 0 0 0 2.8 13.2V18.8H1.2Z' + 'M2 8.2H18V9H2Z'),
     ],
   },
 

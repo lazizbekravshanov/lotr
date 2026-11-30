@@ -55,6 +55,17 @@ const GROUP_3 = [
   "m-army", "m-navy", "m-air-force", "m-marines", "m-guard", "m-range", "m-air_force", "m-fort",
 ];
 
+// The fourth group: the 15 industries and the 10 districts, with the 6 aliases among them, so 25 drawings under 31 ids.
+// i-agriculture, i-mining, i-real_estate, i-real-estate, i-education and i-arts alias glyphs from the earlier groups;
+// t-port and t-airport alias the harbour and the aerodrome, so they are redrawn with them here.
+const GROUP_4 = [
+  "i-construction", "i-manufacturing", "i-wholesale", "i-retail", "i-transportation", "i-utilities", "i-information",
+  "i-finance", "i-professional", "i-management", "i-admin", "i-health", "i-accommodation", "i-other", "i-public_admin",
+  "d-campus", "d-commercial-hub", "d-industrial-zone", "d-harbor", "d-theater-square", "d-entertainment-complex",
+  "d-aerodrome", "d-government-plaza", "d-encampment", "d-aqueduct",
+  "i-public-admin", "d-commercial_hub", "d-industrial_zone", "d-theater_square", "d-entertainment_complex", "d-government_plaza",
+];
+
 export const cases = [
   ["fontsReady resolves at once without a font set", async (assert) => {
     assert.equal(await fontsReady({ fonts: null }), { loaded: [], failed: [] });
@@ -100,5 +111,8 @@ export const cases = [
   }],
   ["glyphs: resources and strongholds are redrawn", (assert) => {
     assert.equal(stillUsaciv(GROUP_3), []);
+  }],
+  ["glyphs: industries and districts are redrawn", (assert) => {
+    assert.equal(stillUsaciv(GROUP_4), []);
   }],
 ];
