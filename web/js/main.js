@@ -84,7 +84,7 @@ async function main() {
     lensFile.groups = [...(lensFile.groups || []), { id: "realms", name: "Realms", icon: "layers" }];
     lensFile.lenses = [...lensFile.lenses, realmLens];
   }
-  const w = prepareWorld(world, cities, { resources });
+  const w = prepareWorld(world, cities, { resources, mood: lore.moodCells() });
   w.lore = lore;
   lore.applyColors(w);
   const state = {

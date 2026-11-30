@@ -22,6 +22,7 @@ import { drawFort, drawWonder, drawPlaque, WONDER_MOTIFS, MOTIF_LABELS } from ".
 import { drawCitizen, citizenSVG, CITIZEN_KINDS, CITIZEN_ROWS } from "../js/render/art/people.js";
 import { createModel, SITE_RULES } from "../js/ext/layers/model.js";
 import { makeLayers } from "../js/ext/layers/layers.js";
+import { useGallery, renderMoods, renderMoodMap } from "./gallery.land.js";
 
 const R = 25; // km, as in world.json
 const TIERS = [8, 14, 28, 60]; // hex radius in css px: far, mid, near, close
@@ -688,13 +689,23 @@ function renderCitizens() {
   }
 }
 
+// ?only=terrain,moods keeps those sections; ?mood=shire,ash keeps those moods (the mood sections).
+const params = new URLSearchParams(location.search);
+const list = (key) => (params.get(key) ? params.get(key).split(",").map((v) => v.trim().toLowerCase()).filter(Boolean) : null);
+const onlySteps = list("only");
+useGallery({
+  section, tierBlock, makeCanvas, text, worldAt, hexPathAt, synthWorld, dimColor, opts, TIERS, R, PCT_KEY, RELIEF_ELEV,
+  moods: list("mood"),
+});
+
 // --- go ------------------------------------------------------------------------------------------------------------
 
 async function renderAll() {
   const main = document.getElementById("gallery");
   main.innerHTML = '<p class="muted" id="status">Rendering…</p>';
   const t0 = performance.now();
-  const steps = [renderTerrain, renderScene, renderCities, renderWater, renderLayers, renderSites, renderCitizens, renderIcons, renderBanners];
+  const steps = [renderTerrain, renderMoods, renderMoodMap, renderScene, renderCities, renderWater, renderLayers, renderSites, renderCitizens, renderIcons, renderBanners]
+    .filter((step) => !onlySteps || onlySteps.includes(step.name.replace(/^render/, "").toLowerCase()));
   for (const step of steps) {
     try {
       await step();

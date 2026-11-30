@@ -203,3 +203,32 @@ export const cases = [
     assert.equal(missing, []);
   }],
 ];
+
+// --- Land --------------------------------------------------------------------------------------------------------
+cases.push(
+  ["the map wears the legendarium's moods", async (assert, { open }) => {
+    const { MOOD_IDS } = await import("../js/lore.js");
+    const { app } = await open("");
+    const n = app.w.grid.size;
+    assert.equal(app.w.mood?.length, n, "one mood per cell");
+    let wrong = 0;
+    const seen = new Set();
+    for (let c = 0; c < n; c++) {
+      seen.add(MOOD_IDS[app.w.mood[c]]);
+      if (MOOD_IDS[app.w.mood[c]] !== app.lore.moodAt(c)) wrong++;
+    }
+    assert.equal(wrong, 0, "cells whose mood differs from the lore's");
+    assert.equal(MOOD_IDS.filter((id) => !seen.has(id)), [], "moods missing from the map");
+  }],
+
+  ["the land does not change with the tongue or the Age", async (assert, { open }) => {
+    const { app, doc } = await open("");
+    const snap = () => JSON.stringify([app.w.terrainColors.map((c) => c.map(Math.round)), Array.from(app.w.mood)]);
+    const before = snap();
+    pressNames(doc);
+    assert.equal(app.lore.tongue, "real");
+    assert(snap() === before, "the real tongue paints the same land");
+    app.lore.setAge("fa");
+    assert(snap() === before, "the Fourth Age paints the same land");
+  }],
+);

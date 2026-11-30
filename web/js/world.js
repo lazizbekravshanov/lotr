@@ -3,6 +3,7 @@
 import { makeGrid, hash01 } from "./hex.js";
 import { FONT } from "./theme.js";
 import { V1_TERRAIN, resolveTables, elevColor, OCEAN_DEEP } from "./terrain.js";
+import { moodOf, moodRGB } from "./render/art/moods.js";
 import { css, mix, shade, desaturate, rampColor, parseHex, STATE_PALETTE } from "./color.js";
 
 export const WATER = -1;
@@ -105,6 +106,7 @@ export function prepareWorld(world, cities, extras = {}) {
   };
   prepared.coverRGB = tables.cover.reduce((a, t) => ((a[t.id] = t.color ? parseHex(t.color) : null), a), []);
   prepared.waterRGB = tables.water.reduce((a, t) => ((a[t.id] = t.color ? parseHex(t.color) : null), a), []);
+  prepared.mood = Array.isArray(extras.mood) || ArrayBuffer.isView(extras.mood) ? (extras.mood.length === n ? extras.mood : null) : null;
   prepared.terrainColors = terrainColors(prepared);
   prepared.stateLabels = computeStateLabels(prepared);
   prepared.resources = prepareResources(extras.resources);
@@ -138,7 +140,7 @@ function landRGB(w, i) {
   const rel = w.relief[i];
   if (rel >= 2) c = mix(c, rel === 3 ? [200, 204, 208] : [128, 116, 102], rel === 3 ? 0.45 : 0.32);
   else if (rel === 1) c = shade(c, -0.05);
-  return c;
+  return moodRGB(c, moodOf(w, i), cv);
 }
 
 function terrainRGB(w, i) {
