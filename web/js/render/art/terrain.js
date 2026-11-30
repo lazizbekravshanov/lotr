@@ -1406,16 +1406,24 @@ function drawPeak(g, p, S, r, px, upx) {
     } else if (k) line.lineTo(x, y);
     else line.moveTo(x, y);
   });
-  // Ridge line: from the summit it bows a little as it falls to the foot, right of centre, so the lit face is the
-  // broader one. Granite's runs straight.
-  const foot = sx + p.wr * (0.1 + r() * 0.25), bow = S.blocky ? 0 : p.wr * (r() < 0.65 ? 0.08 + r() * 0.1 : -0.06);
-  const ridge = [top];
-  for (const t of S.blocky ? [0.45] : [0.25, 0.5, 0.75]) {
-    ridge.push([sx + (foot - sx) * t + bow * Math.sin(Math.PI * t) + (r() - 0.5) * p.h * 0.04, sy + p.h * t]);
-  }
-  ridge.push([foot, by]);
-  const shadeFace = [...ridge, [sx + p.wr + 0.4, by + 0.1], [sx + p.wr + 0.4, sy - 0.2], [top[0], sy - 0.2]];
   const leftFlank = pts.slice(0, steps + 1).reverse(), rightFlank = pts.slice(steps); // summit → foot
+  // Ridge line: from the summit it bows a little as it falls to the foot, right of centre, so the lit face is the
+  // broader one; granite's runs straight. It stays inside the outline, so the shade face shows right up to the
+  // summit: the line is taken at every corner of both flanks too, and at each of those heights it lies at most 55%
+  // of the way from the summit's line to either flank. Between two such heights every line here is straight, so the
+  // ridge cannot cross a flank there either.
+  const foot = sx + p.wr * (0.1 + r() * 0.25), bow = S.blocky ? 0 : p.wr * (r() < 0.65 ? 0.08 + r() * 0.1 : -0.06);
+  const want = [top];
+  for (const t of S.blocky ? [0.45] : [0.25, 0.5, 0.75]) {
+    want.push([sx + (foot - sx) * t + bow * Math.sin(Math.PI * t) + (r() - 0.5) * p.h * 0.04, sy + p.h * t]);
+  }
+  want.push([foot, by]);
+  const heights = [...new Set([...want, ...leftFlank, ...rightFlank].map(([, y]) => y))].filter((y) => y > sy && y < by);
+  const ridge = [top, ...heights.sort((a, b) => a - b).map((y) => {
+    const lo = top[0] - (top[0] - xAt(leftFlank, y)) * 0.55, hi = top[0] + (xAt(rightFlank, y) - top[0]) * 0.55;
+    return [Math.min(hi, Math.max(lo, xAt(want, y))), y];
+  }), [foot, by]];
+  const shadeFace = [...ridge, [sx + p.wr + 0.4, by + 0.1], [sx + p.wr + 0.4, sy - 0.2], [top[0], sy - 0.2]];
   const snowF = p.foot ? 0 : S.snow * (p.haze ? 0.85 : 1);
 
   // Flat washes: the whole silhouette lit, then the shade face over it; everything else stays inside the outline.
@@ -1442,7 +1450,10 @@ function drawPeak(g, p, S, r, px, upx) {
     // Basalt: the lit edges glow rust, just inside the outline (the left flank and summit, the upper ridge).
     g.beginPath();
     [...leftFlank].reverse().forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y)));
-    g.lineTo(ridge[1][0], ridge[1][1]);
+    for (const [x, y] of ridge.slice(1)) {
+      g.lineTo(x, y);
+      if (y >= sy + p.h * 0.24) break; // down to the first ridge point a quarter of the way down
+    }
     g.strokeStyle = S.rust;
     g.lineWidth = lw * 3.2;
     g.stroke();
