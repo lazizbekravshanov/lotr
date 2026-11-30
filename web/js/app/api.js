@@ -347,7 +347,7 @@ export function createUi(app, { toast, onLayout }) {
     b.className = "btn btn-ext" + (label ? "" : " btn-icon");
     if (title) b.title = title;
     b.setAttribute("aria-label", title || label || id || "button");
-    const glyph = ic ? (hasIcon(ic) ? icon(ic, "•", { size: 15 }) : `<span class="emoji" aria-hidden="true">${esc(ic)}</span>`) : "";
+    const glyph = ic ? (hasIcon(ic) ? icon(ic, { size: 15 }) : `<span class="emoji" aria-hidden="true">${esc(ic)}</span>`) : "";
     b.innerHTML = `${glyph}${label ? `<span class="lbl">${esc(label)}</span>` : ""}`;
     if (onClick) b.addEventListener("click", (e) => onClick(e, b));
     // Extension buttons go before the built-in ones (Share, Help, Almanac), in the order they were added.
@@ -401,7 +401,7 @@ export function createMapToggles({ dock, after, area, hash, onChange }) {
     if (isOn(t) === !!on) return;
     try { t.set(!!on); } catch (err) { console.error(`map toggle "${t.id}" set() failed`, err); }
   };
-  const glyph = (ic, size) => (ic ? (hasIcon(ic) ? icon(ic, "•", { size }) : `<span class="emoji" aria-hidden="true">${esc(ic)}</span>`) : "");
+  const glyph = (ic, size) => (ic ? (hasIcon(ic) ? icon(ic, { size }) : `<span class="emoji" aria-hidden="true">${esc(ic)}</span>`) : "");
 
   // URL: layers=a,b (the ones on) while anything differs from its default; "none" = every toggle off.
   const pending = () => (wanted ? [...wanted].filter((id) => id !== "none" && !toggles.has(id)) : []);

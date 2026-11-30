@@ -26,7 +26,7 @@
     const frame = document.getElementById("site");
 
     // Load the site at that address (a fresh document each time) and resolve once it and its extensions are up.
-    function open(hash = "") {
+    function open(hash = "", { width = 1280 } = {}) {
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error(`the site did not start (#${hash})`)), 30000);
         frame.onload = async () => {
@@ -40,6 +40,7 @@
           clearTimeout(timer);
           resolve({ app: win.__app, win, doc: win.document });
         };
+        frame.style.width = `${width}px`;
         frame.src = `../index.html?run=${Date.now()}${hash ? `#${hash}` : ""}`;
       });
     }

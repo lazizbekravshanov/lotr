@@ -210,4 +210,47 @@ export const cases = [
     const missing = realms.filter((r) => !hasIcon(`device-${r.device}`)).map((r) => `${r.id}: device-${r.device}`);
     assert(realms.every((r) => hasIcon(`device-${r.device}`)), `no glyph for ${missing.join(", ")}`);
   }],
+
+  ["the wordmark in both tongues", async (assert, { open }) => {
+    let { doc } = await open("");
+    assert.equal(text(doc, ".brand"), "The Reunited States");
+    assert(doc.querySelector(".brand svg"), "the brand holds the emblem");
+    ({ doc } = await open("names=real"));
+    assert.equal(text(doc, ".brand"), "United States");
+    assert(doc.querySelector(".brand svg"), "the emblem stays in the real tongue");
+  }],
+
+  ["the top bar fits a phone", async (assert, { open }) => {
+    const { win, doc } = await open("", { width: 375 });
+    const right = doc.querySelector(".tb-buttons").getBoundingClientRect().right;
+    assert(right <= 375, `the buttons end at ${right}`);
+    const input = doc.getElementById("search-input");
+    assert(input.getBoundingClientRect().width > 0, "the search input is visible");
+    assert.equal(win.getComputedStyle(doc.querySelector(".brand-text")).display, "none");
+    assert(doc.querySelector(".brand").getAttribute("aria-label"), "the name moves to the brand's label");
+  }],
+
+  ["no fallback emoji in the chrome", async (assert, { open }) => {
+    const none = (doc, what) => assert.equal(doc.querySelectorAll(".emoji").length, 0, `${what} shows no fallback emoji`);
+    let { doc } = await open(`city=${NYC}`);
+    await until(() => doc.querySelector("#city-panel .cp-name"), "the city panel");
+    none(doc, "a city panel");
+    ({ doc } = await open("state=Texas"));
+    await until(() => doc.querySelector("#city-panel .cp-name"), "the state panel");
+    none(doc, "a state panel");
+    doc.querySelector(".lens-more").click();
+    await wait(100);
+    none(doc, "the lens picker");
+    doc.getElementById("btn-pedia").click();
+    await until(() => doc.querySelector("#pedia-body h2"), "the Almanac");
+    none(doc, "the Almanac");
+  }],
+
+  ["realm chips wear their crest", async (assert, { open }) => {
+    const { app, doc } = await open(`state=Texas`);
+    const chip = await until(() => doc.querySelector("#city-panel [data-realm]"), "the realm chip");
+    assert(chip.querySelector("svg"), "the chip holds a device");
+    const real = await open("names=real&state=Texas");
+    assert.equal(real.doc.querySelectorAll("#city-panel [data-realm]").length, 0, "no chip in the real tongue");
+  }],
 ];

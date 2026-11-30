@@ -1,11 +1,25 @@
 import { esc } from "../format.js";
 import { icon, glyph } from "./icon.js";
+import { svgIcon } from "../icons.js";
+import { SITE } from "../site.js";
 import { statDefs, fmtStat } from "./yieldReport.js";
+
+// The brand: the compass-rose emblem and the name. The legend tongue names the site; the real tongue says "United States",
+// usaciv's own word. The name is also the brand's label, because phones show the emblem alone.
+export function renderBrand(lore) {
+  const brand = document.querySelector(".brand");
+  if (!brand) return;
+  const name = lore?.ok && lore.tongue === "legend" ? SITE.name : "United States";
+  brand.setAttribute("aria-label", name);
+  brand.title = name;
+  brand.querySelector(".brand-emblem").innerHTML = svgIcon("brand", { size: 24 });
+  brand.querySelector(".brand-text").textContent = name;
+}
 
 // The national stats are buttons: each opens its report (ui/yieldReport.js, wired in main.js).
 export function renderTopbar(nation) {
   const items = statDefs(nation).map((d) => {
-    const ic = d.yield ? glyph(d.yield, 17) : icon(d.iconId, d.emoji, { size: 17 });
+    const ic = d.yield ? glyph(d.yield, 17) : icon(d.iconId, { size: 17 });
     const value = fmtStat(d, d.value);
     const tip = `${d.name}: ${d.description} Click for the report.`;
     return `<button type="button" class="yield" data-report="${esc(d.key)}" aria-expanded="false" aria-haspopup="dialog" aria-controls="yield-report"

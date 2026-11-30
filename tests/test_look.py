@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import re
+import unicodedata
 import unittest
 from pathlib import Path
 
@@ -322,6 +323,19 @@ class Palette(unittest.TestCase):
         found = []
         for path in sorted(WEB.glob("css/*.css")):
             found += [f"{path.relative_to(WEB)}:{n}" for n, line in enumerate(path.read_text().splitlines(), 1) if re.search(r"(?<![\w-])color:\s*var\(--rubric\)", line)]
+        self.assertEqual(found, [])
+
+
+class Glyphs(unittest.TestCase):
+    def test_no_pictographs_in_chrome(self):
+        # Every pictograph (Unicode category So) is drawn from the icon set; only the Mac key, copyright and degree stay as text.
+        allowed = "\u2318\u00a9\u00b0"
+        files = [WEB / "index.html", WEB / "js" / "main.js"]
+        files += sorted((WEB / "js" / "ui").glob("*.js")) + sorted((WEB / "js" / "app").glob("*.js")) + sorted((WEB / "css").glob("*.css"))
+        found = []
+        for path in files:
+            for n, line in enumerate(path.read_text().splitlines(), 1):
+                found += [f"{path.relative_to(WEB)}:{n}: U+{ord(c):04X}" for c in line if unicodedata.category(c) == "So" and c not in allowed]
         self.assertEqual(found, [])
 
 
