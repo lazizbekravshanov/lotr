@@ -45,6 +45,16 @@ const GROUP_2 = [
   "w-park", "w-university", "w-landmark", "w-natural",
 ];
 
+// The third group: the 21 resources and the 6 strongholds, with the 9 aliases among them, so 27 drawings under 36 ids.
+// i-mining also aliases r-coal_mine; it is an industry's id, so it belongs with the industries.
+const GROUP_3 = [
+  "r-nuclear", "r-hydro", "r-pumped_storage", "r-wind", "r-solar", "r-coal_plant", "r-gas_plant", "r-geothermal", "r-battery",
+  "r-coal_mine", "r-gold", "r-silver", "r-copper", "r-iron", "r-platinum", "r-molybdenum", "r-lead_zinc", "r-rare_earths",
+  "r-uranium", "r-oil", "r-gas",
+  "r-coal", "r-coal-mine", "r-coal-plant", "r-gas-plant", "r-pumped-storage", "r-lead-zinc", "r-rare-earths",
+  "m-army", "m-navy", "m-air-force", "m-marines", "m-guard", "m-range", "m-air_force", "m-fort",
+];
+
 export const cases = [
   ["fontsReady resolves at once without a font set", async (assert) => {
     assert.equal(await fontsReady({ fonts: null }), { loaded: [], failed: [] });
@@ -87,5 +97,8 @@ export const cases = [
   }],
   ["glyphs: lenses, tiles and wonders are redrawn", (assert) => {
     assert.equal(stillUsaciv(GROUP_2), []);
+  }],
+  ["glyphs: resources and strongholds are redrawn", (assert) => {
+    assert.equal(stillUsaciv(GROUP_3), []);
   }],
 ];

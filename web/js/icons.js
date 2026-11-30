@@ -106,6 +106,31 @@ function star(cx, cy, r, inner = 0.45, n = 5) {
   return poly(pts);
 }
 
+/** n rays about (cx, cy) from r1 out to r2, each 2·w radians across at its root, the first at deg; lens, when given, are their lengths in turn. */
+function rays(cx, cy, r1, r2, n, w, deg = 0, lens = null) {
+  let d = '';
+  for (let k = 0; k < n; k++) {
+    const a = ((deg + (360 * k) / n) * Math.PI) / 180, r = lens ? lens[k % lens.length] : r2;
+    d += poly([[cx + r1 * Math.cos(a - w), cy + r1 * Math.sin(a - w)], [cx + r * Math.cos(a), cy + r * Math.sin(a)], [cx + r1 * Math.cos(a + w), cy + r1 * Math.sin(a + w)]]);
+  }
+  return d;
+}
+
+/** A pick's head centred on (x, y) and lying along deg, its points curving back toward the handle. */
+function pick(x, y, deg) {
+  return poly(rot([[-5, 1.3], [-2.6, -0.2], [0, -0.85], [2.6, -0.2], [5, 1.3], [2.6, 0.65], [0, 0.45], [-2.6, 0.65]], x, y, deg));
+}
+
+/** A cube standing corner-on about (cx, cy), edge a: its lit top and left faces as one path, its shaded right face as another. */
+function cube(cx, cy, a) {
+  const h = 0.866 * a, g = 0.35;
+  return [
+    poly([[cx, cy - a + g], [cx + h - g, cy - a / 2], [cx, cy - g], [cx - h + g, cy - a / 2]]) +
+      poly([[cx - h, cy - a / 2 + g], [cx - 0.6 * g, cy + 0.4 * g], [cx - 0.6 * g, cy + a], [cx - h, cy + a / 2]]),
+    poly([[cx + 0.6 * g, cy + 0.4 * g], [cx + h, cy - a / 2 + g], [cx + h, cy + a / 2], [cx + 0.6 * g, cy + a]]),
+  ];
+}
+
 const S = (d, width = 2.2) => ({ d, stroke: 'currentColor', width });
 const F = (d) => ({ d });
 /** Secondary-tone fill / stroke (drawn behind the main glyph, lighter). */
@@ -118,9 +143,6 @@ const D = (d, width = 1.1) => ({ d, detail: true, width });
 const BOLT = (ox = 0, oy = 0, k = 1) =>
   poly([[13.2, 7.5], [8.6, 14], [11.6, 14], [10.6, 19], [15.4, 12.2], [12.4, 12.2], [13.2, 7.5]]
     .map(([x, y]) => [ox + 12 + (x - 12) * k, oy + 13 + (y - 13) * k]));
-
-const DROP = 'M12 2.2C12 2.2 4.8 10.4 4.8 15.2a7.2 7.2 0 0 0 14.4 0C19.2 10.4 12 2.2 12 2.2Z';
-const FLAME = 'M12.6 1.8c.4 3.6 5.9 6.2 5.9 12.4a6.5 6.5 0 0 1-13 0c0-3.2 1.8-5.4 3.1-6.6-.1 2.2.8 3.6 2 4-.6-3.6.3-7.1 2-9.8Z';
 
 /** One of the folk, full length: a head over a cloak that widens to the hem; k scales the head and the cloak, hat adds a brimmed hat. */
 function folk(cx, top, bottom, k = 1, hat = false) {
@@ -500,161 +522,233 @@ const RAW = {
 
   // ---- resources (power)
   'r-nuclear': {
+    // Sun-furnace: a bottle kiln, standing as a cooling tower stands, a sun behind it in the tone
     bg: '#6b5f14',
     paths: [
-      F('M4.4 22.2C6.9 17.2 7.6 13.6 6.8 10.6H17.2C16.4 13.6 17.1 17.2 19.6 22.2Z'),
-      T(circle(9.2, 5.6, 2.2)), T(circle(13, 4.2, 2.7)), T(circle(16.6, 5.8, 1.9)),
-      D('M7.4 14.2h9.2M7.2 18h9.6', 1),
+      T(circle(15.8, 7.6, 3.8) + rays(15.8, 7.6, 4.8, 6.8, 10, 0.2)),
+      F('M3.1 22.4C4.85 19.2 6.6 17.6 6.6 14.4 6.6 11 6.24 8 6 7.6Q10.4 5.4 14.8 7.6C14.56 8 14.2 11 14.2 14.4 14.2 17.6 15.95 19.2 17.7 22.4Z'),
+      D('M12.4 12.2C12.6 15.6 14 18.6 15.8 21.6M6.8 10.2Q10.4 11 14 10.2', 0.9),
     ],
   },
-  'r-hydro': { bg: '#1f5f86', paths: [F(DROP + BOLT(0, 1.4, 0.95)), D('M7.6 13.4a5 5 0 0 0 1.6 4.6', 1.1)] },
+  'r-hydro': {
+    // Great dam, in section: deep water held behind the wall with its waves on it, the spill let out at the wall's foot
+    bg: '#1f5f86',
+    paths: [
+      T('M1.2 22.4V6.4Q2.6 5.2 4 6.4T6.8 6.4 9.6 6.4V22.4Z'),
+      S('M2 10q1.6-1.2 3.2 0t3.2 0M2 14.2q1.6-1.2 3.2 0t3.2 0M2 18.4q1.6-1.2 3.2 0t3.2 0', 1.6),
+      F('M10.2 22.4V3.4H13.4L18.6 22.4Z'),
+      F('M15.8 15.4Q19.8 15.2 22 19.6L20.6 20.4Q19 17.4 16.4 17.2Z'),
+      D('M12.6 7.6l2.2 8M11.4 12.4l2.4 9', 0.9),
+    ],
+  },
   'r-pumped_storage': {
+    // Pumped storage: the great dam again, its water sent up behind the wall and let down again, as the arrow says
     bg: '#1f4f7a',
-    paths: [F(DROP + poly([[12, 7.6], [15.6, 11.4], [13.2, 11.4], [13.2, 14.8], [15.6, 14.8], [12, 18.6], [8.4, 14.8], [10.8, 14.8], [10.8, 11.4], [8.4, 11.4]]))],
+    paths: [
+      T('M1.2 22.4V8Q2.4 6.8 3.6 8T6 8 8.4 8V22.4Z'),
+      S('M1.8 11.8q1.3-1 2.6 0t2.6 0M1.8 16q1.3-1 2.6 0t2.6 0', 1.6),
+      F('M9 22.4V4.6H12L15 22.4Z'),
+      S('M19 7.4V18.6', 1.6),
+      F(poly([[19, 3.4], [21.6, 7.6], [16.4, 7.6]]) + poly([[19, 22.6], [21.6, 18.4], [16.4, 18.4]])),
+    ],
   },
   'r-wind': {
+    // Windmills: a tower mill, its tower in the tone and its four sails turning across it
     bg: '#2f6b62',
     paths: [
-      T('M11.3 10.4h1.4l1.1 11.6h-3.6Z'),
-      ...[0, 120, 240].map((a) => F(poly(rot([[-1.3, -0.6], [-0.5, -8.4], [0.6, -8.6], [1.3, -0.6]], 12, 9, a)))),
-      F(circle(12, 9, 1.8)),
-      D(circle(12, 9, 0.7), 0.9),
+      T('M8.6 22.4L10.2 11.4H13.8L15.4 22.4Z'),
+      F('M9.4 11.8Q9.4 8.6 12 8.2 14.6 8.6 14.6 11.8Z'),
+      F([45, 135, 225, 315].map((a) => poly(rot([[1.4, -0.5], [10.4, -0.5], [10.4, 2.4], [3.4, 2.4], [3.4, 0.5], [1.4, 0.5]], 12, 9.8, a))).join('')),
+      F(circle(12, 9.8, 1.5)),
+      // the lattice down the middle of each sail
+      D([45, 135, 225, 315].map((a) => {
+        const [[x1, y1], [x2, y2]] = rot([[4.4, 1.45], [9.6, 1.45]], 12, 9.8, a);
+        return `M${f(x1)} ${f(y1)}L${f(x2)} ${f(y2)}`;
+      }).join(''), 0.8),
     ],
   },
   'r-solar': {
+    // Sun-fields: rows of tilted sun-glasses standing in a field under the sun, the far row in the tone
     bg: '#8a6a10',
     paths: [
-      T(circle(6, 5.4, 2.6)),
-      TS('M6 .9v.9M10.5 5.4h-.9M1.5 5.4h.9M9.2 2.2l-.6.6M2.8 2.2l.6.6', 1.6),
-      F(poly([[6.2, 10.2], [19.8, 10.2], [22.4, 18.6], [8.8, 18.6]]) +
-        poly([[12.4, 10.2], [13.6, 10.2], [16.2, 18.6], [15, 18.6]]) +
-        poly([[7.3, 13.8], [20.9, 13.8], [21.2, 15], [7.7, 15]])),
-      F('M14.8 18.6h1.8v3.6h-1.8Z'),
+      T(poly([[12.8, 9.4], [21.4, 9.4], [22.6, 7.2], [14.4, 7.2]])),
+      F(circle(5.8, 5.8, 2.4) + rays(5.8, 5.8, 3.4, 5, 8, 0.28, -90)),
+      F(poly([[8.6, 15.2], [21.2, 15.2], [22.8, 11.4], [10.6, 11.4]]) +
+        poly([[13.4, 14.4], [14.1, 14.4], [15.2, 12.2], [14.5, 12.2]]) + poly([[17.7, 14.4], [18.4, 14.4], [19.5, 12.2], [18.8, 12.2]])),
+      F(poly([[1.6, 22], [19.2, 22], [21.6, 17], [4.6, 17]]) +
+        poly([[7.2, 21.1], [8, 21.1], [9.9, 17.9], [9.1, 17.9]]) + poly([[12.5, 21.1], [13.3, 21.1], [15.2, 17.9], [14.4, 17.9]])),
     ],
   },
   'r-coal_plant': {
+    // Coal delving's works: a smithy under a tall chimney, its black smoke rolling away in the tone
     bg: '#3a3a3a',
     paths: [
-      F('M1.8 21.8V12.4l5 3v-3l5 3v-3l5 3V7.6h4.4v14.2Z' + 'M4.4 17.4h2v2h-2Z' + 'M9.4 17.4h2v2h-2Z' + 'M14.4 17.4h2v2h-2Z'),
-      T(circle(17.4, 4.6, 1.9)), T(circle(20.6, 3, 1.5)), T(circle(14.4, 2.6, 1.4)),
+      T('M15.4 5.4C13.6 6.2 11.6 5.6 11.4 4.2 9.8 4.6 8.4 3.6 9 2.4 9.6 1.2 11.4 1.2 12.2 1.8 13 .8 14.8.6 15.8 1.6 17 1 18.6 1.4 18.8 2.6 20.2 2.8 20.8 4 20 5Z'),
+      F('M15.8 22.4L16.6 6.8H19.6L20.4 22.4Z'),
+      F(rrect(15.6, 5.2, 4.8, 2, 0.5)),
+      F('M1.6 22.4V15.2L7.6 10.6 13.6 15.2V22.4H10.2V19.4A2.6 2.6 0 0 0 5 19.4V22.4Z' + 'M6.6 13.8H8.6V15.6H6.6Z'),
+      D('M17.6 9V20.6M3.2 16.6H12', 0.9),
     ],
   },
-  'r-gas_plant': { bg: '#8a4a10', paths: [F(FLAME + BOLT(0, 2.2, 0.8))] },
+  'r-gas_plant': {
+    // Fire-vents' works: the fire of the vents roaring in the mouth of a great hearth, a flue on its shoulder
+    bg: '#8a4a10',
+    paths: [
+      F('M14.6 6.4V2.4H17.8V8.2Z'),
+      F('M2.2 22.4V13C2.2 8 6.6 4.6 12 4.6S21.8 8 21.8 13V22.4H18.2V13.8C18.2 10.4 15.4 8.2 12 8.2S5.8 10.4 5.8 13.8V22.4Z'),
+      F(flame(12, 21.6, 11.6, 8.6)),
+      D('M3.2 17.6H5M19 17.6H20.8M3.4 13.4l1.6.4M20.6 13.4l-1.6.4', 0.9),
+    ],
+  },
   'r-geothermal': {
+    // Hot springs: a pool in its ring of stones, steam curling up off the water
     bg: '#7a2a2a',
     paths: [
-      F('M1.4 22c2.6-5 6-6.6 10.6-6.6S20 17 22.6 22Z'),
-      TS('M8.4 13.4c-1.6-1.6 1.6-3 0-4.6s1.6-3 0-4.6', 1.6),
-      S('M12.4 12.6c-1.6-1.6 1.6-3 0-4.6s1.6-3 0-4.6s1.6-1.6 0-2.4', 2.2),
-      TS('M16.4 13.4c-1.6-1.6 1.6-3 0-4.6s1.6-3 0-4.6', 1.6),
-      D('M4.6 19.4c2.2-1.4 4.6-2 7.4-2', 1),
+      T(ellipse(12, 17.6, 7.4, 2)),
+      F('M1.4 18C1.4 15.8 4.4 14.4 7 14.6 8.6 13.8 10.6 13.6 12.4 14 14.4 13.4 16.6 13.8 17.6 14.6 20.4 14.4 22.6 15.8 22.6 18 22.8 20.6 19.8 22.4 12 22.4S1.2 20.8 1.4 18Z' +
+        ellipse(12, 17.6, 7.4, 2)),
+      S('M12 12.2c-1.8-1.4 1.6-2.6 0-4.2s1.4-2.6 0-4.6', 1.6),
+      S('M7.6 12.4c-1.4-1.2 1.4-2.2 0-3.6s1.2-2.2 0-3.6', 1.6),
+      S('M16.4 12.4c-1.4-1.2 1.4-2.2 0-3.6s1.2-2.2 0-3.6', 1.6),
+      D('M4 19.6c2.4 1.4 5 1.8 8 1.8s5.6-.4 8-1.8', 0.9),
     ],
   },
   'r-battery': {
+    // A store of power: lightning held in a Leyden jar, the jar in the tone, its rod and knob above the lid
     bg: '#2f6b2a',
     paths: [
-      F(rrect(1.6, 6.4, 18, 11.2, 1.8) + BOLT(-1.4, -1, 0.8)),
-      T(rrect(20.2, 9.6, 2.4, 4.8, 0.6)),
+      T('M4 12Q4 10.4 5.6 10.4H18.4Q20 10.4 20 12V20.8Q20 22.4 18.4 22.4H5.6Q4 22.4 4 20.8Z'),
+      F(rrect(4.8, 7.6, 14.4, 1.8, 0.6)),
+      S('M12 7.4V4.4', 1.6),
+      F(circle(12, 3.2, 1.8)),
+      F(poly([[15.6, 10.4], [7.4, 17.8], [11.2, 16.8], [7.8, 22.4], [16.8, 14.2], [12.8, 15.2], [17.8, 10.4]])),
+      D('M5.4 19.6H8.2M14.4 19.6H18.6', 0.9),
     ],
   },
 
   // ---- resources (extraction)
   'r-coal_mine': {
+    // Coal delving: a mine mouth timbered in the hillside, a pick against the hill and coal heaped before it
     bg: '#3a332c',
     paths: [
-      T('M1.4 22.4l1.2-3.8 3.4-1.9 3.4.9 1.4 2.7-.3 2.1Z'),
-      F(poly(rot([[-1, -1.4], [1, -1.4], [1, 13.6], [-1, 13.6]], 11, 7.4, -40))),
-      F(poly(rot([[-9, 0.6], [-4.4, -2.4], [0, -3.4], [4.4, -2.4], [9, 0.6], [4.2, -0.6], [0, -1.2], [-4.2, -0.6]], 11, 7.4, -40))),
+      T('M1.2 22.4V6.4L4.4 4.6 8 5.6 11.2 4.2 14.6 7 17.4 10.6 21 13.4 22.8 15.2V22.4H10.8V13.4H5V22.4Z'),
+      F('M3.2 22.4V11.8H12.6V22.4H10.8V13.6H5V22.4Z'),
+      F('M13.2 22.4L14 19.8 15.8 18.6 17.6 19.4 19.2 18.2 21.4 19.6 22.8 22.4Z'),
+      S('M14.6 17.8L18.4 8.4', 1.6),
+      F(pick(18.6, 7.6, 21.6)),
+      D('M4.1 12.6V21.6M11.7 12.6V21.6M15.8 18.6L16.6 21.2 19.2 18.2', 0.9),
     ],
   },
   'r-gold': {
+    // Gold: ingots stacked two and one, their tops catching the light, their ends in the tone, each stamped
     bg: '#8a6a10',
     paths: [
-      F(poly([[3.8, 14.4], [10.2, 14.4], [11.4, 21], [2.6, 21]])),
-      F(poly([[13.8, 14.4], [20.2, 14.4], [21.4, 21], [12.6, 21]])),
-      F(poly([[8.8, 6.6], [15.2, 6.6], [16.4, 13.2], [7.6, 13.2]])),
-      T(poly([[12, 1.4], [12.6, 3.2], [14.4, 3.8], [12.6, 4.4], [12, 6.2], [11.4, 4.4], [9.6, 3.8], [11.4, 3.2]])),
-      D('M4.4 16h5.2M14.4 16h5.2M9.4 8.2h5.2', 1),
+      T(poly([[10.6, 17.6], [12.2, 15.4], [12.2, 20.2], [10.6, 22.4]]) + poly([[21.2, 17.6], [22.8, 15.4], [22.8, 20.2], [21.2, 22.4]]) +
+        poly([[15.9, 10.2], [17.5, 8], [17.5, 12.8], [15.9, 15]])),
+      F(poly([[1.4, 22.4], [10.2, 22.4], [10.2, 17.8], [2.4, 17.8]]) + poly([[2.8, 17.2], [10.4, 17.2], [12, 15], [4.6, 15]])),
+      F(poly([[12, 22.4], [20.8, 22.4], [20.8, 17.8], [13, 17.8]]) + poly([[13.4, 17.2], [21, 17.2], [22.6, 15], [15.2, 15]])),
+      F(poly([[6.7, 15], [15.5, 15], [15.5, 10.4], [7.7, 10.4]]) + poly([[8.1, 9.8], [15.7, 9.8], [17.3, 7.6], [9.9, 7.6]])),
+      D('M4.4 20.2H8.4M15 20.2H19M9.7 12.8H13.7', 0.9),
     ],
   },
   'r-silver': {
+    // Silver, which the jest calls a mithril lode: a boulder in the tone split by a bright vein that swells and forks
     bg: '#4f5a66',
     paths: [
-      F(poly([[5.6, 9.6], [18.4, 9.6], [21, 19.4], [3, 19.4]]) + poly([[8.2, 11.6], [15.8, 11.6], [16.4, 13.6], [7.6, 13.6]])),
-      T(poly([[19, 1.6], [19.7, 4], [22.2, 4.7], [19.7, 5.4], [19, 7.8], [18.3, 5.4], [15.8, 4.7], [18.3, 4]])),
+      T('M2 20.6C.9 15.6 2.6 9.8 7.2 7 10.6 5 15.4 5 18.6 7.2 22.2 9.6 23.2 14.8 22 19.4 21 22 17.4 22.6 12 22.6S2.6 22.4 2 20.6Z'),
+      F('M3.8 10.4C7.2 11.4 9.6 13.2 12 14.2 13.4 12 15.4 10.4 18.2 9.2L18.8 10.4C16.4 11.6 14.8 13.2 13.8 15.2 16.2 16.4 18.2 18.2 19.8 20.6L18.4 21.4C16.8 19.4 14.4 17.8 11.6 16.6 8.8 15.4 6.4 13.4 3.4 11.8Z'),
     ],
   },
   'r-copper': {
+    // Copper: an ingot cast in the old ox-hide shape, its four corners drawn out, lying on its own thickness in the tone
     bg: '#7a4420',
     paths: [
-      F(ellipse(5.6, 12, 3.2, 8.4) + ellipse(5.6, 12, 1.2, 3.4)),
-      F('M5.6 3.6H18.4A3.2 8.4 0 0 1 18.4 20.4H5.6A3.2 8.4 0 0 0 5.6 3.6Z' +
-        'M9.2 3.9h1.2v16.2H9.2Z' + 'M12.4 3.9h1.2v16.2h-1.2Z' + 'M15.6 3.9h1.2v16.2h-1.2Z'),
+      T('M1.4 8.4Q12 12.2 22.6 8.4Q19.4 13.8 22.6 19.2Q12 15.4 1.4 19.2Q4.6 13.8 1.4 8.4Z'),
+      F('M1.4 6.4Q12 10.2 22.6 6.4Q19.4 11.8 22.6 17.2Q12 13.4 1.4 17.2Q4.6 11.8 1.4 6.4Z'),
+      D('M3.6 8.2Q12 11.4 20.4 8.2', 0.9),
     ],
   },
   'r-iron': {
+    // Iron: pellets of its ore, as the iron ranges ship it, piled three, two and one
     bg: '#5a3020',
-    paths: [F('M3 3.4H21V7H14V17H21V20.6H3V17H10V7H3Z'), D('M4 5.2h16M4 18.8h16', 0.9)],
+    paths: [
+      F(circle(5.4, 18.8, 3.1) + circle(12, 18.8, 3.1) + circle(18.6, 18.8, 3.1)),
+      F(circle(8.7, 13.1, 3.1) + circle(15.3, 13.1, 3.1)),
+      F(circle(12, 7.4, 3.1)),
+      // the shade round each one's lower right
+      D([[5.4, 18.8], [12, 18.8], [18.6, 18.8], [8.7, 13.1], [15.3, 13.1], [12, 7.4]].map(([x, y]) => `M${f(x + 2.17)} ${f(y + 0.38)}a2.2 2.2 0 0 1-1.79 1.79`).join(''), 0.8),
+    ],
   },
   'r-platinum': {
+    // Platinum, the jest's mithril lode again in another hand: a ledge of rock, the lode bright along it, a pick struck in
     bg: '#3f5266',
     paths: [
-      F(ellipse(12, 14.6, 8.2, 7) + ellipse(12, 14.6, 5.6, 4.6)),
-      T(poly([[9, 4.2], [15, 4.2], [17, 6.4], [12, 10], [7, 6.4]])),
+      T('M1.2 22.4V15.6L3.2 12.6 7.4 10.8 12.4 10.4 16.4 11.6 19.6 14 21.8 17.4 22.8 22.4Z'),
+      F('M1.2 16.8Q6 15.4 11 16.2T22.4 18.2L22.8 20.8Q16.6 19.4 11 18.8T1.2 19.6Z'),
+      S('M11.2 16.4L16.4 4.4', 1.6),
+      F(pick(16.8, 3.6, 23.4)),
     ],
   },
   'r-molybdenum': {
-    // a cubic crystal seen corner-on, its top facet in the second tone
+    // Molybdenum: a leaf of its ore, molybdenite, which grows in thick six-sided plates, its edge in the tone and its
+    // layers engraved along it
     bg: '#3f4a56',
     paths: [
-      T(poly([[12, 4.4], [17.4, 7.4], [12, 10.4], [6.6, 7.4]])),
-      F(poly([[12, 1.6], [20.4, 6.4], [20.4, 17.4], [12, 22.4], [3.6, 17.4], [3.6, 6.4]]) +
-        poly([[12, 4.4], [17.4, 7.4], [12, 10.4], [6.6, 7.4]])),
-      D('M12 10.4V20.2M5.8 8.6l6.2 3.6 6.2-3.6', 1),
+      T(poly([[2, 11.6], [2, 16.4], [7, 20.8], [17, 20.8], [22, 16.4], [22, 11.6], [17, 16], [7, 16]])),
+      F(poly([[2, 11.2], [7, 6.6], [17, 6.6], [22, 11.2], [17, 15.6], [7, 15.6]])),
+      D('M3 14.4L7.4 18.4H16.6L21 14.4M7.4 8.8H16.6', 0.8),
     ],
   },
   'r-lead_zinc': {
-    // a plumb bob (lead, plumbum) on its line
+    // Lead and zinc: galena, the lead ore, broken into the cubes it grows in, each lit on top and shaded on its right
     bg: '#3f4a56',
     paths: [
-      S('M12 1.4V5.6', 1.6),
-      F(rrect(8.8, 5.2, 6.4, 2.8, 1)),
-      F('M6 9H18c0 4.4-2.6 8.6-6 13.4C8.6 17.6 6 13.4 6 9Z'),
-      D('M8.2 11.4h7.6', 1),
-    ],
-  },
-  'r-rare_earths': {
-    bg: '#5a2a6b',
-    paths: [
-      T('M3.2 3.2h5.6v3.8H3.2Z' + 'M15.2 3.2h5.6v3.8h-5.6Z'),
-      F('M3 3h6v9a3 3 0 0 0 6 0V3h6v9a9 9 0 0 1-18 0Z' + 'M3 3h6v4.2H3Z' + 'M15 3h6v4.2h-6Z' + 'M3 7.2h6v1.2H3Z' + 'M15 7.2h6v1.2h-6Z'),
-      D('M5.6 14.4a6.6 6.6 0 0 0 4 4', 1),
-    ],
-  },
-  'r-uranium': {
-    bg: '#3a6b1f',
-    paths: [
-      T(circle(12, 12, 11) + circle(12, 12, 10.2)),
-      F(circle(12, 12, 2)),
-      ...[0, 120, 240].map((a) => {
-        const r1 = 3.4, r2 = 10.2, h = 30;
-        const p = (r, d) => {
-          const t = ((a - 90 + d) * Math.PI) / 180;
-          return [12 + Math.cos(t) * r, 12 + Math.sin(t) * r];
-        };
-        const [ax, ay] = p(r1, -h), [bx, by] = p(r2, -h), [cx2, cy2] = p(r2, h), [dx, dy] = p(r1, h);
-        return F(`M${f(ax)} ${f(ay)}L${f(bx)} ${f(by)}A${r2} ${r2} 0 0 1 ${f(cx2)} ${f(cy2)}L${f(dx)} ${f(dy)}A${r1} ${r1} 0 0 0 ${f(ax)} ${f(ay)}Z`);
+      ...[[9.4, 12.6, 8], [17.6, 16.6, 5]].flatMap(([x, y, a]) => {
+        const [lit, shade] = cube(x, y, a);
+        return [T(shade), F(lit)];
       }),
     ],
   },
-  'r-oil': {
-    bg: '#3a2f24',
+  'r-rare_earths': {
+    // Rare earths: a horseshoe magnet of the rare-earth metals, which is what they are dug for, an iron keeper drawn up
+    // to its poles in the tone
+    bg: '#5a2a6b',
     paths: [
-      F('M9.4 1.8h5.2l4 18.4h-3l-.6-3H9L8.4 20.2h-3Z' + 'M10.6 4.6h2.8l.9 4.2H9.7Z' + 'M9.4 10.8h5.2l1.1 4.8H8.3Z'),
-      T('M2.4 20.4h19.2v2H2.4Z'),
+      T('M6.46 3.58L21.88 9.19 22.56 7.31 7.15 1.7Z'),
+      F('M5.13 8.42L4.07 11.33A7.8 7.8 0 0 0 18.73 16.67L19.79 13.75 15.19 12.08 14.13 14.99A2.9 2.9 0 0 1 8.67 13.01L9.74 10.1Z' +
+        'M6.33 5.13L10.93 6.81 10.04 9.25 5.44 7.57Z' + 'M16.38 8.79L20.99 10.47 20.1 12.91 15.49 11.23Z'),
     ],
   },
-  'r-gas': { bg: '#2f5a7a', paths: [F(FLAME + 'M12.2 12.4c.6 2.2 3 2.8 3 5.2a3.2 3.2 0 0 1-6.4 0c0-1.8 2-3 3.4-5.2Z')] },
+  'r-uranium': {
+    // Uranium: a rough lump of its ore shining of itself, its light thrown all about it in the tone
+    bg: '#3a6b1f',
+    paths: [
+      T(rays(12, 12.2, 8, 10.6, 12, 0.12, -75, [10.6, 9.4])),
+      F(poly([[7.4, 17.8], [5.2, 13.2], [7.2, 8.8], [11.2, 6.6], [15.6, 7.6], [18.4, 11.4], [17.6, 16.2], [13.8, 18.8]])),
+      D('M6.4 13.6L10.8 11.2 12 7.2', 0.9),
+    ],
+  },
+  'r-oil': {
+    // A black-oil field: a timber derrick braced over the well, the oil pooled black at its foot in the tone
+    bg: '#3a2f24',
+    paths: [
+      T(ellipse(12, 21.4, 10, 1.4)),
+      F('M5.6 21.6L10.2 4.6H13.8L18.4 21.6H16.2L15.6 19.4H8.4L7.8 21.6Z' +
+        poly([[9.1, 18.4], [12, 15.6], [14.9, 18.4]]) + poly([[8.6, 17.8], [11.3, 15], [9.6, 13.4]]) + poly([[15.4, 17.8], [12.7, 15], [14.4, 13.4]]) +
+        poly([[10.2, 12.4], [12, 14.2], [13.8, 12.4]]) + poly([[10.6, 11], [11.8, 9.8], [11.2, 8.4]]) + poly([[13.4, 11], [12.2, 9.8], [12.8, 8.4]])),
+      F(rrect(9.2, 2.6, 5.6, 2, 0.4)),
+    ],
+  },
+  'r-gas': {
+    // Fire-vents: a great flame leaping from a cleft in bare rock, lesser tongues behind it in the tone. The flame's lesser
+    // tongue is cut deep, so that it keeps a fire's shape at 15 px.
+    bg: '#2f5a7a',
+    paths: [
+      T(flame(16, 16.6, 9.6, 6) + flame(6.6, 17.2, 7.4, 4.6)),
+      F('M1.2 22.4V19.4L4.2 18.4 7.2 19 9.4 17.8 11 21 12.8 17.6 16.4 18.8 19.4 17.8 22.8 19.2V22.4Z'),
+      F('M12.16 1.6C13.6 4.68 16 7.45 16 11.76 16 15.15 13.7 17 11.2 17 8.7 17 6.4 15.15 6.4 11.76 6.4 9.3 7.17 7.45 8.32 5.6 8.9 7.76 9.86 9.3 10.82 10.22 10.62 7.14 11.2 4.06 12.16 1.6Z'),
+    ],
+  },
 
   // ---- industries (nation.industries keys; agriculture, mining, real_estate, education and arts are aliases below)
   'i-construction': {
@@ -883,42 +977,67 @@ const RAW = {
 
   // ---- military (forts by component, restricted ground)
   'm-army': {
+    // the Host: a kite shield with a bend across it, a spear standing beside
     bg: '#4e5a2e',
-    paths: [F(star(12, 12.6, 10.6, 0.62) + circle(12, 12.6, 3.4)), T(circle(12, 12.6, 2.2))],
+    paths: [
+      S('M17.6 22.2V7.4', 1.6),
+      F(leaf(17.6, 4, 6.8, 3.4, -90)),
+      F('M3.2 6.8C3.2 4.6 5.6 3.4 8.6 3.4S14 4.6 14 6.8C14 12.4 11.8 18 8.6 22.6 5.4 18 3.2 12.4 3.2 6.8Z' + poly([[5, 5.6], [6.2, 4.6], [12.8, 11.2], [12.2, 12.8]])),
+    ],
   },
   'm-navy': {
+    // the Fleet: a war galley, shields hung along her side and her oars out, prow and stern curling up
     bg: '#22406a',
     paths: [
-      S('M12 6.6V21', 2.2), S(circle(12, 4.4, 2), 1.8), S('M7.8 9.4h8.4', 2),
-      S('M4 14.8c.8 4.2 4.2 6.4 8 6.4s7.2-2.2 8-6.4', 2.2),
-      F(poly([[2.4, 16.2], [3.4, 12.6], [6.2, 15]])), F(poly([[21.6, 16.2], [20.6, 12.6], [17.8, 15]])),
+      TS('M1.6 21.6q1.6-1.2 3.2 0t3.2 0 3.2 0 3.2 0 3.2 0 3.2 0', 1.6),
+      F('M1.4 6.6C3 6.4 3.8 8 3.6 9.6 3.4 11 4.2 12.8 6.4 12.8H17.6C19.6 12.8 20.6 11.4 20.6 9.8 20.4 7.8 21.4 6.4 22.8 6.8L22.2 7.8C21.6 7.8 21.4 8.6 21.6 9.8 22 13.6 20.2 16.6 17.4 16.6H6.6C3.6 16.6 2 14 2.4 10.6 2.6 9 2.6 8 1.6 7.8Z'),
+      F(circle(6.4, 12.8, 1.8) + circle(10.4, 12.8, 1.8) + circle(14.4, 12.8, 1.8) + circle(18.4, 12.8, 1.8)),
+      S('M6 17.2L4.8 19.8M9.6 17.2L8.4 19.8M13.2 17.2L12 19.8M16.8 17.2L15.6 19.8', 1.6),
     ],
   },
   'm-air-force': {
+    // the Eagles: an eagle soaring, its fingered wings raised and its head turned, the tips of its flight feathers in the
+    // tone
     bg: '#2e5a8a',
     paths: [
-      T('M12 9.4L23 6.2l-2.2 4.4-6 3.2ZM12 9.4L1 6.2l2.2 4.4 6 3.2Z'),
-      F(circle(12, 12.4, 5.2) + star(12, 12.6, 3.4, 0.42)),
+      T(poly([[5.6, 12.2], [5.8, 14.6], [7.4, 13.8], [8.2, 15.8], [9.8, 14.4], [10.6, 12.4]]) +
+        poly([[18.4, 12.2], [18.2, 14.6], [16.6, 13.8], [15.8, 15.8], [14.2, 14.4], [13.4, 12.4]])),
+      F(poly([[10.6, 10.2], [8.6, 7], [5.6, 4.2], [1.4, 2.4], [3.2, 4.8], [1.2, 5.8], [3.6, 7], [1.8, 8.6], [4.2, 9.2], [3.2, 10.8], [6, 10.8], [7.8, 12.6], [10.6, 12.4]]) +
+        poly([[13.4, 10.2], [15.4, 7], [18.4, 4.2], [22.6, 2.4], [20.8, 4.8], [22.8, 5.8], [20.4, 7], [22.2, 8.6], [19.8, 9.2], [20.8, 10.8], [18, 10.8], [16.2, 12.6], [13.4, 12.4]])),
+      // the body, and the tail fanned with its feathers' ends notched
+      F('M12.2 6.6C13.6 6.8 14.2 8.4 14 10.4 13.8 12.4 13.2 14 12.9 15.2L15 20.4 13.6 19.8 12.8 21.4 12 20.2 11.2 21.4 10.4 19.8 9 20.4 11.1 15.2C10.8 14 10.2 12.4 10.2 10.4 10.2 8.2 10.9 6.6 12.2 6.6Z'),
+      // the head in profile, its hooked beak to the right
+      F('M10.8 5.4C10.8 3.9 11.8 2.9 13 2.9 13.9 2.9 14.5 3.3 14.9 4L16.9 4.6C17.4 4.8 17.4 5.6 17 6.2L16.4 5.6 15.2 5.8C14.8 6.8 14 7.4 13 7.4 11.8 7.4 10.8 6.6 10.8 5.4Z'),
     ],
   },
   'm-marines': {
+    // the Sea-guard: a watch-tower on a rock in the sea, the rock and the waves at its foot in the tone
     bg: '#7a2424',
     paths: [
-      F(poly([[2.6, 9.2], [12, 2.8], [21.4, 9.2], [21.4, 12.8], [12, 6.4], [2.6, 12.8]])),
-      F(poly([[2.6, 14.6], [12, 8.2], [21.4, 14.6], [21.4, 18.2], [12, 11.8], [2.6, 18.2]])),
-      T(poly([[2.6, 20], [12, 13.6], [21.4, 20], [21.4, 22.6], [12, 17.2], [2.6, 22.6]])),
+      TS('M1.6 21.4q1.6-1.2 3.2 0t3.2 0 3.2 0 3.2 0 3.2 0 3.2 0', 1.6),
+      T('M3.4 19.4L5.6 16.4 9.4 15.8H14.6L18.4 16.4 20.6 19.4Z'),
+      F('M7.6 16.2L8.4 6.4H7.4V2.6H9.2V4H10.6V2.6H13.4V4H14.8V2.6H16.6V6.4H15.6L16.4 16.2H13V13.4A1 1 0 0 0 11 13.4V16.2Z' + 'M11.4 8.4H12.6V10.6H11.4Z'),
     ],
   },
   'm-guard': {
+    // the Muster: the war-horn that calls it, banded, its bell open, hung from its cord
     bg: '#5a5a40',
-    paths: [F('M12 1.6l8.8 3.2v6.4c0 5.6-3.6 9.4-8.8 11.2-5.2-1.8-8.8-5.6-8.8-11.2V4.8Z' + star(12, 11.2, 4.8, 0.42))],
+    paths: [
+      S('M8.6 16.6Q11.4 21.6 16.8 15.8', 1.6),
+      F('M2 11.2C1.8 10.4 2.6 10 3.2 10.4 5.6 12 8.4 12.4 11 11.6 13.6 10.8 15.4 8.6 16.31 5.64A3 1.3 5 0 1 22.29 6.16C22.8 11.2 19.4 15.4 14.4 16.8 9.6 18.2 4.4 16.4 2 11.2Z' +
+        ellipse(19.3, 6.1, 2.2, 0.6, 5) + poly([[6.2, 12.8], [7.3, 12.6], [7.7, 15], [6.6, 15.2]]) + poly([[12.4, 11.8], [13.8, 11.2], [15, 15.6], [13.6, 16.2]])),
+    ],
   },
   'm-range': {
+    // forbidden ground: a stretch of it marked out with stakes, a cord strung between them and a rag on the first
     bg: '#7a2a1a',
     paths: [
-      T('M6.2 9.2l3-3M6.4 14.4l8-8M9.2 17l8-8M14.4 17.2l3-3'),
-      F(circle(12, 12, 10.2) + circle(12, 12, 7.6)),
-      F(poly(rot([[-7.8, -1.3], [7.8, -1.3], [7.8, 1.3], [-7.8, 1.3]], 0, 0, 45).map(([x, y]) => [x + 12, y + 12]))),
+      T('M1.2 22.4L5.4 15.8H22.8L20.2 22.4Z'),
+      F(poly([[2.8, 22.4], [2.8, 8.4], [4.2, 6.2], [5.6, 8.4], [5.6, 22.4]]) + poly([[11, 20.4], [11, 9.8], [12.2, 8], [13.4, 9.8], [13.4, 20.4]]) +
+        poly([[18.4, 18.4], [18.4, 11.4], [19.4, 9.8], [20.4, 11.4], [20.4, 18.4]])),
+      S('M5.6 10.4Q8.4 13.4 11 11.8M13.4 11.8Q16 14 18.4 12.6', 1.6),
+      F(poly([[5.6, 8.6], [10, 9.8], [5.6, 11]])),
+      D('M7.8 21l1.8-2.8M14 21.6l2-3.2M8.8 17.2l1-1.2', 0.8),
     ],
   },
 
