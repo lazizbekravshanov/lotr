@@ -33,19 +33,24 @@ import { CONTENT_H, FULL_H, RIM, RING, fieldFor, nameBox, nameInk, plateFor, rea
 // set at one size per layout (the display face has small capitals of its own), letter-spaced by TRACK em. Nothing on
 // a plate's row stands taller than the medallion, which plates.js sizes its cut ends for.
 const TRACK = 0.05;
-const lettered = (L) => ({ ...L, font: `400 ${L.px}px ${FONT.display}`, track: L.px * TRACK });
-const LAYOUTS = {
+const lettered = (L) => Object.freeze({ ...L, font: `400 ${L.px}px ${FONT.display}`, track: L.px * TRACK });
+export const LAYOUTS = {
   full: lettered({
     name: "full", h: FULL_H, px: 13, pop: `700 10.5px ${FONT.sans}`,
-    capMin: 24, spec: CONTENT_H, star: 10, crest: 15, chev: 7, yieldH: 17, yieldIcon: 12, yieldFont: `600 10px ${FONT.sans}`, yieldGap: 13,
+    capMin: 24, spec: CONTENT_H, star: 10, crest: 15, chev: 7,
+    yieldH: 17, yieldIcon: 12, yieldFont: `600 10px ${FONT.sans}`, yieldGap: 13,
   }),
   compact: lettered({
     name: "compact", h: 18, px: 11, pop: `700 9.5px ${FONT.sans}`,
-    capMin: 20, spec: 14, star: 8.5, crest: 12, chev: 6, yieldH: 15, yieldIcon: 11, yieldFont: `600 9px ${FONT.sans}`, yieldGap: 11,
+    capMin: 20, spec: 14, star: 8.5, crest: 12, chev: 6,
+    yieldH: 15, yieldIcon: 11, yieldFont: `600 9px ${FONT.sans}`, yieldGap: 11,
   }),
 };
 const BASELINE = 0.3; // the name's baseline, in em below the plate's centre line: small capitals sit as usaciv's did
-const POINTER = 4; // height of the little pointer under the banner
+const POINTER = 4; // height of the little pointer under the banner...
+const POINTER_HALF = 4.5; // ...and half its width
+const TIER_R = 4; // the yield row's round corners...
+const BEVEL = 1.6; // ...and its metal frame
 const TAB_H = 11; // the city-type tab above the plate (its foot tucks under the plate's top rim)
 const TAB_FONT = `700 7.6px ${FONT.sans}`;
 const PAD = 6; // sprite margin for the shadow and the selection glow
@@ -206,7 +211,7 @@ function bevelFrame(ctx, x, y, w, h, r, metal, well) {
   ctx.strokeStyle = DARK_EDGE;
   roundRect(ctx, x - 0.5, y - 0.5, w + 1, h + 1, r + 0.5);
   ctx.stroke();
-  const b = 1.6;
+  const b = BEVEL;
   const inner = [x + b, y + b, w - 2 * b, h - 2 * b, Math.max(1, r - b)];
   roundRect(ctx, ...inner);
   ctx.fillStyle = vGrad(ctx, inner[1], inner[1] + inner[3], well);
@@ -342,6 +347,33 @@ function paintTab(ctx, ox, oy, W, badge, metal) {
 }
 
 /**
+ * Where the parts around a plate W wide sit, in the plate's own frame (its top left at 0, 0), in layout L: with a
+ * yield row (tierW > 0, its contents' width) the row's frame, its round corners' radius r and the band its icons fill;
+ * the pointer (its centre x, its top tucked under what it hangs from, its tip, its half width), aimed at ptr (null for
+ * the middle) but kept under the foot of the plate or of the row; and the banner's height without the pointer. A plate
+ * whose outline hangs below its foot (plates.js `hang`) lowers the row and lengthens the pointer by as much.
+ * paintBanner draws by it, drawBanners sizes the banner by it, and the self-test checks it against every outline.
+ */
+export function bannerParts(L, W, culture, { tierW = 0, ptr = null } = {}) {
+  const plate = plateFor(culture), NH = L.h;
+  const hang = (plate.hang ?? 0) * NH;
+  let tier = null, lo, hi;
+  if (tierW > 0) {
+    const w = Math.min(W - 10, tierW), x = (W - w) / 2, y = NH - 4 + hang, h = L.yieldH + 2;
+    const cy = y + BEVEL + 2 + (h - 2 * BEVEL - 2) / 2; // the frame's top 2px sit under the plate
+    tier = { x, y, w, h, r: TIER_R, cy, band: [cy - L.yieldIcon / 2, cy + L.yieldIcon / 2] };
+    const corner = TIER_R - Math.sqrt(TIER_R ** 2 - (TIER_R - 1) ** 2); // where its round corner nears the foot
+    [lo, hi] = [x + corner + POINTER_HALF, x + w - corner - POINTER_HALF];
+  } else {
+    [lo, hi] = [plate.foot.l + POINTER_HALF, W - plate.foot.r - POINTER_HALF];
+  }
+  const foot = tier ? tier.y + tier.h : NH;
+  const tip = foot + (tier ? 0 : hang) + POINTER;
+  const pointer = { x: Math.max(lo, Math.min(hi, ptr ?? W / 2)), top: foot - 1, tip, half: POINTER_HALF };
+  return { tier, pointer, height: tier ? foot : NH + hang };
+}
+
+/**
  * Paint one banner with its upper-left plate corner at (ox, oy). W = plate width. flags: selected, showYields, ptr
  * (the pointer's x on the plate; null for its middle), badge (the city-type tab), culture (whose plate it is) and
  * crest (the crest as shown, or null).
@@ -351,8 +383,7 @@ function paintBanner(ctx, ox, oy, W, m, L, col, { selected, showYields, ptr = nu
   const plate = plateFor(culture);
   const { metal } = plate;
   if (badge) paintTab(ctx, ox, oy, W, badge, metal); // first: the plate covers its foot
-  const tierH = showYields && m.parts.length ? L.yieldH : 0;
-  const bottom = oy + NH + (tierH ? tierH - 2 : 0);
+  const { tier, pointer } = bannerParts(L, W, culture, { tierW: showYields ? m.tierW : 0, ptr });
 
   // soft drop shadow for both tiers and the pointer
   ctx.save();
@@ -362,9 +393,8 @@ function paintBanner(ctx, ox, oy, W, m, L, col, { selected, showYields, ptr = nu
   ctx.fillStyle = css(NIGHT, 0.9);
   plate.outline(ctx, ox, oy, W, NH);
   ctx.fill();
-  if (tierH) {
-    const tw = Math.min(W - 10, m.tierW), tx = ox + (W - tw) / 2;
-    roundRect(ctx, tx, oy + NH - 4, tw, tierH + 2, 4);
+  if (tier) {
+    roundRect(ctx, ox + tier.x, oy + tier.y, tier.w, tier.h, tier.r);
     ctx.fill();
   }
   ctx.restore();
@@ -382,22 +412,22 @@ function paintBanner(ctx, ox, oy, W, m, L, col, { selected, showYields, ptr = nu
   }
 
   // pointer down to the city
-  const pcx = ox + (ptr == null ? W / 2 : ptr);
+  const pcx = ox + pointer.x, top = oy + pointer.top, tip = oy + pointer.tip;
   ctx.beginPath();
-  ctx.moveTo(pcx - 4.5, bottom - 1);
-  ctx.lineTo(pcx + 4.5, bottom - 1);
-  ctx.lineTo(pcx, bottom + POINTER);
+  ctx.moveTo(pcx - pointer.half, top);
+  ctx.lineTo(pcx + pointer.half, top);
+  ctx.lineTo(pcx, tip);
   ctx.closePath();
-  ctx.fillStyle = vGrad(ctx, bottom - 1, bottom + POINTER, [metal[1], metal[2]]);
+  ctx.fillStyle = vGrad(ctx, top, tip, [metal[1], metal[2]]);
   ctx.fill();
   ctx.lineWidth = 0.8;
   ctx.strokeStyle = DARK_EDGE;
   ctx.stroke();
 
   // lower tier: yield row, tucked under the plate
-  if (tierH) {
-    const tw = Math.min(W - 10, m.tierW), tx = ox + (W - tw) / 2, ty = oy + NH - 4;
-    const [ix, iy, iw, ih] = bevelFrame(ctx, tx, ty, tw, tierH + 2, 4, [metal[1], metal[2], metal[2]],
+  if (tier) {
+    const tx = ox + tier.x, tw = tier.w;
+    const [ix, iy, iw, ih] = bevelFrame(ctx, tx, oy + tier.y, tw, tier.h, tier.r, [metal[1], metal[2], metal[2]],
       [COLOR.night, COLOR.nightRaised]);
     ctx.save();
     roundRect(ctx, ix, iy, iw, ih, 3);
@@ -405,7 +435,7 @@ function paintBanner(ctx, ox, oy, W, m, L, col, { selected, showYields, ptr = nu
     ctx.font = L.yieldFont;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    const cy = iy + 2 + (ih - 2) / 2; // the top 2px sit under the plate
+    const cy = oy + tier.cy;
     let yx = tx + (tw - m.yieldsW) / 2;
     m.parts.forEach((p, i) => {
       if (i) {
@@ -684,7 +714,7 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
     let width, height, x, y, rect, ptr, tab;
     const layout = () => {
       width = Math.ceil(tiered ? Math.max(m.plateW, m.tierW + 12) : m.plateW);
-      height = L.h + (tiered ? L.yieldH - 2 : 0);
+      height = bannerParts(L, width, culture, { tierW: tiered ? m.tierW : 0 }).height;
       x = Math.round(sx - width / 2);
       // A city near the screen edge keeps its whole plate on screen; the pointer still aims at the city.
       ptr = null;

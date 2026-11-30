@@ -2,8 +2,11 @@
 // in an outline and a metal of its own. render/banners.js lays a banner out with nameBox() and paints it.
 // Pure module: no DOM, so the self-test can import it.
 //
-// PLATES[culture] = {outline(ctx, x, y, w, h), inset: {l, r}, metal: [hi, mid, lo]}, plus two optional keys: `edge`,
-// a colour for the outline's edge line in place of the dark one, and `ring`, a second rim inside the first.
+// PLATES[culture] = {outline(ctx, x, y, w, h), inset: {l, r}, metal: [hi, mid, lo], foot: {l, r}}. `foot` is how far in
+// from each end the plate's foot runs at its full depth, to within the 1 px a banner's pointer tucks under it (px on a
+// full plate), so the pointer keeps under it. Three keys are optional: `edge`, a colour for the outline's edge line
+// in place of the dark one; `ring`, a second rim inside the first; and `hang`, how far the outline reaches below the
+// foot (a share of h), which the pointer and the yield row keep clear of.
 import { COLOR, contrast } from "../theme.js";
 import { mix, parseHex } from "../color.js";
 
@@ -32,6 +35,11 @@ const rounded = (r, t = RIM) => (r <= BAND_TOP ? t : r - Math.sqrt((r - t) ** 2 
  */
 const pointed = (depth) => 2 * TEXT_HALF * depth + (RIM * Math.hypot(depth, 0.5)) / 0.5 + GAP;
 const both = (v) => ({ l: v, r: v });
+
+// Feet, in px on a full plate: where a corner rounded with radius r px comes within 1 px of the foot, and where an end
+// drawn out to a point depth * h long does (exactly when straight, sooner when its sides bow out).
+const cornerFoot = (r) => (r > 1 ? r - Math.sqrt(r * r - (r - 1) ** 2) : 0);
+const pointFoot = (depth) => depth * (FULL_H - 2);
 
 function rect(ctx, x, y, w, h) {
   ctx.beginPath();
@@ -69,6 +77,12 @@ const LEAF_BOW = [0.5, 0.15]; // ...whose sides bow out through a control point 
 const POINT = 0.27; // dwarf: how far each end is drawn out to a point
 // shadow: the torn right edge, as [in from the end, down] points
 const TORN = [[0, 0], [0.2, 0.3], [0.05, 0.52], [0.24, 0.78], [0, 1]];
+/** How far in from the end the torn edge is at `down` (a share of h). */
+const tornAt = (down) => {
+  const k = TORN.findIndex(([, dy]) => dy >= down);
+  const [[x0, y0], [x1, y1]] = [TORN[k - 1], TORN[k]];
+  return x0 + ((x1 - x0) * (down - y0)) / (y1 - y0);
+};
 const WALL = 0.3; // wizard: the round corners of its ring-wall
 const SNOW_TOP = 0.12; // snow: its top corners...
 const SCALLOP = [0.6, 0.08]; // ...and the scallops hanging from its foot: how wide and how deep
@@ -79,6 +93,7 @@ export const PLATES = {
     outline: rect,
     inset: both(STRAIGHT),
     metal: ["#f2f0e8", "#c9d6dc", "#6b7078"],
+    foot: both(0),
   },
   // Chamfered corners. Across a 45-degree cut the rim is RIM * sqrt 2 wide.
   arnor: {
@@ -97,9 +112,10 @@ export const PLATES = {
     },
     inset: both(Math.max(RIM, CHAMFER * FULL_H + RIM * Math.SQRT2 - BAND_TOP) + GAP),
     metal: ["#d9dce6", "#8d93a8", "#3c4150"],
+    foot: both(CHAMFER * FULL_H - 1),
   },
   // A swallow-tail at the right end. Its notch meets the centre line, so the whole cut and the rim inside its apex
-  // count.
+  // count; it meets the foot only at the very corner.
   rohan: {
     outline(ctx, x, y, w, h) {
       ctx.beginPath();
@@ -112,6 +128,7 @@ export const PLATES = {
     },
     inset: { l: STRAIGHT, r: TAIL * FULL_H + (RIM * Math.hypot(TAIL, 0.5)) / 0.5 + GAP },
     metal: ["#ecd08e", "#c8a252", "#6b5326"],
+    foot: { l: 0, r: 2 * TAIL },
   },
   // A plank with a round peg through each end. The name box starts where the plank does.
   dale: {
@@ -135,6 +152,7 @@ export const PLATES = {
     },
     inset: both(PEG * FULL_H + rounded(PLANK * FULL_H)),
     metal: ["#e2c79a", "#a7773f", "#4a3014"],
+    foot: both(PEG * FULL_H + cornerFoot(PLANK * FULL_H)),
   },
   // Each corner notched by a quarter circle; the rim follows the notch NOTCH * h + RIM from the corner.
   common: {
@@ -154,18 +172,21 @@ export const PLATES = {
     },
     inset: both(Math.max(RIM, Math.sqrt(Math.max(0, (NOTCH * FULL_H + RIM) ** 2 - BAND_TOP ** 2))) + GAP),
     metal: ["#ecd08e", "#b08a3e", "#4a3a1a"],
+    foot: both(Math.sqrt(Math.max(0, (NOTCH * FULL_H) ** 2 - 1))),
   },
   // A round sign-board: both ends are half circles.
   hobbit: {
     outline: (ctx, x, y, w, h) => roundedRect(ctx, x, y, w, h, [h / 2, h / 2, h / 2, h / 2]),
     inset: both(rounded(FULL_H / 2)),
     metal: ["#f0d264", "#6f9a3a", "#2c3a14"],
+    foot: both(cornerFoot(FULL_H / 2)),
   },
   // An arched top on a square foot.
   haven: {
     outline: (ctx, x, y, w, h) => roundedRect(ctx, x, y, w, h, [h / 2, h / 2, FOOT * h, FOOT * h]),
     inset: both(rounded(FULL_H / 2)),
     metal: ["#eef4fa", "#9cb8d4", "#2f5d8c"],
+    foot: both(cornerFoot(FOOT * FULL_H)),
   },
   // Pointed leaf ends. Their sides bow outward from a straight point as long, so that point's inset covers them.
   wood: {
@@ -183,6 +204,7 @@ export const PLATES = {
     },
     inset: both(pointed(LEAF)),
     metal: ["#f6eec2", "#c9a227", "#5e4a12"],
+    foot: both(pointFoot(LEAF)),
   },
   // Both ends drawn out to a straight point: a long hexagon.
   dwarf: {
@@ -199,6 +221,7 @@ export const PLATES = {
     },
     inset: both(pointed(POINT)),
     metal: ["#f0c08a", "#c98a4b", "#5a3518"],
+    foot: both(pointFoot(POINT)),
   },
   // A torn right edge with a red rim. Every tear opens at 60 degrees or more, so the rim reaches at most 2 * RIM in
   // from the deepest one.
@@ -212,6 +235,7 @@ export const PLATES = {
     },
     inset: { l: STRAIGHT, r: Math.max(...TORN.map(([dx]) => dx)) * FULL_H + 2 * RIM + GAP },
     metal: ["#8a8d94", "#4a4d55", "#1a1414"],
+    foot: { l: 0, r: tornAt(1 - 1 / FULL_H) * FULL_H }, // its last tear runs into the foot's corner
     edge: COLOR.rubric,
   },
   // A double rim, like a ring-wall, with round corners.
@@ -219,9 +243,11 @@ export const PLATES = {
     outline: (ctx, x, y, w, h) => roundedRect(ctx, x, y, w, h, [WALL * h, WALL * h, WALL * h, WALL * h]),
     inset: both(rounded(WALL * FULL_H, RIM + RING * FULL_H)),
     metal: ["#f5f5f0", "#a9acb0", "#4a4d52"],
+    foot: both(cornerFoot(WALL * FULL_H)),
     ring: true,
   },
-  // A scalloped foot, hanging below the plate, so the name box keeps the plate's full height.
+  // A scalloped foot, hanging below the plate, so the name box keeps the plate's full height. The banner lengthens
+  // the pointer and lowers the yield row by the scallops' depth (`hang`), so neither loses to them.
   snow: {
     outline(ctx, x, y, w, h) {
       const r = SNOW_TOP * h, n = Math.max(2, Math.round(w / (SCALLOP[0] * h))), step = w / n;
@@ -238,6 +264,8 @@ export const PLATES = {
     },
     inset: both(rounded(SNOW_TOP * FULL_H)),
     metal: ["#f4f8fa", "#b8d4e3", "#4e7a93"],
+    foot: both(0),
+    hang: SCALLOP[1],
   },
 };
 

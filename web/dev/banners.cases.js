@@ -1,8 +1,10 @@
-// Self-test cases for the banner plates, web/js/render/plates.js: a plate for every culture, a name box that stays
-// clear of the cut ends (laid out by nameBox, and measured on each outline), and name inks that keep 4.5:1. Pure
-// logic: no DOM.
+// Self-test cases for the banner plates, web/js/render/plates.js, and the banner parts around them
+// (render/banners.js bannerParts): a plate for every culture, a name box that stays clear of the cut ends (laid out by
+// nameBox, and measured on each outline), a pointer and a yield row every plate carries, and name inks that keep
+// 4.5:1. Pure logic: no DOM.
 // Each case is [name, fn(assert)]; assert(cond, msg) and assert.equal(a, b, msg) (deep, by JSON).
-import { CULTURES, PLATES, plateFor, nameBox, fieldFor, nameInk, FULL_H, CONTENT_H, TEXT_HALF, RIM, RING } from "../js/render/plates.js";
+import { CULTURES, PLATES, plateFor, nameBox, fieldFor, nameInk, FULL_H, TEXT_HALF, RIM, RING } from "../js/render/plates.js";
+import { LAYOUTS, bannerParts } from "../js/render/banners.js";
 import { COLOR, contrast } from "../js/theme.js";
 import { parseHex } from "../js/color.js";
 
@@ -10,6 +12,25 @@ import { parseHex } from "../js/color.js";
 const SPEC_CULTURES = ["gondor", "arnor", "rohan", "dale", "common", "hobbit", "haven", "wood", "dwarf", "shadow", "wizard", "snow"];
 const HEX = /^#[0-9a-f]{6}$/;
 const hex = (rgb) => `#${rgb.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+
+/** The lowest point of a polygon on the vertical line at x (the plate's foot there). */
+function lowest(pts, x) {
+  let y = -Infinity;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [ax, ay] = pts[j], [bx, by] = pts[i];
+    if (Math.min(ax, bx) <= x && x <= Math.max(ax, bx)) y = Math.max(y, ax === bx ? Math.max(ay, by) : ay + ((by - ay) * (x - ax)) / (bx - ax));
+  }
+  return y;
+}
+
+/** A rectangle with all four corners rounded by r, drawn through the path calls polygon() reads. */
+const roundedFrame = (r) => (ctx, x, y, w, h) => {
+  ctx.moveTo(x + r, y);
+  ctx.arc(x + w - r, y + r, r, -Math.PI / 2, 0);
+  ctx.arc(x + w - r, y + h - r, r, 0, Math.PI / 2);
+  ctx.arc(x + r, y + h - r, r, Math.PI / 2, Math.PI);
+  ctx.arc(x + r, y + r, r, Math.PI, Math.PI * 1.5);
+};
 
 /** A plate's outline, w x h at the origin, flattened to a polygon through the path calls the plates use. */
 function polygon(outline, w, h) {
@@ -51,10 +72,11 @@ export const cases = [
     assert.equal([...CULTURES].sort(), [...SPEC_CULTURES].sort());
     assert.equal(Object.keys(PLATES).sort(), [...SPEC_CULTURES].sort());
     for (const c of CULTURES) {
-      const { outline, inset, metal } = PLATES[c];
+      const { outline, inset, metal, foot } = PLATES[c];
       assert(typeof outline === "function", `${c}: no outline`);
       assert([inset?.l, inset?.r].every((v) => Number.isFinite(v) && v >= 0), `${c}: insets ${JSON.stringify(inset)}`);
       assert(Array.isArray(metal) && metal.length === 3 && metal.every((m) => HEX.test(m)), `${c}: metal ${JSON.stringify(metal)}`);
+      assert([foot?.l, foot?.r].every((v) => Number.isFinite(v) && v >= 0), `${c}: foot ${JSON.stringify(foot)}`);
     }
     assert(plateFor("nowhere") === PLATES.common, "an unknown culture wears the common plate");
     assert(plateFor(undefined) === PLATES.common, "and so does none");
@@ -75,21 +97,62 @@ export const cases = [
   }],
 
   ["the cut ends and the rim stay off the text and the medallion", (assert) => {
-    // On the full plate and on a smaller one with its content scaled alike (every cut scales with h): the text band
-    // keeps clear of the rim (both rims on the wizard's plate) with room to spare, and the medallion at the right end
-    // of the name box keeps inside the outer rim.
+    // In both layouts (every cut scales with h, and the text band with it): the text band keeps clear of the rim (both
+    // rims on the wizard's plate) with room to spare, and the specialty medallion at the right end of the name box
+    // keeps inside the outer rim.
+    const disc = (pts, cx, cy, r) => {
+      let d = Infinity;
+      for (let a = 0; a < 2 * Math.PI; a += Math.PI / 90) d = Math.min(d, depth(pts, cx + r * Math.cos(a), cy + r * Math.sin(a)));
+      return d;
+    };
     for (const c of CULTURES) {
       const p = PLATES[c];
-      for (const h of [FULL_H, 18]) {
-        const rim = RIM + (p.ring ? RING * h : 0);
-        const k = h / FULL_H, w = 200, pts = polygon(p.outline, w, h);
-        const x0 = p.inset.l, x1 = w - p.inset.r, half = TEXT_HALF * k, r = (CONTENT_H * k) / 2;
-        let band = Infinity, disc = Infinity;
+      for (const L of [LAYOUTS.full, LAYOUTS.compact]) {
+        const h = L.h, rim = RIM + (p.ring ? RING * h : 0), w = 200, pts = polygon(p.outline, w, h);
+        const x0 = p.inset.l, x1 = w - p.inset.r, half = TEXT_HALF * (h / FULL_H);
+        let band = Infinity;
         for (let y = h / 2 - half; y <= h / 2 + half + 1e-9; y += 0.25) band = Math.min(band, depth(pts, x0, y), depth(pts, x1, y));
         for (let x = x0; x <= x1; x += 0.5) band = Math.min(band, depth(pts, x, h / 2 - half), depth(pts, x, h / 2 + half));
-        for (let a = 0; a < 2 * Math.PI; a += Math.PI / 90) disc = Math.min(disc, depth(pts, x1 - r + r * Math.cos(a), h / 2 + r * Math.sin(a)));
         assert(band >= rim + 0.5, `${c} at h ${h}: the text band comes within ${band.toFixed(2)} px of the outline (rim ${rim})`);
-        assert(disc >= RIM, `${c} at h ${h}: the medallion comes within ${disc.toFixed(2)} px of the outline`);
+        const medallion = disc(pts, x1 - L.spec / 2, h / 2, L.spec / 2);
+        assert(medallion >= RIM, `${c} at h ${h}: the medallion comes within ${medallion.toFixed(2)} px of the outline`);
+      }
+    }
+  }],
+
+  ["every plate carries its pointer and its yield row", (assert) => {
+    // The pointer, centred or slid to either end (placement keeps it 9 px from the ends, painting under the foot), tucks
+    // its top under the plate and shows at least 3 px of its tip below the plate and the plate's 1 px edge. Zoomed in
+    // (the full layout, the only one with a yield row), the row's icons start below the plate and its edge but for the
+    // half pixel every plate has always taken, and the pointer hangs from the row's frame the same way.
+    for (const c of CULTURES) {
+      for (const L of [LAYOUTS.full, LAYOUTS.compact]) {
+        const w = 200, pts = polygon(PLATES[c].outline, w, L.h);
+        for (const ptr of [null, 0, 9, w - 9, w]) {
+          const { pointer } = bannerParts(L, w, c, { ptr });
+          const at = `${c} at h ${L.h}, pointer ${ptr ?? "centred"} drawn at ${pointer.x.toFixed(1)}`;
+          for (const x of [pointer.x - pointer.half, pointer.x + pointer.half]) {
+            assert(depth(pts, x, pointer.top) >= -0.01, `${at}: its top corner at ${x.toFixed(1)} is not under the plate`);
+          }
+          const tip = pointer.tip - (lowest(pts, pointer.x) + 1);
+          assert(tip >= 3 - 1e-9, `${at}: only ${tip.toFixed(2)} px of its tip shows`);
+        }
+      }
+      const L = LAYOUTS.full, w = 200, pts = polygon(PLATES[c].outline, w, L.h);
+      for (const tierW of [120, w]) {
+        for (const ptr of [null, 0, w]) {
+          const { tier, pointer } = bannerParts(L, w, c, { tierW, ptr });
+          const at = `${c}, a yield row ${tier.w} wide, pointer ${ptr ?? "centred"}`;
+          let cover = -Infinity;
+          for (let x = tier.x; x <= tier.x + tier.w + 1e-9; x += 0.5) cover = Math.max(cover, lowest(pts, x) + 1 - tier.band[0]);
+          assert(cover <= 0.5 + 1e-9, `${at}: the plate covers ${cover.toFixed(2)} px of the row's icons`);
+          const frame = polygon(roundedFrame(tier.r), tier.w, tier.h).map(([x, y]) => [x + tier.x, y + tier.y]);
+          for (const x of [pointer.x - pointer.half, pointer.x + pointer.half]) {
+            assert(depth(frame, x, pointer.top) >= -0.01, `${at}: the pointer's top corner at ${x.toFixed(1)} is not under the row`);
+          }
+          const tip = pointer.tip - (tier.y + tier.h + 1);
+          assert(tip >= 3 - 1e-9, `${at}: only ${tip.toFixed(2)} px of the pointer's tip shows below the row`);
+        }
       }
     }
   }],
@@ -107,4 +170,5 @@ export const cases = [
     assert.equal(fieldFor(parseHex("#b9bdc9")), parseHex("#b9bdc9"), "a field that already reads keeps its colour");
     assert(hex(fieldFor(parseHex("#6d70b3"))) !== "#6d70b3", "Arnor's indigo reads with neither ink, so it is darkened");
   }],
+
 ];
