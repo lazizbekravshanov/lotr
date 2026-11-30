@@ -25,7 +25,9 @@
 //     css px per km) snapped to 1/1024, since a canvas transform is float32 and the plain quotient shifts with the zoom
 //   SPRITE_BOXES   each sprite's box by name ({x0, y0, x1, y1}, R units around its anchor): a stamp's sprite is cached
 //                  as `terrain:${name}:${arg}:${v}` in one canvas of ceil((x1 - x0) × upx) × ceil((y1 - y0) × upx)
-//                  device px, upx = bucketPx(Rpx × dpr, {min: 6, max: 256}) (sprites.js)
+//                  device px, upx = spriteUpx(name, bucketPx(Rpx × dpr, {min: 6, max: 256})) (sprites.js)
+//   spriteUpx(name, upx) → number   the size bucket sprite `name` is painted at: the zoom's bucket, held at the
+//                  sprite's ceiling where it has one (massifs: the 181 bucket); the sprite still draws full size
 //   RELIEF_KINDS   the sprites that draw relief ("mtn", "mesa", "hill")
 //   ROCK_STYLES    the massif styles; a massif's arg is `${style}|${rock palette}` (moods.js rockPalette), and
 //                  `${style}|${rock palette}|${tree set}` for the styles with trees on their slopes (green, greensnow;
@@ -1734,10 +1736,15 @@ const toneKey = (cv, rgb, mood) => `${cv}.${rgb.map((v) => v | 0).join(".")}.${m
 
 // Boxes are in R units around the stamp's anchor (base point for upright art, hex centre for ground art).
 const HEX_BOX = { x0: -0.92, y0: -1.02, x1: 0.92, y1: 1.02 };
+// A def's maxUpx is the finest size bucket its sprite is painted at (spriteUpx): deeper zooms draw that canvas larger.
+// Massifs are the biggest sprites, so the deepest zooms (from about 197 device px per R: R 99 css px on a DPR 2 screen,
+// R 66 on DPR 3) take theirs from the 181 bucket, which keeps one static render's terrain sprites within the cache's
+// budget there.
+const MTN_MAX_UPX = bucketPx(181);
 const SPRITES = {
   clump: { box: { x0: -0.54, y0: -0.76, x1: 0.7, y1: 0.18 }, paint: paintClump },
   tree: { box: { x0: -0.2, y0: -0.6, x1: 0.32, y1: 0.1 }, paint: paintTree },
-  mtn: { box: { x0: -1.0, y0: -1.46, x1: 1.12, y1: 0.26 }, paint: paintMountain },
+  mtn: { box: { x0: -1.0, y0: -1.46, x1: 1.12, y1: 0.26 }, paint: paintMountain, maxUpx: MTN_MAX_UPX },
   mesa: { box: { x0: -1.02, y0: -0.8, x1: 1.08, y1: 0.24 }, paint: paintMesa },
   hill: { box: { x0: -0.76, y0: -0.5, x1: 0.94, y1: 0.2 }, paint: paintHill },
   ridge: { box: { x0: -1.2, y0: -1.02, x1: 1.3, y1: 1.16 }, paint: paintRidge },
@@ -1764,12 +1771,21 @@ export const SPRITE_BOXES = Object.freeze(
   Object.fromEntries(Object.entries(SPRITES).map(([name, def]) => [name, Object.freeze({ ...def.box })])),
 );
 
+/**
+ * The size bucket sprite `name` is painted at when the zoom's bucket is `upx`: upx itself, held at the sprite's own
+ * ceiling where it has one (a def's maxUpx). getSprite keeps the sprite's size in R units, so it still draws full size.
+ */
+export function spriteUpx(name, upx) {
+  const max = SPRITES[name]?.maxUpx;
+  return max && upx > max ? max : upx;
+}
+
 function sprite(env, name, arg, v) {
   const key = `terrain:${name}:${arg}:${v}`;
   let spr = env.memo.get(key);
   if (!spr) {
     const def = SPRITES[name];
-    spr = getSprite(key, env.upx, def.box, (g, upx) => def.paint(g, upx, v, arg));
+    spr = getSprite(key, spriteUpx(name, env.upx), def.box, (g, upx) => def.paint(g, upx, v, arg));
     env.memo.set(key, spr);
   }
   return spr;

@@ -5,7 +5,9 @@
 // Each case is [name, fn(assert)]; assert(cond, msg) and assert.equal(a, b, msg) (deep, by JSON).
 import {
   planStamps, RELIEF_KINDS, ROCK_STYLES, BASE_FAMILIES, TEXTURE_FAMILIES, textureOf, fieldGroups, TREE_SETS, tileDpr,
+  spriteUpx, SPRITE_BOXES,
 } from "../js/render/art/terrain.js";
+import { bucketPx } from "../js/render/art/sprites.js";
 import { createLore, MOOD_IDS } from "../js/lore.js";
 import {
   MOOD_TINT, moodRGB, moodOf, rockPalette, ROCK_PALETTES, moodTexture, fieldStyle, treeSet,
@@ -867,6 +869,21 @@ export const cases = [
     assert(noisy > 500, `float32 rounding moves the plain quotient at ${noisy} of 1500 zooms`);
     assert.equal(wrong.slice(0, 3), [], `${wrong.length} of 1500 zooms give back another DPR`);
     assert.equal(tileDpr(0, 0.4), 1, "no transform reads as DPR 1");
+  }],
+
+  ["the deepest zooms paint massifs at the 181 bucket, and every other sprite at its zoom's", (assert) => {
+    // spriteUpx is the draw path's rule for the size bucket a sprite is painted at. Massifs (mtn) stop at the 181
+    // bucket, itself a bucket, so the deepest zooms reuse the canvases of the zoom that paints at 181; every other
+    // sprite takes its zoom's bucket all the way to 256.
+    const ceiling = bucketPx(181);
+    assert.equal(ceiling, 2 ** 7.5, "the ceiling is a size bucket");
+    for (const v of [45, 128, 152, 181]) assert.equal(spriteUpx("mtn", bucketPx(v)), bucketPx(v), `massifs at ${v}`);
+    for (const v of [215, 256]) assert.equal(spriteUpx("mtn", bucketPx(v)), ceiling, `massifs at ${v}`);
+    const others = Object.keys(SPRITE_BOXES).filter((name) => name !== "mtn");
+    const kinds = ["mesa", "hill", "clump", "ridge", "hedges"];
+    assert(kinds.every((name) => others.includes(name)), "the registry's other sprites");
+    assert.equal(others.filter((name) => spriteUpx(name, 256) !== 256 || spriteUpx(name, 90.5) !== 90.5), [],
+      "sprites other than massifs held below their zoom's bucket");
   }],
 ];
 
