@@ -122,6 +122,8 @@ Known weak spots, stated honestly: Gondor does not border Mordor (only Harondor,
 
 ### 5.4 Wonders, legend sites, hosts
 
+Changed on 30 November 2026: the owner swapped Orthanc, the Argonath and the Hornburg for neutral landform names (principles 2 and 3). Los Alamos is Methedras and San Antonio (5.3) the Westfold; the Alamo keeps its own name. Trinity Site is the Gap of Rohan and Mount Rushmore the Emyn Duir, because the first choices, the Brown Lands and the Emyn Muil, were already Kansas and the Grand Canyon. The approved text is left as it was.
+
 - usaciv's 52 wonders stay, chosen by the same published rules. Thirty get a name from the tales (Great Smoky Mountains: the Beacons of Gondor; Zion: Imladris; Mount Rushmore: the Argonath; the Alamo: the Hornburg; Cape Canaveral: the Quays of Edhellond; Lake Mead: the Sea of Núrnen; the National Mall: the Court of the Fountain). The 20 universities keep their names and become Houses of Lore. Taos Pueblo and Cahokia Mounds keep their names on principle 3.
 - Legend sites are new: about 20 curated landmarks that usaciv's rules do not select but the tales need (Mount Rainier: Erebor; the St. Helens blast zone: the Desolation of Smaug; Lunar Crater, Nevada: Orodruin; Los Alamos: Orthanc; Niagara Falls: Rauros; Mammoth Cave: the Glittering Caves; Kennett Square: Bamfurlong). They are decoration with a real-place card. They carry no statistics.
 - The 660 installations keep their real names. Their service decides the art and the type name (section 5.5). A handful of flagships may get epithets.

@@ -41,7 +41,7 @@ function fixture() {
       99999: { name: "Marchtown", realm: "shire", basis: "new", why: "A test place that names its own realm." },
     },
     wonders: {
-      "nps-MORU": { name: "The Argonath", basis: "likeness", why: "Kings carved from the living rock." },
+      "nps-MORU": { name: "The Emyn Duir", basis: "name", why: "Hills called black for the dark pines on them." },
       "nhl-66000496": { name: "Taos Pueblo", basis: "none", why: "A living community. It keeps its own name." },
     },
     sites: [], rivers: {}, labels: [],
@@ -235,7 +235,7 @@ export const cases = [
       { id: "univ-1", name: "Some University", short: "Some U" },
     ] };
     lore.adopt("wonders", file);
-    assert.equal([file.wonders[0].name, file.wonders[0].short], ["The Argonath", "The Argonath"]);
+    assert.equal([file.wonders[0].name, file.wonders[0].short], ["The Emyn Duir", "The Emyn Duir"]);
     assert.equal(file.wonders[0].real, { name: "Mount Rushmore National Memorial", short: "Mount Rushmore" });
     assert.equal(file.wonders[1].name, "Taos Pueblo", "basis none keeps the real name");
     assert.equal(file.wonders[2].short, "Some U");
