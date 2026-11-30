@@ -939,22 +939,26 @@ const RAW = {
 
   // ---- districts (districts.json catalog `icon` ids)
   'd-campus': {
-    // House of Lore: a round tower of study under a pointed roof, a lamp burning late in its high window; the tower's
-    // shaded side and the far slope of its roof are in the tone
+    // House of Lore: the stargazers' tower in the tone, slit-windowed and flat-roofed, and before it their great glass on
+    // its tripod, turned up to the sky. The glass is the lore, so it is drawn large and bright; the tower has no arches
+    // and no spire, so that it never reads as a chapel.
     bg: '#2c5a9a',
     paths: [
-      T('M13.8 9.4H17V22.4H13.8Z' + 'M12 1.4L17.6 8.8H12Z'),
-      F('M6.4 8.8L12 1.4V8.8H18V10.2H6V8.8Z'),
-      F('M7 22.4V10.2H13.8V22.4H11.6V19.2A1.2 1.2 0 0 0 9.2 19.2V22.4Z' + 'M8.6 16.4V13.2A1.8 1.8 0 0 1 12.2 13.2V16.4Z' + flame(10.4, 15.6, 2.4, 1.4)),
+      T('M2 22.4V7.2H1.4V5.2H10.6V7.2H10V22.4Z' + 'M5.4 9.4H6.6V12.8H5.4Z' + 'M5.4 15.4H6.6V18.8H5.4Z'),
+      S('M13.2 12.4L9.6 21.8M13.2 12.4V22M13.2 12.4L16.8 21.8', 1.6),
+      // the telescope, widening from the eyepiece to the hood over its far glass, and the yoke it rests in
+      F(poly(rot([[0, -0.9], [11.2, -1.4], [11.2, -2], [14, -2], [14, 2], [11.2, 2], [11.2, 1.4], [0, 0.9]], 8.2, 16.4, -54))),
+      F('M12 10.8H14.4V13H12Z'),
     ],
   },
   'd-commercial-hub': {
-    // Counting-house: the counting-frame, its beads told off along two wires, the wires in the tone
+    // Counting-house: the counting-frame, its beads told off along two wires, the wires in the tone. The beads are few,
+    // round and large and kept apart, so that each one reads at 15 px.
     bg: '#8a6a14',
     paths: [
       TS('M3.6 9.2H20.4M3.6 14.8H20.4', 1.6),
       F(rrect(1.4, 4.4, 21.2, 15.2, 1.4) + rrect(3.6, 6.6, 16.8, 10.8, 0.4) +
-        [[6.2, 9.2], [9.8, 9.2], [17.8, 9.2], [6.2, 14.8], [14.2, 14.8], [17.8, 14.8]].map(([x, y]) => poly([[x - 1.6, y], [x, y - 1.8], [x + 1.6, y], [x, y + 1.8]])).join('')),
+        [[6.2, 9.2], [10.8, 9.2], [17.8, 9.2], [6.2, 14.8], [13.2, 14.8], [17.8, 14.8]].map(([x, y]) => circle(x, y, 1.8)).join('')),
       F('M3 19.4H5.2V22H3Z' + 'M18.8 19.4H21V22H18.8Z'),
     ],
   },
@@ -1041,13 +1045,13 @@ const RAW = {
     ],
   },
   'd-aqueduct': {
-    // Mill and water-works: the water-works' aqueduct striding over the river on its arches, the water it carries running
-    // along its top and falling from its end; the water is in the tone
+    // Mill and water-works: the mill-house, its wheel half hidden behind its wall and dipping into the race below. The
+    // wheel is in the tone and never shown whole, so that it reads as neither a wheelchair sign nor a setting sun.
     bg: '#22706e',
     paths: [
-      TS('M1.6 21.4q1.8-1.2 3.6 0t3.6 0 3.6 0 3.6 0', 1.6),
-      T('M1.2 3.8H18.6Q21.6 4 21.8 8.4L22.2 21.4H20.4L20 8.4Q19.8 5.8 18.6 5.8H1.2Z'),
-      F('M1.2 6.4H18.8V18.8H17.2V13.2A3.2 3.2 0 0 0 10.8 13.2V18.8H9.2V13.2A3.2 3.2 0 0 0 2.8 13.2V18.8H1.2Z' + 'M2 8.2H18V9H2Z'),
+      T(wheel(8.4, 13.8, 6.8)),
+      F('M9.6 19.4V8.6H8.8L16.1 2.4 23.2 8.6H22.4V19.4H21.2V15.2H19V19.4Z' + 'M15.8 10.4H18.2V12.8H15.8Z'),
+      S('M1.6 20.6q1.7-1.2 3.4 0t3.4 0 3.4 0 3.4 0 3.4 0 3.4 0', 1.6),
     ],
   },
 
