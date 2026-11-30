@@ -1,23 +1,24 @@
 // Share popover: copy a link to the current view, or download a 1600×900 PNG of it with a caption strip.
 import { drawIcon, hasIcon } from "../icons.js";
-import { FONT } from "../theme.js";
+import { COLOR, FONT, fontsReady } from "../theme.js";
+import { css, parseHex } from "../color.js";
+import { SITE, siteHost } from "../site.js";
 import { icon } from "../ui/icon.js";
 
-// The address printed on shared images. Set it to the published site (e.g. "example.com/us-atlas"); when left
-// empty, the page's own host and path are used, except on a local dev server, where SITE_FALLBACK is printed.
-export const SITE_URL = "karpathy.ai/usaciv";
-const SITE_FALLBACK = "usaciv";
-
+// The address printed on shared images is the site's own (site.js). Should that ever be empty, the page's own
+// host and path are used, except on a local dev server, where the source repository's address is printed.
 export function siteLabel() {
-  if (SITE_URL) return SITE_URL;
+  const own = siteHost(SITE.url);
+  if (own) return own;
+  const fallback = siteHost(SITE.source);
   try {
     const { hostname, host, pathname } = location;
     const local = !hostname || /^(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)$/.test(hostname) || /\.(localhost|test|local)$/.test(hostname);
-    if (local || !/^https?:$/.test(location.protocol)) return SITE_FALLBACK;
+    if (local || !/^https?:$/.test(location.protocol)) return fallback;
     const path = pathname.replace(/\/index\.html?$/, "/").replace(/\/$/, "");
     return (host.replace(/^www\./, "") + path).slice(0, 60);
   } catch {
-    return SITE_FALLBACK;
+    return fallback;
   }
 }
 
@@ -26,7 +27,22 @@ export const IMG_H = 900;
 export const CAPTION_H = 118;
 const SERIF = FONT.display;
 const SANS = FONT.sans;
+// The words under the emblem, by tongue: the edition's own name, or the real country's.
+export const CAPTION = {
+  legend: { title: SITE.name, tagline: "The real United States, drawn as a map of legend" },
+  real: { title: "United States", tagline: "A strategy-map atlas of the real economy" },
+};
+export const TITLE_MAX_W = 500; // the widest the title may draw, so it stays clear of the lens block
+// The one face the composer needs beyond CANVAS_FACES: the italic tagline.
+export const SHARE_FACES = [`italic 400 17px ${FONT.text.split(",")[0].trim()}`];
+// The drawIcon options of the brand emblem; the social card draws the same one.
+export const EMBLEM = { bg: COLOR.night, ring: COLOR.oldGold, color: COLOR.oldGoldBright };
 const CREDIT = "Data: Census ACS, BEA, NOAA, USGS/MRLC, EIA, Natural Earth";
+
+/** The file-name stem of a tongue's title: "the-reunited-states" or "united-states". */
+export function shareStem(tongue) {
+  return (CAPTION[tongue] ?? CAPTION.legend).title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
 
 async function copyText(text) {
   try {
@@ -57,7 +73,7 @@ function spaced(ctx, px) {
 /**
  * Compose the share image.
  * info: {renderMap(canvas, w, h) → bool, lens (lens object or null), formatValue(lens, t) → string,
- *        selection: {kind, name, sub} | null}
+ *        selection: {kind, name, sub} | null, tongue: "legend" | "real" (default "legend")}
  */
 export function composeImage(info, { height = IMG_H } = {}) {
   const imgH = Math.max(CAPTION_H + 100, Math.round(height)); // a shorter frame serves 1.91:1 social cards
@@ -66,9 +82,11 @@ export function composeImage(info, { height = IMG_H } = {}) {
   cv.height = imgH;
   const ctx = cv.getContext("2d");
   const mapH = imgH - CAPTION_H;
+  const words = CAPTION[info.tongue] ?? CAPTION.legend;
+  const gold = (a) => css(parseHex(COLOR.oldGoldBright), a);
 
   // --- map ---
-  ctx.fillStyle = "#0d2a47";
+  ctx.fillStyle = COLOR.seaDeep;
   ctx.fillRect(0, 0, IMG_W, mapH);
   const map = document.createElement("canvas");
   map.width = IMG_W;
@@ -84,43 +102,35 @@ export function composeImage(info, { height = IMG_H } = {}) {
   // --- caption strip ---
   const y0 = mapH;
   const g = ctx.createLinearGradient(0, y0, 0, imgH);
-  g.addColorStop(0, "#24364a");
-  g.addColorStop(1, "#111a25");
+  g.addColorStop(0, COLOR.nightRaised);
+  g.addColorStop(1, COLOR.night);
   ctx.fillStyle = g;
   ctx.fillRect(0, y0, IMG_W, CAPTION_H);
-  ctx.fillStyle = "#c9a45c";
+  ctx.fillStyle = COLOR.oldGold;
   ctx.fillRect(0, y0, IMG_W, 3);
   ctx.fillStyle = "rgba(0,0,0,.6)";
   ctx.fillRect(0, y0 + 3, IMG_W, 1);
-  ctx.fillStyle = "rgba(236,208,142,.25)";
+  ctx.fillStyle = gold(0.25);
   ctx.fillRect(0, y0 + 7, IMG_W, 1);
   const cy = y0 + CAPTION_H / 2 + 3;
 
   // Emblem + title
-  const ex = 64;
-  ctx.beginPath();
-  ctx.arc(ex, cy, 30, 0, Math.PI * 2);
-  ctx.fillStyle = "#120d06";
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(ex, cy, 28, 0, Math.PI * 2);
-  ctx.fillStyle = "#c9a45c";
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(ex, cy, 24.5, 0, Math.PI * 2);
-  ctx.fillStyle = "#2a4d8f";
-  ctx.fill();
-  star(ctx, ex, cy + 1, 14, 6, "#f8f0d8");
+  if (hasIcon("brand")) drawIcon(ctx, "brand", 64, cy, 56, EMBLEM);
 
   ctx.textBaseline = "alphabetic";
-  ctx.fillStyle = "#ecd08e";
-  ctx.font = `36px ${SERIF}`;
-  spaced(ctx, 5);
-  ctx.fillText("UNITED STATES", 112, cy + 2);
+  ctx.fillStyle = COLOR.oldGoldBright;
+  spaced(ctx, 2);
+  let titlePx = 36;
+  for (; titlePx > 24; titlePx--) {
+    ctx.font = `${titlePx}px ${SERIF}`;
+    if (ctx.measureText(words.title).width <= TITLE_MAX_W) break;
+  }
+  ctx.font = `${titlePx}px ${SERIF}`;
+  ctx.fillText(words.title, 112, cy + 2);
   spaced(ctx, 0);
-  ctx.fillStyle = "#b9ab88";
-  ctx.font = `italic 17px ${SERIF}`;
-  ctx.fillText("A strategy-map atlas of the real economy", 114, cy + 28);
+  ctx.fillStyle = COLOR.boneDim;
+  ctx.font = `italic 17px ${FONT.text}`;
+  ctx.fillText(words.tagline, 114, cy + 28);
 
   // Lens + legend ramp
   const mx = 640;
@@ -128,7 +138,7 @@ export function composeImage(info, { height = IMG_H } = {}) {
   const iconOk = (id) => id && hasIcon(id);
   const lensIcon = lens ? (iconOk(lens.icon) ? lens.icon : null) : "terrain";
   if (lensIcon) drawIcon(ctx, lensIcon, mx + 20, cy - 16, 40, { shadow: true });
-  ctx.fillStyle = "#ecd08e";
+  ctx.fillStyle = COLOR.oldGoldBright;
   ctx.font = `24px ${SERIF}`;
   spaced(ctx, 1.5);
   ctx.fillText((lens ? lens.name : "Terrain").toUpperCase() + (lens ? " LENS" : ""), mx + 50, cy - 8);
@@ -142,7 +152,7 @@ export function composeImage(info, { height = IMG_H } = {}) {
     ctx.fillStyle = rg;
     ctx.fillRect(rx, ry, rw, rh);
     ctx.font = `14px ${SANS}`;
-    ctx.fillStyle = "#d8cba8";
+    ctx.fillStyle = COLOR.bone;
     ctx.textAlign = "left";
     ctx.fillText("≤ " + info.formatValue(lens, 0), rx, ry + rh + 18);
     ctx.textAlign = "right";
@@ -150,7 +160,7 @@ export function composeImage(info, { height = IMG_H } = {}) {
     ctx.textAlign = "left";
   } else {
     ctx.font = `15px ${SANS}`;
-    ctx.fillStyle = "#b9ab88";
+    ctx.fillStyle = COLOR.boneDim;
     ctx.fillText("Land cover, relief, rivers and resources", mx + 50, cy + 16);
   }
 
@@ -160,26 +170,26 @@ export function composeImage(info, { height = IMG_H } = {}) {
   const sel = info.selection;
   if (sel?.name) {
     ctx.font = `13px ${SANS}`;
-    ctx.fillStyle = "#b9ab88";
+    ctx.fillStyle = COLOR.boneDim;
     spaced(ctx, 2);
     ctx.fillText(sel.kind === "state" ? "STATE" : "CITY", rx, cy - 30);
     spaced(ctx, 0);
     ctx.font = `24px ${SERIF}`;
-    ctx.fillStyle = "#f3e6c4";
+    ctx.fillStyle = COLOR.bone;
     ctx.fillText(fit(ctx, sel.name, 460), rx, cy - 6);
   }
   ctx.font = `14px ${SANS}`;
-  ctx.fillStyle = "#b9ab88";
+  ctx.fillStyle = COLOR.boneDim;
   ctx.fillText(CREDIT, rx, cy + 20);
   ctx.font = `17px ${SERIF}`;
-  ctx.fillStyle = "#c9a45c";
+  ctx.fillStyle = COLOR.oldGold;
   spaced(ctx, 1);
   ctx.fillText(siteLabel(), rx, cy + 42);
   spaced(ctx, 0);
   ctx.textAlign = "left";
 
   // Thin gold frame around the whole picture
-  ctx.strokeStyle = "rgba(201,164,92,.85)";
+  ctx.strokeStyle = css(parseHex(COLOR.oldGold), 0.85);
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 1, IMG_W - 2, imgH - 2);
   return cv;
@@ -190,18 +200,6 @@ function fit(ctx, text, maxW) {
   let t = text;
   while (t.length > 3 && ctx.measureText(t + "…").width > maxW) t = t.slice(0, -1);
   return t + "…";
-}
-
-function star(ctx, x, y, R, r, color) {
-  ctx.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const a = -Math.PI / 2 + (i * Math.PI) / 5;
-    const rr = i % 2 ? r : R;
-    ctx[i ? "lineTo" : "moveTo"](x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-  }
-  ctx.closePath();
-  ctx.fillStyle = color;
-  ctx.fill();
 }
 
 /**
@@ -269,6 +267,7 @@ export function initShare(opts) {
       status.textContent = "Drawing the map…";
       await new Promise((r) => setTimeout(r, 30)); // let the status paint
       try {
+        await fontsReady({ faces: SHARE_FACES });
         const cv = composeImage(opts.getInfo());
         const blob = await new Promise((r) => cv.toBlob(r, "image/png"));
         if (!blob) throw new Error("toBlob failed");

@@ -68,6 +68,68 @@ export const cases = [
     assert(shown(".help-cols") && !shown(".help-about"), "open() starts on the controls");
   }],
 
+  ["share image: this edition's name, address, palette and lettering", async (assert) => {
+    const { composeImage, CAPTION, TITLE_MAX_W } = await import("../js/app/share.js");
+    const { siteHost } = await import("../js/site.js");
+    const { COLOR, FONT } = await import("../js/theme.js");
+    const proto = CanvasRenderingContext2D.prototype;
+    const original = { fillText: proto.fillText, fillRect: proto.fillRect, strokeRect: proto.strokeRect };
+    const palette = new Set(Object.values(COLOR).map((hex) => hex.slice(1).toLowerCase()));
+    palette.add("000000");
+    // "#rrggbb" or "rgba(r, g, b, a)" as the browser reads a colour back -> "rrggbb"; null for a gradient.
+    const rgb = (v) => {
+      if (typeof v !== "string") return null;
+      const m = /^#([0-9a-f]{6})$/i.exec(v);
+      if (m) return m[1].toLowerCase();
+      const c = /^rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)/.exec(v);
+      return c ? c.slice(1, 4).map((n) => Number(n).toString(16).padStart(2, "0")).join("") : v;
+    };
+    const drawn = [];
+    const strokes = [];
+    proto.fillText = function (text, ...rest) {
+      drawn.push({ text: String(text), font: this.font, fill: rgb(this.fillStyle), width: this.measureText(String(text)).width });
+      return original.fillText.call(this, text, ...rest);
+    };
+    proto.fillRect = function (...args) {
+      drawn.push({ text: null, font: this.font, fill: rgb(this.fillStyle) });
+      return original.fillRect.apply(this, args);
+    };
+    proto.strokeRect = function (...args) {
+      strokes.push(rgb(this.strokeStyle));
+      return original.strokeRect.apply(this, args);
+    };
+    const family = /^\s*["']?([^,"']+)/.exec(FONT.text)[1].trim();
+    try {
+      for (const tongue of ["legend", "real"]) {
+        drawn.length = 0;
+        strokes.length = 0;
+        composeImage({ renderMap: () => false, lens: null, formatValue: () => "", selection: { kind: "city", name: "Springfield" }, tongue });
+        const texts = drawn.filter((d) => d.text !== null);
+        const find = (t) => texts.find((d) => d.text === t);
+        for (const t of [CAPTION[tongue].title, CAPTION[tongue].tagline, "Springfield", siteHost()]) assert(find(t), `${tongue}: draws "${t}"`);
+        assert(!texts.some((d) => /usaciv|karpathy|civ-usa/i.test(d.text)), `${tongue}: no upstream name or address`);
+        const tag = find(CAPTION[tongue].tagline);
+        assert(tag && tag.font.startsWith("italic") && tag.font.includes(family), `${tongue}: the tagline is italic ${family} (${tag?.font})`);
+        const title = find(CAPTION[tongue].title);
+        assert(title && title.width <= TITLE_MAX_W, `${tongue}: the title fits ${TITLE_MAX_W}px (${title?.width})`);
+        for (const c of [...drawn.map((d) => d.fill), ...strokes]) {
+          if (c === null) continue;
+          assert(palette.has(c), `${tongue}: ${c} is a palette colour or black`);
+        }
+      }
+    } finally {
+      Object.assign(proto, original);
+    }
+  }],
+
+  ["share image: the tagline's italic face loads", async (assert, { open }) => {
+    const { SHARE_FACES } = await import("../js/app/share.js");
+    const { fontsReady } = await import("../js/theme.js");
+    const { doc } = await open("");
+    const { failed } = await fontsReady({ fonts: doc.fonts, faces: SHARE_FACES });
+    assert.equal(JSON.stringify(failed), "[]");
+  }],
+
   ["help: Tab and Shift+Tab stay in the dialog and reach every control", async (assert, { open }) => {
     const { SITE } = await import("../js/site.js");
     const { app, win, doc } = await open("");

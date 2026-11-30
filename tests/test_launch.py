@@ -247,5 +247,26 @@ class Credits(unittest.TestCase):
         self.assertLess(head_text.index("css/style.css"), head_text.index("css/credits.css"))
 
 
+class ShareImage(unittest.TestCase):
+    """The downloadable share image (web/js/app/share.js) and the main.js lines that feed it."""
+
+    def test_no_colour_literal(self):
+        src = (WEB / "js" / "app" / "share.js").read_text()
+        self.assertIsNone(re.search(r"#[0-9a-fA-F]{3,8}\b", src))
+        for literal in re.findall(r"rgba?\([^)]*\)?", src):
+            self.assertTrue(literal.startswith("rgba(0,0,0,"), literal)
+
+    def test_no_usaciv_address(self):
+        src = (WEB / "js" / "app" / "share.js").read_text()
+        self.assertNotIn("karpathy", src)
+        self.assertNotIn("SITE_URL", src)
+
+    def test_vignette_is_the_deep_sea(self):
+        self.assertNotIn("9,24,42", (WEB / "js" / "main.js").read_text())
+
+    def test_file_name_names_this_edition(self):
+        self.assertNotIn("`united-states-", (WEB / "js" / "main.js").read_text())
+
+
 if __name__ == "__main__":
     unittest.main()
