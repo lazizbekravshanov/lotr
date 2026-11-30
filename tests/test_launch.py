@@ -349,5 +349,50 @@ class Deploy(unittest.TestCase):
         self.assertEqual(SITE_SKIP_DIRS, {"dev"})
 
 
+ANNOUNCEMENT = WEB.parent / "docs" / "launch" / "announcement.md"
+# X counts every link as 23 characters, however long it is. A link stops before trailing punctuation, as X reads it.
+LINK = re.compile(r"""https?://\S*[^\s.,;:!?)\]'"]""")
+
+
+def announcement(heading):
+    """The text of docs/launch/announcement.md under "## <heading>", up to the next "## " heading."""
+    text = ANNOUNCEMENT.read_text()
+    m = re.search(r"^## %s[ \t]*\n(.*?)(?=^## |\Z)" % re.escape(heading), text, re.M | re.S)
+    if m is None:
+        raise AssertionError('%s has no "## %s" section' % (ANNOUNCEMENT.name, heading))
+    return m.group(1)
+
+
+def posts():
+    """Each ```text block under "## The post": the posts of the thread, as the owner would paste them."""
+    return re.findall(r"^```text\n(.*?)\n```[ \t]*$", announcement("The post"), re.M | re.S)
+
+
+class Announcement(unittest.TestCase):
+    """docs/launch/announcement.md: the draft thread for the owner to post, and the checklist before launch."""
+
+    def test_posts_fit(self):
+        found = posts()
+        self.assertIn(len(found), (3, 4), "the thread is three or four posts")
+        for n, post in enumerate(found, 1):
+            with self.subTest(post=n):
+                self.assertLessEqual(len(LINK.sub("x" * 23, post)), 280, post)
+
+    def test_post_credits_usaciv_and_claims_no_tie(self):
+        text = "\n".join(posts())
+        for needle in ("usaciv", "Karpathy", "not affiliated", site()["url"]):
+            self.assertIn(needle, text)
+
+    def test_post_names_no_place_being_swapped(self):
+        text = "\n".join(posts()).lower()
+        for name in ("Orthanc", "Argonath", "Hornburg"):
+            self.assertNotIn(name.lower(), text)
+
+    def test_checklist_covers_the_launch(self):
+        text = announcement("Before launch")
+        for needle in ("names swap merged", "LAUNCH=1", "lazizbek-dev", "/lotr/:path*", "owner's yes"):
+            self.assertIn(needle, text)
+
+
 if __name__ == "__main__":
     unittest.main()
