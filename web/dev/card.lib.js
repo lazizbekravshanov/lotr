@@ -24,3 +24,9 @@ export function pngSize(bytes) {
   const word = (at) => ((bytes[at] << 24) | (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3]) >>> 0;
   return { width: word(16), height: word(20) };
 }
+
+/** The text of <output id="error"> in a dumped page (what card.js caught), or null when there is none. */
+export function errorFromDump(html) {
+  const found = /<output\b[^>]*\bid="error"[^>]*>([^<]*)<\/output>/.exec(String(html));
+  return found ? found[1].trim() || "unknown error" : null;
+}

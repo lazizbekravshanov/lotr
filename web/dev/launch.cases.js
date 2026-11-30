@@ -2,7 +2,7 @@
 // Each case is [name, fn(assert)]; assert(cond, msg) and assert.equal(a, b, msg) (deep, by JSON).
 import { SITE, siteHost } from "../js/site.js";
 import { FONT } from "../js/theme.js";
-import { CARD, pngFromDump, pngSize } from "./card.lib.js";
+import { CARD, errorFromDump, pngFromDump, pngSize } from "./card.lib.js";
 import { DISCLAIMER, FAITH_FALLBACK, creditsHTML, faces, publishers } from "../js/app/credits.js";
 
 const PNG_1X1 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
@@ -61,5 +61,11 @@ export const cases = [
     const want = Array.from(Uint8Array.from(atob(PNG_1X1), (c) => c.charCodeAt(0)));
     assert.equal(Array.from(pngFromDump(html, "icon")), want);
     assert.equal(pngFromDump(html, "nope"), null);
+  }],
+
+  ["errorFromDump reads the error output, if any", (assert) => {
+    assert.equal(errorFromDump('<output id="og" hidden></output>'), null);
+    assert.equal(errorFromDump('<output id="error">Error: boom</output>'), "Error: boom");
+    assert.equal(errorFromDump('<output id="error"></output>'), "unknown error");
   }],
 ];

@@ -5,7 +5,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { CARD, pngFromDump, pngSize } from "./card.lib.js";
+import { CARD, errorFromDump, pngFromDump, pngSize } from "./card.lib.js";
 
 const args = { base: "http://127.0.0.1:8785", out: "web", view: "" };
 for (let i = 2; i < process.argv.length; i += 2) {
@@ -37,7 +37,7 @@ try {
 }
 
 const fail = (why) => {
-  const error = /<output[^>]*\bid="error"[^>]*>([^<]*)<\/output>/.exec(html)?.[1];
+  const error = errorFromDump(html);
   console.error(why + (error ? `\n${error}` : ""));
   process.exit(1);
 };
@@ -54,6 +54,10 @@ const report = (name, bytes, size) => {
   console.log(`${path.join(args.out, name)}: ${size.width}x${size.height}, ${bytes.length} bytes`);
 };
 report("og-image.png", og, ogSize);
+
+// An error after the card was drawn (the icon branch) must not pass for "no icon yet".
+const late = errorFromDump(html);
+if (late) fail("the card was drawn, but rendering stopped with an error");
 
 const icon = pngFromDump(html, "icon");
 const iconSize = pngSize(icon);
