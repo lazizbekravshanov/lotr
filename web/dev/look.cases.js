@@ -3,7 +3,7 @@
 // Each case is [name, fn(assert)]; assert(cond, msg) and assert.equal(a, b, msg) (deep, by JSON).
 import { fontsReady, contrast } from "../js/theme.js";
 import { ACCENTS } from "../js/ext/advisors/core/accents.js";
-import { ICONS } from "../js/icons.js";
+import { ICONS, hasIcon } from "../js/icons.js";
 import * as OLD from "./usaciv/icons.js";
 
 const FACES = ['400 16px "A"', '400 16px "B"', '600 16px "B"'];
@@ -114,5 +114,14 @@ export const cases = [
   }],
   ["glyphs: industries and districts are redrawn", (assert) => {
     assert.equal(stillUsaciv(GROUP_4), []);
+  }],
+  // The whole-set proof: every id usaciv drew, aliases included, is now our own drawing.
+  ["every icon is redrawn", (assert) => {
+    assert.equal(stillUsaciv(OLD.ICON_IDS), []);
+  }],
+  // The glyphs the chrome needs that usaciv never had: the emblem, and the up and down marks that replace the solid
+  // triangles of the growth figures and the sorted columns.
+  ["the new glyphs exist", (assert) => {
+    assert.equal(["brand", "delta-up", "delta-down"].filter((id) => !hasIcon(id)), []);
   }],
 ];
