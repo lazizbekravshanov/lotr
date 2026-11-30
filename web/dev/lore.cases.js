@@ -27,8 +27,8 @@ function fixture() {
     basis: { place: "p", likeness: "l", name: "n", new: "w", none: "k" },
     ages: [{ id: "ta", name: "Third Age", default: true }, { id: "sa", name: "Second Age" }, { id: "fa", name: "Fourth Age" }],
     realms: [
-      { id: "arnor", name: "Arnor", label: ["ARNOR"], gloss: "The North-kingdom", culture: "arnor", colors: ["#6d70b3", "#e3e5f6"], states: ["36", "17"], capital: "35620" },
-      { id: "shire", name: "The Shire", label: ["THE SHIRE"], gloss: "A free land", culture: "hobbit", colors: ["#6f9a3a", "#f0d264"], states: ["42"], capital: "10900" },
+      { id: "arnor", name: "Arnor", label: ["ARNOR"], gloss: "The North-kingdom", culture: "arnor", colors: ["#6d70b3", "#e3e5f6"], device: "star", states: ["36", "17"], capital: "35620" },
+      { id: "shire", name: "The Shire", label: ["THE SHIRE"], gloss: "A free land", culture: "hobbit", colors: ["#6f9a3a", "#f0d264"], device: "leaf", states: ["42"], capital: "10900" },
     ],
     lands: {
       36: { name: "Arthedain", realm: "arnor", basis: "place", why: "Chief of the northern realms." },
@@ -37,7 +37,7 @@ function fixture() {
     },
     places: {
       35620: { name: "Fornost Erain", basis: "name", why: "Norbury of the Kings.", ages: { fa: { name: "Later Name", why: "Later reason." } } },
-      16980: { name: "Annúminas", basis: "place", why: "The royal city on the lake shore." },
+      16980: { name: "Annúminas", basis: "place", why: "The royal city on the lake shore.", culture: "haven" },
       99999: { name: "Marchtown", realm: "shire", basis: "new", why: "A test place that names its own realm." },
     },
     wonders: {
@@ -199,6 +199,48 @@ export const cases = [
     assert.equal(lore.cityColor(city(data, "16980")), null, "real tongue: the banner keeps usaciv's colour");
     assert.equal(lore.basisLabel("likeness"), "by likeness");
     assert.equal(lore.basisLabel("new"), "new-made");
+  }],
+
+  ["culture: a place's own, else its realm's, else common", (assert) => {
+    const { doc, data } = fixture();
+    doc.places[35620].ages.fa.culture = "dale"; // an Age may give a place another culture
+    const stray = { id: "00001", name: "Stray", states: ["ZZ"], cell: 5 }; // on foreign land, in no realm
+    const lore = createLore(doc, data);
+    lore.apply();
+    const cultures = () => [city(data, "16980"), city(data, "35620"), city(data, "99999"), stray].map((c) => lore.cultureOf(c));
+    assert.equal(cultures(), ["haven", "arnor", "hobbit", "common"], "its own, its realm's, the realm its entry names, none");
+    lore.setTongue("real");
+    assert.equal(cultures(), ["haven", "arnor", "hobbit", "common"], "the real tongue gives the same answers");
+    lore.setAge("fa");
+    assert.equal(lore.cultureOf(city(data, "35620")), "dale", "an Age override applies");
+    const none = createLore(null, fixture().data);
+    assert.equal([city(data, "16980"), city(data, "35620"), stray].map((c) => none.cultureOf(c)), ["common", "common", "common"], "no file");
+    const { doc: bad, data: data2 } = fixture();
+    bad.places[16980].culture = "";
+    bad.realms[1].culture = 7;
+    const damaged = createLore(bad, data2);
+    assert.equal(damaged.cultureOf(city(data2, "16980")), "arnor", "an empty culture is no culture");
+    assert.equal(damaged.cultureOf(city(data2, "99999")), "common", "nor is one that is not a string");
+  }],
+
+  ["a crest only on a realm capital, only in the legend tongue", (assert) => {
+    const { doc, data } = fixture();
+    const lore = createLore(doc, data);
+    lore.apply();
+    assert.equal(lore.crestOf(city(data, "35620")), "device-star");
+    assert.equal(lore.crestOf(city(data, "10900")), "device-leaf", "each realm's own device");
+    assert.equal(lore.crestOf(city(data, "16980")), null, "a city that is not its realm's capital");
+    lore.setTongue("real");
+    assert.equal(lore.crestOf(city(data, "35620")), null, "no crest in the real tongue");
+    lore.setTongue("legend");
+    assert.equal(lore.crestOf(city(data, "35620")), "device-star", "back in the legend tongue");
+    assert.equal(createLore(null, fixture().data).crestOf(city(data, "35620")), null, "no file");
+    const { doc: odd, data: data2 } = fixture();
+    odd.realms[0].capital = 35620;
+    odd.realms[1].device = "";
+    const other = createLore(odd, data2);
+    assert.equal(other.crestOf(city(data2, "35620")), "device-star", "a capital id that is a number still matches");
+    assert.equal(other.crestOf(city(data2, "10900")), null, "a realm without a device has no crest");
   }],
 
   ["search aliases fold accents", (assert) => {

@@ -170,6 +170,22 @@ export function createLore(doc, data) {
       const realm = tongue === "legend" ? realmOfCity(city) : null;
       return realm ? parseHex(realm.colors[0]) : null;
     },
+    /**
+     * The culture whose plate a city's banner wears: its place entry's own (in the current Age), else its realm's,
+     * else "common". A plate is art, not a name, so both tongues give the same answer.
+     */
+    cultureOf(city) {
+      const own = city ? entry("places", city.id)?.culture : null;
+      if (isName(own)) return own;
+      const realm = realmOfCity(city);
+      return isName(realm?.culture) ? realm.culture : "common";
+    },
+    /** The crest glyph id of a realm capital, `device-<device>`, in the legend tongue only; otherwise null. */
+    crestOf(city) {
+      const realm = tongue === "legend" ? realmOfCity(city) : null;
+      const capital = realm?.capital != null && String(realm.capital) === String(city.id);
+      return capital && isName(realm.device) ? `device-${realm.device}` : null;
+    },
     realName: (obj) => obj?.real?.name ?? obj?.name,
     basisLabel: (code) => BASIS_LABEL[code] || "",
 

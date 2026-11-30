@@ -8,15 +8,17 @@
 // Everything here is synthetic except the banners, which use real cities from data/cities.json.
 import { prepareWorld, applyLens, terrainColors } from "../js/world.js";
 import { resolveTables, COVER } from "../js/terrain.js";
-import { STATE_PALETTE } from "../js/color.js";
+import { STATE_PALETTE, parseHex } from "../js/color.js";
+import { createLore } from "../js/lore.js";
 import { drawStatic } from "../js/render/map.js";
 import { drawTerrainGlyphs, GLYPHS_MIN_RPX, terrainArtStats } from "../js/render/art/terrain.js";
 import { drawCityTile, cityTileVisible, cityIsDot, cityClass } from "../js/render/art/city.js";
 import { drawOceanTexture, drawWaterGlyphs, drawRivers } from "../js/render/art/water.js";
 import { lodFor } from "../js/render/art/lod.js";
-import { drawIcon, ICON_IDS, ALIASES } from "../js/icons.js";
+import { drawIcon, hasIcon, ICON_IDS, ALIASES } from "../js/icons.js";
 import * as OLD from "./usaciv/icons.js";
 import { drawBanners } from "../js/render/banners.js";
+import { CULTURES } from "../js/render/plates.js";
 import { drawPort, drawAirport, drawTradeMarker, MODE_STYLE } from "../js/render/art/improvements.js";
 import { drawFort, drawWonder, drawPlaque, WONDER_MOTIFS, MOTIF_LABELS } from "../js/render/art/sites.js";
 import { drawCitizen, citizenSVG, CITIZEN_KINDS, CITIZEN_ROWS } from "../js/render/art/people.js";
@@ -416,19 +418,36 @@ function renderIcons() {
 
 // --- 6. banners ----------------------------------------------------------------------------------------------------
 
+const loadData = (n) => fetch(`../data/${n}.json`).then((r) => {
+  if (!r.ok) throw new Error(`data/${n}.json: HTTP ${r.status}`);
+  return r.json();
+});
+
 async function renderBanners() {
   const sec = section("banners", "City banners",
-    "<code>render/banners.js drawBanners()</code> with real cities: short and long names, with and without a growth figure, " +
-    "the capital and a selected city; first as seen zoomed out (name plate), then zoomed in (with the yield strip).");
+    "<code>render/banners.js drawBanners()</code>. First real cities in the real tongue, each on its own culture's plate: short and " +
+    "long names, with and without a growth figure, the capital and a selected city, as seen zoomed out (name plate) and zoomed in " +
+    "(with the yield strip). Then every culture's plate (<code>render/plates.js</code>) plain, selected and as a realm capital with " +
+    "its crest, on the five longest place names, in the compact layout (R 6px) and at the four zoom tiers.");
   let cities, nation;
   try {
-    [cities, nation] = await Promise.all(["cities", "nation"].map((n) => fetch(`../data/${n}.json`).then((r) => {
-      if (!r.ok) throw new Error(`data/${n}.json: HTTP ${r.status}`);
-      return r.json();
-    })));
+    [cities, nation] = await Promise.all(["cities", "nation"].map(loadData));
   } catch (err) {
     sec.insertAdjacentHTML("beforeend", `<p class="err">Could not load the data for the banners (${err.message}).</p>`);
     return;
+  }
+  // The cities' own cultures come from the legendarium, read through js/lore.js in the real tongue, so names and
+  // colours stay usaciv's. states.json maps each city's state codes to the realms' fips.
+  let doc = null, lore = null;
+  try {
+    const [legendarium, states] = await Promise.all(["legendarium", "states"].map(loadData));
+    const read = createLore(legendarium, { world: { states: states.map(({ fips, abbr, name }) => ({ fips, abbr, name })), owner: [] }, cities: [] });
+    if (!read.ok) throw new Error("data/legendarium.json is not a file js/lore.js reads");
+    read.setTongue("real");
+    [doc, lore] = [legendarium, read];
+  } catch (err) {
+    sec.insertAdjacentHTML("beforeend",
+      `<p class="err">No legendarium (${err.message}): every banner wears the common plate, and the culture sheet is left out.</p>`);
   }
   const big = cities.filter((c) => c.population >= 1e5 && c.cell != null);
   const byLen = [...big].sort((a, b) => a.name.length - b.name.length);
@@ -453,7 +472,7 @@ async function renderBanners() {
     const w = {
       grid: { R: Rpx, cx: (i) => pos[i][0], cy: (i) => pos[i][1] },
       raw: { owner: pick.map((_, k) => k % STATE_PALETTE.length) },
-      stateColor: STATE_PALETTE, dim: null,
+      stateColor: STATE_PALETTE, dim: null, lore,
     };
     const cam = { scale: 1, w: cssW, h: cssH, toScreen: (x, y) => [x, y] };
     const selected = list.find((c, k) => pick[k].selected) || null;
@@ -461,7 +480,87 @@ async function renderBanners() {
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     drawBanners(ctx, cam, w, { cities: order, selectedCity: selected }, nation.yields, nation);
     pick.forEach((p, k) => {
-      text(ctx, p.note, pos[k][0], pos[k][1] + 6, { color: dimColor(), font: "10.5px -apple-system, system-ui, sans-serif" });
+      const note = lore ? `${p.note} · ${lore.cultureOf(list[k])}` : p.note;
+      text(ctx, note, pos[k][0], pos[k][1] + 6, { color: dimColor(), font: "10.5px -apple-system, system-ui, sans-serif" });
+    });
+  }
+  if (doc) renderCultureSheet(sec, cities, nation, doc);
+}
+
+// The culture sheet's specimens: the real cities that bear the five longest place names in legendarium.json, shortest
+// first. Each keeps its own figures; only its culture, colour and crest are the specimen's. Across a row the columns
+// show the plate plain, then selected, then as a realm capital with its crest on the longest name.
+const SPECIMENS = [
+  { id: "16980", way: "plain" }, // Annúminas
+  { id: "33100", way: "plain" }, // Dol Amroth
+  { id: "41860", way: "plain" }, // Ost-in-Edhil
+  { id: "31080", way: "selected" }, // Caras Galadhon
+  { id: "17820", way: "capital" }, // The Doors of Durin
+];
+
+/**
+ * One row per culture, at R 6 (the compact layout) and at each of TIERS (the full layout). The colour is the first
+ * realm of that culture in legendarium.json, and the crest its device. Every specimen is drawn by a drawBanners call
+ * of its own, so no population floor, count budget or collision can drop one; a banner that still fails to draw is
+ * marked on the sheet.
+ */
+function renderCultureSheet(sec, cities, nation, doc) {
+  const byId = new Map(cities.map((c) => [c.id, c]));
+  const specimens = SPECIMENS.map((s) => ({ ...s, city: byId.get(s.id), name: doc.places?.[s.id]?.name }))
+    .filter((s) => s.city && s.name);
+  const rows = CULTURES.map((culture) => {
+    const realm = doc.realms.find((r) => r.culture === culture) || null;
+    return { culture, realm, col: realm ? parseHex(realm.colors[0]) : null, crest: realm?.device ? `device-${realm.device}` : null };
+  });
+  const small = "10.5px -apple-system, system-ui, sans-serif";
+  const labelW = 104, top = 8;
+  // A scratch context at the same device scale, for a dry run that measures each banner (and warms its sprite).
+  const scratch = document.createElement("canvas").getContext("2d");
+  for (const Rpx of [6, ...TIERS]) {
+    // Draw one specimen with its city point at (sx, sy) on a camera cw x ch; returns its hit rect, or null.
+    const draw = (ctx, row, s, sx, sy, cw, ch) => {
+      const city = { ...s.city, name: s.name, cell: 0 };
+      const w = {
+        grid: { R: Rpx, cx: () => sx, cy: () => sy }, raw: { owner: [0] }, stateColor: [row.col], dim: null,
+        lore: {
+          cultureOf: () => row.culture, crestOf: () => (s.way === "capital" ? row.crest : null), cityColor: () => row.col,
+          realmOfCity: () => row.realm, // the crest's colours come from the realm, as in the app
+        },
+      };
+      const cam = { scale: 1, w: cw, h: ch, toScreen: (x, y) => [x, y] };
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      return drawBanners(ctx, cam, w, { cities: [city], selectedCity: s.way === "selected" ? city : null }, nation.yields, nation)[0] || null;
+    };
+    // The dry run: every banner's size, and how far its top stands above its city point.
+    let maxW = 0, maxH = 0;
+    const lift = rows.map((row) => specimens.map((s) => {
+      const hit = draw(scratch, row, s, 2000, 1000, 4000, 2000);
+      if (!hit) return 0;
+      maxW = Math.max(maxW, hit.w);
+      maxH = Math.max(maxH, hit.h);
+      return 1000 - hit.y;
+    }));
+    const colW = Math.ceil(maxW + 28), rowH = Math.ceil(top + maxH + 4 + 32);
+    const cssW = labelW + colW * specimens.length + 10, cssH = rowH * rows.length + 10;
+    const title = `By culture · ${tierName(Rpx)} · ${Rpx < 8 ? "compact" : "full"} layout`;
+    const ctx = makeCanvas(tierBlock(sec, title, "a selected plate keeps its culture's metal; a capital wears its realm's crest"), cssW, cssH);
+    rows.forEach((row, r) => {
+      const y0 = r * rowH + 4;
+      text(ctx, row.culture, 8, y0 + top + 8, { align: "left", font: LABEL });
+      text(ctx, row.realm ? row.realm.name : "no realm", 8, y0 + top + 22, { align: "left", color: dimColor(), font: small });
+      specimens.forEach((s, k) => {
+        const sx = labelW + colW * (k + 0.5);
+        const hit = lift[r][k] ? draw(ctx, row, s, sx, y0 + top + lift[r][k], cssW, cssH) : null;
+        const capY = (hit ? hit.y + hit.h : y0 + top + maxH) + 4 + 11;
+        if (!hit) {
+          console.error(`culture sheet: no banner for ${row.culture} / ${s.name} at R ${Rpx}`);
+          text(ctx, `${s.name}: banner not drawn`, sx, capY, { color: "#f08a6a", font: small });
+          return;
+        }
+        const crestDrawn = row.crest && hasIcon(row.crest);
+        text(ctx, s.way === "capital" ? `capital · ${row.crest ?? "no device"}` : s.way, sx, capY, { color: dimColor(), font: small });
+        if (s.way === "capital" && !crestDrawn) text(ctx, "crest glyph not drawn yet", sx, capY + 13, { color: dimColor(), font: small });
+      });
     });
   }
 }

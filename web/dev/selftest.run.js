@@ -1,6 +1,6 @@
 // Shared by selftest.html, selftest.mjs and apptest.html: load every case file, run each case, report PASS / FAIL
 // lines. A case is [name, fn(assert, ctx)]; ctx is whatever the page passes (apptest.html passes {open}).
-const CASE_FILES = ["./lore.cases.js", "./look.cases.js", "./borders.cases.js"];
+const CASE_FILES = ["./lore.cases.js", "./look.cases.js", "./borders.cases.js", "./banners.cases.js"];
 
 function makeAssert() {
   const assert = (cond, msg) => {
