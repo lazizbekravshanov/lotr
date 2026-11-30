@@ -1,10 +1,14 @@
-// Self-test cases for the land's moods (web/js/lore.js, render/art/moods.js and the stamp plans of
-// render/art/terrain.js) and the sea's colours (terrain.js, world.js and render/art/water.js). Pure logic: no DOM, so
-// the same cases run in a browser (dev/selftest.html) and under node (node web/dev/selftest.mjs).
+// Self-test cases for the land's moods (web/js/lore.js, render/art/moods.js, and the stamp plans, ground textures
+// and field groups of render/art/terrain.js) and the sea's colours (terrain.js, world.js and render/art/water.js).
+// Pure logic: no DOM, so the same cases run in a browser (dev/selftest.html) and under node (node web/dev/selftest.mjs).
 // Each case is [name, fn(assert)]; assert(cond, msg) and assert.equal(a, b, msg) (deep, by JSON).
-import { planStamps, RELIEF_KINDS, ROCK_STYLES } from "../js/render/art/terrain.js";
+import {
+  planStamps, RELIEF_KINDS, ROCK_STYLES, BASE_FAMILIES, TEXTURE_FAMILIES, textureOf, fieldGroups,
+} from "../js/render/art/terrain.js";
 import { createLore, MOOD_IDS } from "../js/lore.js";
-import { MOOD_TINT, moodRGB, moodOf, rockPalette, ROCK_PALETTES } from "../js/render/art/moods.js";
+import {
+  MOOD_TINT, moodRGB, moodOf, rockPalette, ROCK_PALETTES, moodTexture, fieldStyle,
+} from "../js/render/art/moods.js";
 import { prepareWorld, terrainColors } from "../js/world.js";
 import { DEFAULT_TABLES, OCEAN_DEEP, SEA_SHELF, SEA_COAST, SEA_LAKE, resolveTables } from "../js/terrain.js";
 import { LAKE_RGB, SEA_MIST } from "../js/render/art/water.js";
@@ -262,6 +266,93 @@ export const cases = [
     assert.equal(DEFAULT_TABLES.water.map((e) => e.color ?? null), [null, "#1b4266", "#2d6d97", "#3a80b0"],
       "DEFAULT_TABLES still mirrors the data file");
   }],
+
+  // --- Task 6: the ground and the fields ----------------------------------------------------------------------------
+
+  ["ground: every mood has its textures", (assert) => {
+    assert.equal(BASE_FAMILIES, ["grass", "canopy", "sand", "rock", "snowrock", "marsh", "snow"]);
+    const used = new Set();
+    for (const m of MOOD_IDS) {
+      for (const b of BASE_FAMILIES) {
+        const f = moodTexture(b, m);
+        assert(TEXTURE_FAMILIES.includes(f), `${b} in ${m} is ${f}, a texture family`);
+        used.add(f);
+      }
+    }
+    assert.equal(TEXTURE_FAMILIES.filter((f) => !used.has(f)), [], "every family is the ground of some mood");
+    assert.equal(TEXTURE_FAMILIES.length, BASE_FAMILIES.length + 14, "the base families and 14 of the moods");
+    // "The moods at a glance": what each mood makes of each base family (anything not listed stays as it is).
+    const ground = (from, to) => Object.fromEntries(from.map((b) => [b, to]));
+    const table = {
+      shire: { grass: "turf" }, downs: { grass: "turf" }, mark: { grass: "grasssea" }, wild: { grass: "tussock" },
+      darkwood: { canopy: "darkcanopy" }, goldwood: { canopy: "goldcanopy" }, haven: { canopy: "silvercanopy" },
+      ash: ground(["grass", "canopy", "sand", "rock", "marsh", "snow"], "ash"),
+      snow: { ...ground(["grass", "sand", "rock", "marsh"], "snowfield"), canopy: "snowcanopy" },
+      saltmarsh: ground(["grass", "sand", "rock", "marsh"], "salt"),
+      sun: ground(["sand", "grass"], "sunsand"),
+      stone: { rock: "granite" }, whitestone: { rock: "limestone" }, wizard: ground(["rock", "sand"], "slate"),
+    };
+    for (const m of MOOD_IDS) {
+      for (const b of BASE_FAMILIES) assert.equal(moodTexture(b, m), table[m]?.[b] ?? b, `${b} in ${m}`);
+    }
+    assert.equal(moodTexture("grass", "lava"), "grass", "an unknown mood keeps the ground");
+  }],
+
+  ["ground: the mood shows in the ground from the mid tier", (assert) => {
+    // reliefWorld: cell 3 is flat scrub, cell 4 flat grassland.
+    assert.equal(textureOf(reliefWorld("mark"), 4, "mid"), "grasssea");
+    assert.equal(textureOf(reliefWorld("mark"), 4, "far"), "grass");
+    assert.equal(textureOf(reliefWorld("ash"), 3, "near"), "ash");
+    // At the far tier every cell keeps its base family in every mood (ruling 8); from mid up it takes its mood's.
+    const bare = reliefWorld();
+    const wrong = [];
+    for (const id of MOOD_IDS) {
+      const w = reliefWorld(id);
+      for (let i = 0; i < w.grid.size; i++) {
+        const base = textureOf(bare, i, "far");
+        if (!BASE_FAMILIES.includes(base)) wrong.push(`cell ${i}: ${base} is not a base family`);
+        if (textureOf(w, i, "far") !== base) wrong.push(`${id} cell ${i} far: ${textureOf(w, i, "far")}`);
+        for (const lod of ["mid", "near", "close"]) {
+          if (textureOf(w, i, lod) !== moodTexture(base, id)) wrong.push(`${id} cell ${i} ${lod}: ${textureOf(w, i, lod)}`);
+        }
+      }
+    }
+    assert.equal(wrong, []);
+    // Moods read US land only: foreign land keeps its plain ground in an ash-land world.
+    const ash = tiny({ mood: new Uint8Array(6).fill(MOOD_IDS.indexOf("ash")) });
+    assert.equal([textureOf(ash, 0, "near"), textureOf(ash, 5, "near")], ["ash", "grass"]);
+  }],
+
+  ["fields: fields keep the survey grid in every mood", (assert) => {
+    assert.equal(MOOD_IDS.map(fieldStyle), MOOD_IDS.map((m) => (m === "shire" ? "hedged" : m === "snow" ? "snow" : "plain")));
+    assert.equal(fieldStyle("lava"), "plain", "an unknown mood");
+    const cells = Array.from({ length: CROP.cols * CROP.rows }, (_, i) => i);
+    const byCell = (groups) => {
+      const m = new Map();
+      for (const [key, g] of groups) for (const i of g.cells) m.set(i, { key, ...g });
+      return m;
+    };
+    const bare = byCell(fieldGroups(cropWorld(), cells, 8));
+    const keys = [...new Set([...bare.values()].map((g) => g.reg.key[0]))].sort();
+    assert.equal(keys, ["e", "p"], "both survey grids: township-and-range (p) and metes-and-bounds (e)");
+    const fields = cells.filter((i) => CROP.cell(i).cover === 7 && CROP.cell(i).relief <= 1);
+    assert.equal([...bare.keys()].sort((a, b) => a - b), fields, "the cropland on flat and hilly ground, and nothing else");
+    for (const id of MOOD_IDS) {
+      const w = cropWorld(id);
+      const got = byCell(fieldGroups(w, cells, 8));
+      assert.equal(got.size, bare.size, `${id}: the same field cells`);
+      const wrong = [];
+      for (const [i, g] of got) {
+        const b = bare.get(i);
+        const foreign = w.raw.owner[i] === -2;
+        const style = foreign ? "plain" : fieldStyle(id);
+        if (!b || g.reg.key !== b.reg.key || g.reg.ang !== b.reg.ang) wrong.push(`cell ${i}: region ${g.reg.key} ${g.reg.ang}`);
+        if (g.style !== style) wrong.push(`cell ${i}: style ${g.style}`);
+        if (g.key !== `${g.reg.key}|${style}${foreign ? "|f" : ""}`) wrong.push(`cell ${i}: key ${g.key}`);
+      }
+      assert.equal(wrong.slice(0, 5), [], `${id} (${wrong.length} wrong)`);
+    }
+  }],
 ];
 
 // CIE76 ΔE between two sRGB colours, in CIELAB with a D65 white.
@@ -334,6 +425,20 @@ function reliefWorld(mood) {
 
 // Scrub mountains at 2,600 m, deciduous mountains at 1,900 m, flat grassland.
 const rockWorld = () => landWorld(3, 1, (c) => [{ cover: 4, relief: 2, elev: 2600 }, { cover: 1, relief: 2, elev: 1900 }, { cover: 5, relief: 0, elev: 250 }][c]);
+
+// A grid the size of the shipped one (117 x 90 cells, margin 200), so terrain.js takes the shipped projection and both
+// survey grids appear. Mostly cropland, flat or hilly; every 7th cell is grassland and every 9th mountains, neither
+// of them fields. The first row is foreign land. With `mood`, every cell is in that mood.
+const CROP = {
+  cols: 117, rows: 90,
+  cell: (i) => ({ cover: i % 7 === 3 ? 5 : 7, relief: i % 9 === 4 ? 2 : i % 5 === 0 ? 1 : 0, elev: 300 }),
+};
+function cropWorld(mood) {
+  const world = landWorld(CROP.cols, CROP.rows, (c, r) => CROP.cell(r * CROP.cols + c));
+  world.margin = 200;
+  world.owner.fill(-2, 0, CROP.cols);
+  return prepareWorld(world, [], mood ? { mood: new Uint8Array(CROP.cols * CROP.rows).fill(MOOD_IDS.indexOf(mood)) } : {});
+}
 
 // The relief stamps of every cell: [cell, name, x, y, k, z], rounded to 1e-6.
 function reliefStamps(w, Rpx) {

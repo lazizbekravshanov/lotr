@@ -1,23 +1,30 @@
 // The art direction of the land's moods (js/lore.js MOOD_IDS; pipeline/lore/moods.py decides where each lies).
 // A mood is art: it changes how land is painted, never data, a label or a count. It reads US land only (water and
 // foreign land are always `common`) and is the same in both tongues and every Age. A mood is a palette for the tiles
-// (MOOD_TINT) and, for six moods, a rock for the mountains (rockPalette); later tasks add ground, woods and stamps.
+// (MOOD_TINT); for six moods, a rock for the mountains (rockPalette); a ground texture from the mid tier up
+// (moodTexture: terrain.js paints one of its base families, grass, canopy, sand, rock, snowrock, marsh and snow, as
+// the mood's own); and, for two moods, a field style for the cropland at every tier (fieldStyle). Later tasks add
+// woods and stamps.
 //
 //   common      the old-map warmth of plain country: a light sepia wash, nothing more.
-//   shire       the Shire: bright turf green, rounded and kept.
-//   mark        Rohan: pale straw-gold grass seas.
-//   darkwood    Mirkwood's cousins: deep, cold green, near black under the canopy.
-//   goldwood    Lothlorien: gold-leaved woods, warm light through them.
+//   shire       the Shire: bright turf green, rounded and kept. Ground: turf. Fields: small, every lane a hedgerow.
+//   mark        Rohan: pale straw-gold grass seas. Ground: long grass combed toward the north-east, gold-lit.
+//   darkwood    Mirkwood's cousins: deep, cold green, near black under the canopy. Ground: near-black dapples.
+//   goldwood    Lothlorien: gold-leaved woods, warm light through them. Ground: gold and amber dapples.
 //   ash         Mordor: charcoal, slag and ash; the one mood that drains the land of colour. Rock: basalt, rust-lit.
+//               Ground: ash drifts and cinders over everything but snowy rock.
 //   stone       the Dwarf-realms: cool grey granite country. Rock: granite, blocky; hills with grey rocky facets.
+//               Ground: granite on bare rock.
 //   snow        Forochel and the high peaks: white drifts, a blue shadow. Rock: heavier snow; white hills.
-//   saltmarsh   the salt flats: bleached pale, glaring.
-//   sun         Harondor: sun-baked orange earth. Rock: sun-baked sandstone.
+//               Ground: snowfields, snow on the canopy. Fields: white, the furrows showing through.
+//   saltmarsh   the salt flats: bleached pale, glaring. Ground: salt crust.
+//   sun         Harondor: sun-baked orange earth. Rock: sun-baked sandstone. Ground: warm rippled sand.
 //   downs       the Barrow-downs and Arnor's hills: bright green sward, short grass; chalk scars on the hills.
-//   whitestone  Gondor's hills: pale limestone, white as bone. Rock: limestone with white cliffs.
-//   wizard      Nan Curunir: cold slate-grey vale. Rock: slate.
-//   haven       Lindon: silver-green, sea-washed.
-//   wild        the Wilderland: tussocked, tawny, unkept plains.
+//               Ground: turf.
+//   whitestone  Gondor's hills: pale limestone, white as bone. Rock: limestone with white cliffs. Ground: limestone.
+//   wizard      Nan Curunir: cold slate-grey vale. Rock: slate. Ground: slate on rock and sand.
+//   haven       Lindon: silver-green, sea-washed. Ground: silver-lit canopy.
+//   wild        the Wilderland: tussocked, tawny, unkept plains. Ground: tussocks and bare patches.
 import { MOOD_IDS } from "../../lore.js";
 import { mix, shade, desaturate, parseHex } from "../../color.js";
 
@@ -68,4 +75,34 @@ const MOOD_ROCK = {
 /** The rock palette of a mountain style (terrain.js ROCK_STYLES) in `mood`; the plateau's red rock is real: none. */
 export function rockPalette(style, mood) {
   return style !== "desert" && Object.hasOwn(MOOD_ROCK, mood) ? MOOD_ROCK[mood] : "";
+}
+
+// The ground each mood paints over a base texture family (terrain.js BASE_FAMILIES and TEXTURES); a base family a
+// mood does not list keeps its own texture.
+const MOOD_GROUND = {
+  shire: { grass: "turf" },
+  mark: { grass: "grasssea" },
+  darkwood: { canopy: "darkcanopy" },
+  goldwood: { canopy: "goldcanopy" },
+  ash: { grass: "ash", canopy: "ash", sand: "ash", rock: "ash", marsh: "ash", snow: "ash" },
+  stone: { rock: "granite" },
+  snow: { grass: "snowfield", sand: "snowfield", rock: "snowfield", marsh: "snowfield", canopy: "snowcanopy" },
+  saltmarsh: { grass: "salt", sand: "salt", rock: "salt", marsh: "salt" },
+  sun: { sand: "sunsand", grass: "sunsand" },
+  downs: { grass: "turf" },
+  whitestone: { rock: "limestone" },
+  wizard: { rock: "slate", sand: "slate" },
+  haven: { canopy: "silvercanopy" },
+  wild: { grass: "tussock" },
+};
+
+/** The texture family `mood` paints in place of base family `base` (terrain.js draws it from the mid tier up). */
+export function moodTexture(base, mood) {
+  const ground = Object.hasOwn(MOOD_GROUND, mood) ? MOOD_GROUND[mood] : null;
+  return ground && Object.hasOwn(ground, base) ? ground[base] : base;
+}
+
+/** How a mood's cropland is drawn at every tier: the Shire's fields are hedged, Forochel's lie under snow. */
+export function fieldStyle(mood) {
+  return mood === "shire" ? "hedged" : mood === "snow" ? "snow" : "plain";
 }

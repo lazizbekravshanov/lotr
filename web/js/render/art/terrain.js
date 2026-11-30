@@ -23,12 +23,25 @@
 //     what drawTerrainGlyphs would draw for cell i, planned without painting a sprite (tests and tools)
 //   RELIEF_KINDS   the sprites that draw relief ("mtn", "mesa", "hill")
 //   ROCK_STYLES    the massif styles; a massif's arg is `${style}|${rock palette}` (moods.js rockPalette)
+//   BASE_FAMILIES  the texture families of plain country (grass, canopy, sand, rock, snowrock, marsh, snow)
+//   TEXTURE_FAMILIES  every texture family: the base ones and the 14 the moods paint (moods.js moodTexture)
+//   textureOf(w, i, lod) → family   the texture drawTextures paints cell i with at that tier
+//   fieldGroups(w, cells, Rpx) → Map<key, {reg, style, cells}>   the field cells drawFields fills, by survey region
+//     (reg = fieldRegion) and field style (moods.js fieldStyle); key `${reg.key}|${style}`, plus `|f` on foreign land
 //
 // How it is drawn (fast enough to re-render the static layer on every zoom settle):
 //   1. Texture: one world-anchored repeating pattern per texture family (grass strokes, canopy dapples, sand
-//      ripples, rock speckle, marsh streaks, snow), filled through one Path2D of hexes per family.
-//   2. Fields: cropland is one world-anchored patchwork pattern (big fields, furrows, windbreaks), so fields run on
-//      across neighbouring hexes. Its orientation follows the survey grid: west of ~82.5°W the fields are squared
+//      ripples, rock speckle, marsh streaks, snow), filled through one Path2D of hexes per family. From the mid tier
+//      up a mood paints its own ground in place of a base family: turf (the Shire, the downs), a grass sea combed
+//      toward the north-east (the Mark), tussocks (the Wild), near-black, gold, silver or snow-dusted canopy
+//      (darkwood, goldwood, haven, snow), ash drifts and cinders (all of the ash-lands but snowy rock), salt crust,
+//      sun-baked sand, snowfields, granite, limestone and slate. The far tier keeps the base families, so the first
+//      draw of the whole map paints no new texture tile; the mood's tint carries it there.
+//   2. Fields: cropland is one world-anchored patchwork pattern per field style, so fields run on across
+//      neighbouring hexes: "plain" (big fields, furrows, windbreaks), "hedged" for the Shire (small fields of greens
+//      and golds and a few pastures, every lane a hedgerow) and "snow" for Forochel (the plain fields, white, their
+//      furrows showing through, under dark windbreaks). The styles show at every tier, since fields cover the tile.
+//      Their orientation follows the survey grid, which no mood changes: west of ~82.5°W the fields are squared
 //      to the meridians (the township-and-range grid), rotated per 3° band by the projection's convergence; in the
 //      East each ~280 km region gets its own irregular direction.
 //   3. Stamps: every piece of art is a sprite (render/art/sprites.js) painted once per (kind, variant, zoom
@@ -67,7 +80,7 @@ import { COLOR } from "../../theme.js";
 import { css, mix, shade, parseHex } from "../../color.js";
 import { cityIsDot, metroSpill, SUBURB_ART } from "./city.js";
 import { lodFor, atLeast } from "./lod.js";
-import { moodOf, moodRGB, rockPalette } from "./moods.js";
+import { moodOf, moodRGB, rockPalette, moodTexture, fieldStyle } from "./moods.js";
 import { bucketPx, deviceScale, getSprite, drawSprite, makePattern, wrapDraw, rng, spriteStats } from "./sprites.js";
 
 /** Below this hex radius (css px) no terrain art is drawn at all (map.js checks it too). */
@@ -178,6 +191,15 @@ function visibleBounds(ctx) {
 const TEX_SIZE = 200; // css px per pattern tile
 const TEX_ALPHA = { far: 0.55, mid: 0.8, near: 1, close: 1 };
 
+/** The texture families of plain country (texFamily's results); the far tier keeps them in every mood. */
+export const BASE_FAMILIES = ["grass", "canopy", "sand", "rock", "snowrock", "marsh", "snow"];
+
+/** The texture family drawTextures paints cell i with at tier `lod`: its base family at far, its mood's from mid up. */
+export function textureOf(w, i, lod) {
+  const base = texFamily(w, i);
+  return atLeast(lod, "mid") ? moodTexture(base, moodOf(w, i)) : base;
+}
+
 function texFamily(w, i) {
   const cv = w.cover[i], rel = w.relief[i];
   if (cv === COVER.ICE) return "snow";
@@ -198,7 +220,7 @@ function drawTextures(ctx, cells, w, s, dpr, lod, Rpx) {
   const groups = new Map(); // family key → cells
   for (const i of cells) {
     if (w.water[i] || isFieldCell(w, i, Rpx)) continue; // fields are opaque: no texture under them
-    const key = texFamily(w, i) + (owner[i] === FOREIGN ? "|f" : "");
+    const key = textureOf(w, i, lod) + (owner[i] === FOREIGN ? "|f" : "");
     let list = groups.get(key);
     if (!list) groups.set(key, (list = []));
     list.push(i);
@@ -379,7 +401,314 @@ const TEXTURES = {
       });
     }
   },
+
+  // The moods' grounds (moods.js moodTexture), from the mid tier up.
+  turf(g, S) {
+    // Short, fine, bright, close-cropped strokes.
+    const r = rng(71);
+    blotches(g, S, r, 30, 7, 18, "rgba(235,255,180,.09)", "rgba(25,55,0,.05)");
+    const bright = [], dark = [];
+    for (let k = 0; k < 1300; k++) {
+      const x = r() * S, y = r() * S, len = 1.2 + r() * 1.5, a = -Math.PI / 2 + (r() - 0.5) * 1.2;
+      (k % 3 ? bright : dark).push([x, y, x + Math.cos(a) * len, y + Math.sin(a) * len]);
+    }
+    strokeBatch(g, S, dark, "rgba(24,54,6,.15)", 0.7);
+    strokeBatch(g, S, bright, "rgba(236,255,170,.26)", 0.7);
+  },
+  grasssea(g, S) {
+    // Long grass combed one way (toward the north-east): gold-lit swathes with dark troughs between them.
+    const r = rng(73);
+    const A = -0.7, ux = Math.cos(A), uy = Math.sin(A);
+    const lit = [], troughs = [];
+    for (let k = 0; k < 40; k++) {
+      const x = r() * S, y = r() * S, len = 40 + r() * 60;
+      (k % 2 ? lit : troughs).push([x, y, x + ux * len, y + uy * len]);
+    }
+    strokeBatch(g, S, troughs, "rgba(66,54,12,.08)", 7);
+    strokeBatch(g, S, lit, "rgba(255,226,128,.07)", 7);
+    const gold = [], blades = [];
+    for (let k = 0; k < 560; k++) {
+      const x = r() * S, y = r() * S, len = 8 + r() * 12, a = A + (r() - 0.5) * 0.18;
+      (k % 3 ? gold : blades).push([x, y, x + Math.cos(a) * len, y + Math.sin(a) * len]);
+    }
+    strokeBatch(g, S, blades, "rgba(62,54,8,.14)", 0.7);
+    strokeBatch(g, S, gold, "rgba(255,222,112,.22)", 0.8);
+  },
+  tussock(g, S) {
+    // Uneven coarse clumps with dark bases, and bare patches between them.
+    const r = rng(79);
+    blotches(g, S, r, 18, 8, 20, "rgba(204,176,116,.14)", "rgba(60,50,18,.05)");
+    const bases = [], blades = [], tips = [];
+    for (let k = 0; k < 110; k++) {
+      // Clumps gather in loose groups around a few centres, so the ground is uneven.
+      const c = Math.floor(r() * 9);
+      const x = (hash01(c, 1) * S + (r() - 0.5) * 70 + S) % S, y = (hash01(c, 2) * S + (r() - 0.5) * 70 + S) % S;
+      const rr = 2 + r() * 2.6;
+      bases.push([x, y + rr * 0.2, rr * 1.2, rr * 0.55]);
+      for (let b = 0, nb = 5 + Math.floor(r() * 5); b < nb; b++) {
+        const a = -Math.PI / 2 + (r() - 0.5) * 2, len = rr * (1.2 + r()), x0 = x + (r() - 0.5) * rr * 1.2;
+        (b % 2 ? blades : tips).push([x0, y, x0 + Math.cos(a) * len, y + Math.sin(a) * len]);
+      }
+    }
+    dabBatch(g, S, bases, "rgba(46,36,12,.2)");
+    strokeBatch(g, S, blades, "rgba(74,60,22,.22)", 0.8);
+    strokeBatch(g, S, tips, "rgba(232,204,134,.26)", 0.8);
+  },
+  darkcanopy(g, S) {
+    // Dense near-black dapples, very few dim highlights, a cold cast.
+    const r = rng(83);
+    blotches(g, S, r, 26, 10, 26, "rgba(50,80,100,.07)", "rgba(0,8,6,.12)");
+    dapples(g, S, r, 260, 2, 5.5, ["rgba(0,10,6,.2)", "rgba(2,14,12,.18)"], "rgba(120,160,150,.07)", { every: 7 });
+  },
+  goldcanopy(g, S) {
+    // Gold and amber dapples with pale lemon highlights.
+    const r = rng(89);
+    blotches(g, S, r, 28, 8, 22, "rgba(255,222,120,.08)", "rgba(90,58,0,.07)");
+    dapples(g, S, r, 190, 2, 5.5, ["rgba(150,96,10,.17)", "rgba(206,150,32,.16)"], "rgba(255,246,170,.15)", { size: 0.45 });
+  },
+  silvercanopy(g, S) {
+    // Grey-green dapples with silver highlights.
+    const r = rng(97);
+    blotches(g, S, r, 28, 8, 22, "rgba(205,218,220,.07)", "rgba(20,40,36,.07)");
+    dapples(g, S, r, 180, 2, 5.5, ["rgba(40,62,58,.15)", "rgba(70,90,86,.13)"], "rgba(214,228,234,.17)");
+  },
+  snowcanopy(g, S) {
+    // Dark green dapples under white dabs: snow lying on the crowns.
+    const r = rng(101);
+    blotches(g, S, r, 24, 10, 26, "rgba(236,243,248,.09)", "rgba(0,25,15,.08)");
+    dapples(g, S, r, 200, 2, 5.5, ["rgba(4,30,16,.22)", "rgba(10,38,24,.2)"], "rgba(248,251,255,.42)", { size: 0.62, flat: 0.5 });
+  },
+  ash(g, S) {
+    // Grey drifts, black cinder speckle, faint rust streaks.
+    const r = rng(103);
+    g.fillStyle = "rgba(124,120,116,.32)"; // a grey cast: the ash draws the colour out of the ground
+    g.fillRect(0, 0, S, S);
+    for (let k = 0; k < 28; k++) {
+      const x = r() * S, y = r() * S, rx = 14 + r() * 22, ry = 2.5 + r() * 4.5, a = -0.12 + (r() - 0.5) * 0.4;
+      g.fillStyle = k % 2 ? "rgba(204,200,194,.14)" : "rgba(36,34,32,.1)";
+      wrapDraw(S, (dx, dy) => {
+        g.beginPath();
+        g.ellipse(x + dx, y + dy, rx, ry, a, 0, TAU);
+        g.fill();
+      });
+    }
+    const rust = [];
+    for (let k = 0; k < 14; k++) {
+      let x = r() * S, y = r() * S;
+      for (let n = 0; n < 4; n++) rust.push([x, y, (x += 3 + r() * 5), (y += (r() - 0.5) * 3)]);
+    }
+    strokeBatch(g, S, rust, "rgba(150,72,30,.13)", 0.9);
+    speckle(g, S, r, 400, "rgba(12,10,10,.4)", "rgba(222,216,206,.18)");
+  },
+  salt(g, S) {
+    // White crust polygons with grey seams and pale stains: a honeycomb of jittered "bricks" (each brick touches six
+    // others), periodic over the tile.
+    const r = rng(107);
+    blotches(g, S, r, 20, 10, 26, "rgba(226,212,160,.11)", "rgba(150,148,138,.06)");
+    const M = 10, N = 9, hw = S / (2 * N), rh = S / M; // rows, bricks per row, half a brick, row height
+    const jit = [];
+    for (let k = 0; k < M * 2 * N; k++) jit.push([(r() - 0.5) * hw * 0.7, (r() - 0.5) * rh * 0.45]);
+    const V = (row, c) => {
+      const R0 = ((row % M) + M) % M, C0 = ((c % (2 * N)) + 2 * N) % (2 * N);
+      const [jx, jy] = jit[R0 * 2 * N + C0];
+      return [c * hw + jx, row * rh + jy];
+    };
+    const cells = [[], []];
+    for (let row = 0; row < M; row++) {
+      for (let c = row % 2; c < 2 * N + (row % 2); c += 2) {
+        const p = [V(row, c), V(row, c + 1), V(row, c + 2), V(row + 1, c + 2), V(row + 1, c + 1), V(row + 1, c)];
+        cells[r() < 0.45 ? 0 : 1].push(p);
+      }
+    }
+    const polys = (list, fill, stroke, width, ox = 0, oy = 0) => wrapDraw(S, (dx, dy) => {
+      g.beginPath();
+      for (const p of list) {
+        p.forEach(([x, y], k) => (k ? g.lineTo(x + dx + ox, y + dy + oy) : g.moveTo(x + dx + ox, y + dy + oy)));
+        g.closePath();
+      }
+      if (fill) {
+        g.fillStyle = fill;
+        g.fill();
+      }
+      if (stroke) {
+        g.strokeStyle = stroke;
+        g.lineWidth = width;
+        g.stroke();
+      }
+    });
+    polys(cells[0], "rgba(255,255,252,.28)");
+    polys(cells[1], "rgba(255,255,250,.14)");
+    polys([...cells[0], ...cells[1]], null, "rgba(255,255,255,.26)", 1.3); // raised crust ridges
+    polys([...cells[0], ...cells[1]], null, "rgba(104,102,94,.24)", 0.6, 0.4, 0.6); // the seam in their shadow
+  },
+  sunsand(g, S) {
+    // Warm ripples, terracotta speckle, bleached highlights.
+    const r = rng(109);
+    blotches(g, S, r, 24, 12, 30, "rgba(255,246,222,.11)", "rgba(196,104,44,.08)");
+    for (let k = 0; k < 90; k++) {
+      const x = r() * S, y = r() * S, len = 7 + r() * 11;
+      wrapDraw(S, (dx, dy) => {
+        const X = x + dx, Y = y + dy;
+        g.beginPath();
+        g.moveTo(X - len, Y);
+        g.quadraticCurveTo(X, Y - 3.5, X + len, Y);
+        g.strokeStyle = "rgba(255,238,200,.2)";
+        g.lineWidth = 1.1;
+        g.stroke();
+        g.beginPath();
+        g.moveTo(X - len * 0.8, Y + 1.5);
+        g.quadraticCurveTo(X, Y - 2, X + len * 0.8, Y + 1.5);
+        g.strokeStyle = "rgba(168,80,32,.16)";
+        g.lineWidth = 0.9;
+        g.stroke();
+      });
+    }
+    speckle(g, S, r, 300, "rgba(166,72,34,.28)", "rgba(255,249,232,.22)");
+  },
+  snowfield(g, S) {
+    // White, with blue-grey drift shadows and wind-cut ridges.
+    const r = rng(113);
+    g.fillStyle = "rgba(246,249,252,.36)"; // the snow cover
+    g.fillRect(0, 0, S, S);
+    blotches(g, S, r, 22, 10, 28, "rgba(255,255,255,.1)", "rgba(120,140,178,.06)");
+    for (let k = 0; k < 44; k++) {
+      // A drift: a soft blue-grey crescent on its lee side under a bright, wind-cut crest.
+      const x = r() * S, y = r() * S, len = 9 + r() * 16, b = 2 + r() * 2.5;
+      wrapDraw(S, (dx, dy) => {
+        const X = x + dx, Y = y + dy;
+        g.beginPath();
+        g.moveTo(X - len, Y + 1);
+        g.quadraticCurveTo(X, Y - b + 2.4, X + len, Y + 1);
+        g.strokeStyle = "rgba(108,132,172,.2)";
+        g.lineWidth = 3;
+        g.stroke();
+        g.beginPath();
+        g.moveTo(X - len, Y);
+        g.quadraticCurveTo(X, Y - b, X + len, Y);
+        g.strokeStyle = "rgba(255,255,255,.5)";
+        g.lineWidth = 0.9;
+        g.stroke();
+      });
+    }
+  },
+  granite(g, S) {
+    // Grey blocky fracture lines and lichen spots. The rock is jointed into blocks: long, broken, near-level sheeting
+    // joints, and short cross-joints that run from one down toward the next, each line with a pale lip above it.
+    const r = rng(127);
+    blotches(g, S, r, 24, 8, 22, "rgba(236,236,232,.08)", "rgba(40,42,48,.07)");
+    speckle(g, S, r, 260, "rgba(40,40,46,.16)", "rgba(245,245,240,.14)");
+    const joints = [];
+    for (let k = 0; k < 16; k++) {
+      const x = r() * S, y = r() * S, len = 28 + r() * 40, t = (r() - 0.5) * 0.1, gap = 5 + r() * 4;
+      for (let u = 0; u < len; ) {
+        const run = 5 + r() * 9;
+        joints.push([x + u, y + u * t, x + u + run, y + (u + run) * t]);
+        if (r() < 0.5) {
+          const cx = x + u + run * r(), cy = y + (u + run / 2) * t, h = 4 + r() * 6;
+          joints.push([cx, cy, cx + (r() - 0.5) * 1.5, cy + h]);
+        }
+        u += run + (r() < 0.3 ? gap : 1.5);
+      }
+    }
+    strokeBatch(g, S, joints.map(([x0, y0, x1, y1]) => [x0 - 0.6, y0 - 0.6, x1 - 0.6, y1 - 0.6]), "rgba(255,255,250,.16)", 0.8);
+    strokeBatch(g, S, joints, "rgba(34,35,42,.24)", 0.8);
+    const lichen = [[], []];
+    for (let k = 0; k < 50; k++) {
+      const rr = 0.9 + r() * 1.3;
+      lichen[k % 3 ? 0 : 1].push([r() * S, r() * S, rr, rr * 0.8]);
+    }
+    dabBatch(g, S, lichen[0], "rgba(168,176,78,.26)");
+    dabBatch(g, S, lichen[1], "rgba(206,148,58,.24)");
+  },
+  limestone(g, S) {
+    // Pale cream-grey with fine bedding lines.
+    const r = rng(131);
+    g.fillStyle = "rgba(244,240,226,.12)";
+    g.fillRect(0, 0, S, S);
+    blotches(g, S, r, 22, 10, 26, "rgba(255,252,240,.1)", "rgba(120,110,90,.05)");
+    const beds = [], lips = [];
+    for (let k = 0; k < 34; k++) {
+      // A set of two or three near-level beds, each a long, gently waving line.
+      const x0 = r() * S, y0 = r() * S, len = 26 + r() * 50, tilt = (r() - 0.5) * 0.08;
+      for (let b = 0, nb = 2 + Math.floor(r() * 2); b < nb; b++) {
+        const yb = y0 + b * (2.2 + r() * 1.6), ph = r() * TAU;
+        for (let t = 0; t < len; t += 6) {
+          const y = (u) => yb + u * tilt + Math.sin(ph + u * 0.12) * 0.7;
+          beds.push([x0 + t, y(t), x0 + t + 6, y(t + 6)]);
+          lips.push([x0 + t, y(t) - 0.8, x0 + t + 6, y(t + 6) - 0.8]);
+        }
+      }
+    }
+    strokeBatch(g, S, lips, "rgba(255,255,246,.18)", 0.6);
+    strokeBatch(g, S, beds, "rgba(116,104,82,.15)", 0.6);
+    speckle(g, S, r, 140, "rgba(110,100,80,.12)", "rgba(255,255,248,.16)");
+  },
+  slate(g, S) {
+    // Blue-grey speckle with silver glints, and a faint violet cast.
+    const r = rng(137);
+    g.fillStyle = "rgba(92,100,126,.13)"; // the cold cast of slate country
+    g.fillRect(0, 0, S, S);
+    blotches(g, S, r, 22, 10, 26, "rgba(140,118,172,.07)", "rgba(40,46,68,.08)");
+    const cleave = [];
+    for (let k = 0; k < 120; k++) {
+      // Fine cleavage: short strokes that all dip the same way.
+      const x = r() * S, y = r() * S, len = 3 + r() * 6;
+      cleave.push([x, y, x + len * 0.42, y + len]);
+    }
+    strokeBatch(g, S, cleave, "rgba(44,52,76,.14)", 0.6);
+    speckle(g, S, r, 420, "rgba(40,48,70,.26)", "rgba(152,162,188,.18)");
+    for (let k = 0; k < 70; k++) {
+      g.fillStyle = "rgba(236,241,250,.55)";
+      g.fillRect(r() * S, r() * S, 0.8, 0.8);
+    }
+  },
 };
+
+/** Every texture family: the base families, then the moods' own (moods.js moodTexture). */
+export const TEXTURE_FAMILIES = Object.keys(TEXTURES);
+
+/** One batch of strokes, all of one colour and width, wrapped: segs = [[x0, y0, x1, y1], ...] (tile px). */
+function strokeBatch(g, S, segs, color, width) {
+  g.strokeStyle = color;
+  g.lineWidth = width;
+  wrapDraw(S, (dx, dy) => {
+    g.beginPath();
+    for (const [x0, y0, x1, y1] of segs) {
+      g.moveTo(x0 + dx, y0 + dy);
+      g.lineTo(x1 + dx, y1 + dy);
+    }
+    g.stroke();
+  });
+}
+
+/** One batch of filled ellipses, all of one colour, wrapped: dabs = [[x, y, rx, ry], ...] (tile px). */
+function dabBatch(g, S, dabs, color) {
+  g.fillStyle = color;
+  wrapDraw(S, (dx, dy) => {
+    g.beginPath();
+    for (const [x, y, rx, ry] of dabs) {
+      g.moveTo(x + dx + rx, y + dy);
+      g.ellipse(x + dx, y + dy, rx, ry, 0, 0, TAU);
+    }
+    g.fill();
+  });
+}
+
+/**
+ * Crowns seen from above: n dapples (radius r0..r1) in the `dark` colours by turns, each lit on its upper left by a
+ * smaller dab of `light`: on every `every`-th crown, `size` times the crown, `flat` = its height against its width
+ * (a flat dab sits higher, like snow on top of the crown).
+ */
+function dapples(g, S, r, n, r0, r1, dark, light, { every = 1, size = 0.55, flat = 1 } = {}) {
+  const crowns = dark.map(() => []), lights = [];
+  for (let k = 0; k < n; k++) {
+    const x = r() * S, y = r() * S, rr = r0 + r() * (r1 - r0);
+    crowns[k % dark.length].push([x, y, rr, rr]);
+    if (k % every === 0) lights.push([x - rr * 0.3, y - rr * (0.35 + (1 - flat) * 0.5), rr * size, rr * size * flat]);
+  }
+  crowns.forEach((list, k) => dabBatch(g, S, list, dark[k]));
+  dabBatch(g, S, lights, light);
+}
 
 function blotches(g, S, r, n, r0, r1, light, dark) {
   for (let k = 0; k < n; k++) {
@@ -495,29 +824,40 @@ function fieldRegion(w, i) {
   return { key: `e${bx},${by}`, ang, ox: hash01(id, 6) * FIELD_T, oy: hash01(id, 7) * FIELD_T };
 }
 
-function drawFields(ctx, cells, w, s, dpr, lod, Rpx) {
+/**
+ * The field groups drawFields fills: Map<key, {reg, style, cells}>. The key is the cell's survey region (reg =
+ * fieldRegion, which no mood changes), then `|${style}` (moods.js fieldStyle of the cell's mood), then `|f` on
+ * foreign land.
+ */
+export function fieldGroups(w, cells, Rpx) {
   const groups = new Map();
   for (const i of cells) {
     if (!isFieldCell(w, i, Rpx)) continue;
     const reg = fieldRegion(w, i);
-    const key = reg.key + (w.raw.owner[i] === FOREIGN ? "|f" : "");
+    const style = fieldStyle(moodOf(w, i));
+    const key = `${reg.key}|${style}${w.raw.owner[i] === FOREIGN ? "|f" : ""}`;
     let gr = groups.get(key);
-    if (!gr) groups.set(key, (gr = { reg, foreign: key.endsWith("|f"), cells: [] }));
+    if (!gr) groups.set(key, (gr = { reg, style, cells: [] }));
     gr.cells.push(i);
   }
+  return groups;
+}
+
+function drawFields(ctx, cells, w, s, dpr, lod, Rpx) {
+  const groups = fieldGroups(w, cells, Rpx);
   if (!groups.size) return;
   // Pattern pixels per km: the power-of-two bucket of the zoom, capped so the tile canvas stays small.
   let sb = 2 ** Math.round(Math.log2(s));
   while (FIELD_T * sb * dpr > FIELD_TILE_MAX_PX && sb > 1 / 64) sb /= 2;
   const dpx = sb * dpr;
   const base = FIELD_ALPHA[lod] ?? 1;
-  const pat = makePattern(ctx, `terrain-fields@${base}`, FIELD_T * sb, dpr, bakedAlpha(base, (g, size) => {
-    g.scale(size / FIELD_T, size / FIELD_T);
-    paintFieldTile(g, dpx);
-  }));
-  for (const { reg, foreign, cells: list } of groups.values()) {
+  for (const [key, { reg, style, cells: list }] of groups) {
+    const pat = makePattern(ctx, `terrain-fields:${style}@${base}`, FIELD_T * sb, dpr, bakedAlpha(base, (g, size) => {
+      g.scale(size / FIELD_T, size / FIELD_T);
+      paintFieldTile(g, dpx, style);
+    }));
     pat.setTransform(new DOMMatrix().translateSelf(reg.ox, reg.oy).rotateSelf(reg.ang / RAD).scaleSelf(1 / dpx));
-    ctx.globalAlpha = foreign ? FOREIGN_ALPHA : 1;
+    ctx.globalAlpha = key.endsWith("|f") ? FOREIGN_ALPHA : 1;
     ctx.fillStyle = pat;
     ctx.fill(hexRunsPath(w.grid, list));
   }
@@ -531,14 +871,20 @@ const CROPS = [
 ].map(([c, wgt]) => [C(c), wgt]);
 const CROP_W = CROPS.map((c) => c[1]);
 
-/** One seamless tile of fields, painted in km (dpx = device px per km): lanes between fields, furrows, windbreaks. */
-function paintFieldTile(g, dpx) {
+/**
+ * One seamless tile of fields in a style (moods.js fieldStyle), painted in km (dpx = device px per km). "plain": lanes
+ * between big fields, furrows, windbreaks. "snow": the same fields under snow. "hedged": paintHedgedTile.
+ */
+function paintFieldTile(g, dpx, style = "plain") {
+  if (style === "hedged") return paintHedgedTile(g, dpx);
+  const snow = style === "snow";
   const r = rng(4021);
   const T = FIELD_T, px = 1 / dpx;
-  g.fillStyle = "#a18f5d"; // lanes and field margins
+  g.fillStyle = snow ? "#b4bfc7" : "#a18f5d"; // lanes and field margins
   g.fillRect(0, 0, T, T);
   const lane = Math.max(0.35, px * 0.9);
   const furrows = dpx >= 1.6;
+  const field = snow ? paintSnowField : paintField;
   const breaks = [];
   for (let x = 0; x < T; ) {
     let cw = 13 + r() * 15;
@@ -552,7 +898,7 @@ function paintFieldTile(g, dpx) {
         const vert = cw > rh;
         const fx = vert ? x + (cw / split) * k : x, fy = vert ? y : y + (rh / split) * k;
         const fw = vert ? cw / split : cw, fh = vert ? rh : rh / split;
-        paintField(g, r, fx + lane / 2, fy + lane / 2, fw - lane, fh - lane, px, furrows);
+        field(g, r, fx + lane / 2, fy + lane / 2, fw - lane, fh - lane, px, furrows);
       }
       if (r() < 0.07) breaks.push([x, y + rh, cw, true]);
       y += rh;
@@ -560,17 +906,188 @@ function paintFieldTile(g, dpx) {
     if (r() < 0.2) breaks.push([x + cw, r() * T * 0.6, 30 + r() * 60, false]);
     x += cw;
   }
-  // Windbreaks: soft continuous tree lines along a few lanes (never across the tile edge).
-  if (dpx >= 1.2) {
+  // Windbreaks: soft continuous tree lines along a few lanes (never across the tile edge); dark on the snow, where
+  // they show from the mid tier, as treeBands until their crowns are a device pixel.
+  if (dpx >= (snow ? 0.5 : 1.2)) {
+    const lines = [];
     for (const [x0, y0, len, horiz] of breaks) {
       const pts = [];
       for (let t = 0; t <= len; t += 0.5) {
         const p = horiz ? [x0 + t, y0] : [x0, y0 + t];
         if (p[0] > 1 && p[0] < T - 1 && p[1] > 1 && p[1] < T - 1) pts.push(p);
       }
-      if (pts.length > 3) treeLine(g, pts, 0.42, px, rng(Math.floor(x0 * 31 + y0 * 17)));
+      if (pts.length > 3) lines.push([pts, Math.floor(x0 * 31 + y0 * 17)]);
+    }
+    if (snow && 0.42 / px < 1) treeBands(g, lines.map(([pts]) => pts), 0.42, px, SNOW_TREES);
+    else for (const [pts, seed] of lines) treeLine(g, pts, 0.42, px, rng(seed), snow ? SNOW_TREES : GREEN_TREES);
+  }
+}
+
+/**
+ * A field under snow: white with a breath of the crop beneath, its furrows showing through dark from the mid tier.
+ * It draws from `r` exactly as paintField does, so the snow lies on the plain tile's own fields at every zoom.
+ */
+function paintSnowField(g, r, x, y, fw, fh, px, furrows) {
+  const c = CROPS[pickWeighted(r, CROP_W)][0];
+  const alongX = furrows ? (fw > fh ? r() < 0.8 : r() < 0.2) : fw > fh;
+  g.fillStyle = css(mix(SNOW_WHITE, c, 0.1));
+  g.fillRect(x, y, fw, fh);
+  const gr = g.createLinearGradient(x, y, x + fw, y + fh);
+  gr.addColorStop(0, "rgba(255,255,255,.3)");
+  gr.addColorStop(0.6, "rgba(255,255,255,0)");
+  gr.addColorStop(1, "rgba(70,95,130,.12)");
+  g.fillStyle = gr;
+  g.fillRect(x, y, fw, fh);
+  if (px <= 2) {
+    const step = Math.max(0.7, px * 3.2);
+    g.strokeStyle = css(shade(c, -0.55), 0.44);
+    g.lineWidth = Math.max(px * 0.9, step * 0.3);
+    g.beginPath();
+    if (alongX) for (let yy = y + step / 2; yy < y + fh; yy += step) { g.moveTo(x + 0.2, yy); g.lineTo(x + fw - 0.2, yy); }
+    else for (let xx = x + step / 2; xx < x + fw; xx += step) { g.moveTo(xx, y + 0.2); g.lineTo(xx, y + fh - 0.2); }
+    g.stroke();
+  }
+  g.lineWidth = Math.max(px, 0.15);
+  g.strokeStyle = "rgba(255,255,255,.5)";
+  g.beginPath();
+  g.moveTo(x, y + fh); g.lineTo(x, y); g.lineTo(x + fw, y);
+  g.stroke();
+  g.strokeStyle = "rgba(60,80,105,.3)";
+  g.beginPath();
+  g.moveTo(x + fw, y); g.lineTo(x + fw, y + fh); g.lineTo(x, y + fh);
+  g.stroke();
+}
+
+// The Shire's hedged fields: crops in greens and golds, and a few pastures (true).
+const HEDGED_CROPS = [
+  ["#86a84a", 3], ["#9cbc56", 2.2], ["#74983e", 1.6], ["#b5c45e", 1.2],
+  ["#d4b650", 2.2], ["#e2c870", 1.3], ["#c8a446", 1],
+  ["#a6c66c", 1.4, true],
+].map(([c, wgt, pasture]) => [C(c), wgt, !!pasture]);
+const HEDGED_W = HEDGED_CROPS.map((c) => c[1]);
+const HEDGE_CR = 0.32; // km: the crown radius of a hedgerow
+
+/**
+ * One seamless tile of hedged fields, in km: columns 6-14 km wide cut into fields 6-14 km long by cross-lanes that
+ * slant a little, so the fields are not a grid; every lane a hedgerow. The draws from `r` do not depend on the zoom.
+ */
+function paintHedgedTile(g, dpx) {
+  const r = rng(4027);
+  const T = FIELD_T, px = 1 / dpx;
+  const fields = [];
+  const hedges = [[[0, -1], [0, T + 1]]]; // the lane at x = 0 is also the one at x = T
+  for (let x = 0; x < T; ) {
+    let cw = 6 + r() * 8;
+    if (T - x - cw < 5) cw = T - x;
+    for (let yl = 0, yr = 0; yl < T; ) {
+      let nl = yl + 6 + r() * 8, nr = nl + (r() - 0.5) * 3;
+      if (T - Math.max(nl, nr) < 5) nl = nr = T;
+      fields.push({ q: [[x, yl], [x + cw, yr], [x + cw, nr], [x, nl]], crop: pickWeighted(r, HEDGED_W), alongLane: r() < 0.5, mottle: Math.floor(r() * 1e6) });
+      if (nl < T) hedges.push([[x, nl], [x + cw, nr]]);
+      yl = nl;
+      yr = nr;
+    }
+    hedges.push([[x + cw, -1], [x + cw, T + 1]], [[x, 0], [x + cw, 0]], [[x, T], [x + cw, T]]);
+    x += cw;
+  }
+  g.fillStyle = GREEN_TREES.base;
+  g.fillRect(0, 0, T, T);
+  // The fields of each crop as one path: there are some 650 of them, a few pixels each at the far tier.
+  HEDGED_CROPS.forEach(([c], k) => {
+    g.beginPath();
+    for (const f of fields) if (f.crop === k) f.q.forEach(([x, y], n) => (n ? g.lineTo(x, y) : g.moveTo(x, y)));
+    g.fillStyle = css(c);
+    g.fill();
+  });
+  if (dpx >= 1) for (const f of fields) paintHedgedField(g, f, px, dpx >= 1.6);
+  hedgerows(g, hedges, px);
+}
+
+/**
+ * The light and the detail of a hedged field (from 1 device px per km): f.q is the quadrilateral [upper left, upper
+ * right, lower right, lower left], its sides vertical and its top and bottom slanting. A crop gets furrows from 1.6
+ * device px per km, a pasture a few grazed patches.
+ */
+function paintHedgedField(g, { q, crop, alongLane, mottle }, px, furrows) {
+  const [c, , pasture] = HEDGED_CROPS[crop];
+  g.beginPath();
+  q.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y)));
+  g.closePath();
+  const gr = g.createLinearGradient(q[0][0], q[0][1], q[2][0], q[2][1]);
+  gr.addColorStop(0, "rgba(255,248,215,.16)");
+  gr.addColorStop(0.6, "rgba(255,248,215,0)");
+  gr.addColorStop(1, "rgba(40,30,0,.12)");
+  g.fillStyle = gr;
+  g.fill();
+  if (!pasture && !furrows) return;
+  const [[x0, y0], [x1, y1], [, y2], [, y3]] = q;
+  const top = (u) => y0 + (y1 - y0) * u, bottom = (u) => y3 + (y2 - y3) * u; // u: 0 on the west side, 1 on the east
+  if (pasture) {
+    // Grazed grass: a few soft darker patches, well inside the field.
+    g.fillStyle = "rgba(40,70,10,.1)";
+    g.beginPath();
+    for (let k = 0; k < 3; k++) {
+      const u = 0.25 + hash01(mottle, k) * 0.5, v = 0.25 + hash01(mottle, k + 3) * 0.5;
+      const ex = x0 + (x1 - x0) * u, ey = top(u) + (bottom(u) - top(u)) * v;
+      g.moveTo(ex + 1.4, ey);
+      g.ellipse(ex, ey, 1.4, 1, 0, 0, TAU);
+    }
+    g.fill();
+    return;
+  }
+  // Furrows, cut to the field: along the cross-lanes, or straight down the column.
+  const step = Math.max(0.6, px * 3.2), m = 0.2;
+  g.strokeStyle = css(shade(c, -0.28), 0.38);
+  g.lineWidth = Math.max(px * 0.9, step * 0.28);
+  g.beginPath();
+  if (alongLane) {
+    // The line y = top(u) + t is inside while it stays above the bottom: t + m <= bottom(u) - top(u), linear in u.
+    const d0 = y3 - y0, d1 = y2 - y1;
+    for (let t = step / 2; t + m < Math.max(d0, d1); t += step) {
+      let ua = 0, ub = 1;
+      if (d1 !== d0) {
+        const u = (t + m - d0) / (d1 - d0);
+        if (d1 > d0) ua = Math.max(ua, u);
+        else ub = Math.min(ub, u);
+      }
+      if (ub - ua < 0.05) continue;
+      g.moveTo(x0 + (x1 - x0) * ua, top(ua) + t);
+      g.lineTo(x0 + (x1 - x0) * ub, top(ub) + t);
+    }
+  } else {
+    for (let xx = x0 + step / 2; xx < x1; xx += step) {
+      const u = (xx - x0) / (x1 - x0);
+      g.moveTo(xx, top(u) + m);
+      g.lineTo(xx, bottom(u) - m);
     }
   }
+  g.stroke();
+}
+
+/** Hedgerows along polylines (km): a treeLine each once a crown is a device pixel or more in radius, else treeBands. */
+function hedgerows(g, hedges, px) {
+  const cr = HEDGE_CR;
+  if (cr / px < 1) return treeBands(g, hedges, cr, px, GREEN_TREES);
+  // Seeded by position (modulo the tile), so the copies of a hedge on opposite edges of the tile match.
+  for (const pts of hedges) treeLine(g, pts, cr, px, rng(Math.floor((pts[0][0] % FIELD_T) * 131 + (pts[0][1] % FIELD_T) * 71)));
+}
+
+/**
+ * Tree lines along polylines drawn together as treeLine's shadow, dark mass and a band of crowns: what a treeLine
+ * looks like where its single crowns are under a device pixel and cannot be told apart, at a fraction of the cost.
+ */
+function treeBands(g, lines, cr, px, pal) {
+  const lw = Math.max(cr * 1.9, px * 0.6);
+  const band = (dx, dy, col, w) => {
+    g.beginPath();
+    for (const pts of lines) pts.forEach(([x, y], k) => (k ? g.lineTo(x + dx, y + dy) : g.moveTo(x + dx, y + dy)));
+    g.strokeStyle = col;
+    g.lineWidth = w;
+    g.stroke();
+  };
+  band(cr * 0.9, cr * 0.6, pal.shadow, lw * 1.25);
+  band(0, -cr * 0.5, pal.base, lw);
+  if (cr / px >= 0.4) band(0, -cr * 0.7, pal.crown, cr * 1.4);
 }
 
 function paintField(g, r, x, y, fw, fh, px, furrows) {
@@ -605,11 +1122,17 @@ function paintField(g, r, x, y, fw, fh, px, furrows) {
   g.stroke();
 }
 
+// A tree line's colours: its shadow, its dark mass, the crowns, their lit sides and glints. Under snow the trees are
+// darker and the light on them is snow.
+const GREEN_TREES = { shadow: "rgba(20,30,10,.25)", base: "#2b4520", crown: "#3a5e27", lit: "#6a9440", glint: "rgba(176,206,112,.7)" };
+const SNOW_TREES = { shadow: "rgba(30,45,70,.3)", base: "#18241d", crown: "#203227", lit: "rgba(236,242,247,.85)", glint: "rgba(255,255,255,.9)" };
+const SNOW_WHITE = C("#e7edf0");
+
 /**
  * A soft, continuous line of tree crowns along a polyline (hedgerow / windbreak), lit from the upper left.
- * cr = crown radius (in the caller's units); the line casts a shadow down-right.
+ * cr = crown radius (in the caller's units); the line casts a shadow down-right. pal: GREEN_TREES or SNOW_TREES.
  */
-function treeLine(g, pts, cr, px, r) {
+function treeLine(g, pts, cr, px, r, pal = GREEN_TREES) {
   const stroke = (dx, dy, col, lw) => {
     g.beginPath();
     pts.forEach(([x, y], k) => (k ? g.lineTo(x + dx, y + dy) : g.moveTo(x + dx, y + dy)));
@@ -617,8 +1140,8 @@ function treeLine(g, pts, cr, px, r) {
     g.lineWidth = lw;
     g.stroke();
   };
-  stroke(cr * 0.9, cr * 0.6, "rgba(20,30,10,.25)", cr * 2.4);
-  stroke(0, -cr * 0.5, "#2b4520", cr * 1.9);
+  stroke(cr * 0.9, cr * 0.6, pal.shadow, cr * 2.4);
+  stroke(0, -cr * 0.5, pal.base, cr * 1.9);
   // Overlapping crowns (spacing < radius) so the line reads as one soft mass with a bumpy top.
   const crowns = [];
   let acc = 0;
@@ -631,27 +1154,22 @@ function treeLine(g, pts, cr, px, r) {
     }
     acc -= d;
   }
-  crowns.sort((p, q) => p[1] - q[1]);
-  for (const [x, y, rr] of crowns) {
-    g.fillStyle = "#3a5e27";
+  // Each pass fills all its crowns as one path: they share one colour, so this paints the pixels crown-by-crown fills
+  // would (but for anti-aliasing where crowns overlap), at a fraction of the cost of a hedgerow on every lane.
+  const pass = (fill, ox, oy, f) => {
+    g.fillStyle = fill;
     g.beginPath();
-    g.arc(x, y - rr * 0.7, rr, 0, TAU);
+    for (const [x, y, rr] of crowns) {
+      g.moveTo(x + rr * (ox + f), y + rr * oy);
+      g.arc(x + rr * ox, y + rr * oy, rr * f, 0, TAU);
+    }
     g.fill();
-  }
+  };
+  pass(pal.crown, 0, -0.7, 1);
   if (cr / px < 1.5) return;
-  for (const [x, y, rr] of crowns) {
-    g.fillStyle = "#6a9440";
-    g.beginPath();
-    g.arc(x - rr * 0.28, y - rr * 1.0, rr * 0.6, 0, TAU);
-    g.fill();
-  }
+  pass(pal.lit, -0.28, -1.0, 0.6);
   if (cr / px < 3) return;
-  g.fillStyle = "rgba(176,206,112,.7)";
-  for (const [x, y, rr] of crowns) {
-    g.beginPath();
-    g.arc(x - rr * 0.42, y - rr * 1.15, rr * 0.26, 0, TAU);
-    g.fill();
-  }
+  pass(pal.glint, -0.42, -1.15, 0.26);
 }
 
 // --- 3. stamp planning ---------------------------------------------------------------------------------------------
