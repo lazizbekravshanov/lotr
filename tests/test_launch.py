@@ -1,5 +1,6 @@
 """The launch: the site's name and address (web/js/site.js) and the head of index.html that repeats them."""
 
+import importlib.util
 import json
 import re
 import shutil
@@ -203,6 +204,47 @@ class Subpath(unittest.TestCase):
                 if ABSOLUTE.search(line):
                     hits.append("%s:%d: %s" % (path.relative_to(WEB), n, line.strip()[:100]))
         self.assertEqual(hits, [], "root-relative paths escape the /lotr/ prefix:\n" + "\n".join(hits))
+
+
+def _look():
+    """tests/test_look.py, loaded by path so this runs under `discover -s tests` and as tests.test_launch."""
+    spec = importlib.util.spec_from_file_location("test_look_by_path", WEB.parent / "tests" / "test_look.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class Credits(unittest.TestCase):
+    """The About and credits view in the help dialog (web/js/app/credits.js, web/css/credits.css)."""
+
+    def test_help_links_the_repository(self):
+        self.assertNotIn("usaciv-source.zip", (WEB / "js" / "app" / "help.js").read_text())
+
+    def test_licence_files_exist(self):
+        fonts = _look().theme_fonts()
+        for key in ("display", "text", "wordmark", "runic"):
+            family = re.match(r"""\s*["']?([^,"']+)""", fonts[key]).group(1).strip()
+            slug = family.lower().replace(" ", "-")
+            self.assertTrue((WEB / "fonts" / slug / "OFL.txt").is_file(), family)
+
+    def test_credits_css_wears_the_palette(self):
+        css = (WEB / "css" / "credits.css").read_text()
+        self.assertIsNone(re.search(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(", css))
+        allowed = set(_look().PALETTE) | {"rule"}
+        for name in re.findall(r"var\(--([\w-]+)", css):
+            self.assertTrue(name in allowed or name.startswith("font-"), name)
+
+    def test_credits_prose_in_the_text_face(self):
+        css = (WEB / "css" / "credits.css").read_text()
+        for selector in (".help-about p", ".help-about li"):
+            rules = [body for sel, body in re.findall(r"([^{}]+)\{([^}]*)\}", css) if selector in [x.strip() for x in sel.split(",")]]
+            self.assertTrue(any("var(--font-text)" in body for body in rules), selector)
+
+    def test_head_links_credits_css(self):
+        text = (WEB / "index.html").read_text()
+        head_text = text[: text.index("</head>")]
+        self.assertIn('<link rel="stylesheet" href="css/credits.css">', head_text)
+        self.assertLess(head_text.index("css/style.css"), head_text.index("css/credits.css"))
 
 
 if __name__ == "__main__":

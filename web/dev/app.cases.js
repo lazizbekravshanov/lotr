@@ -41,6 +41,77 @@ function iconFields(o, out = []) {
 }
 
 export const cases = [
+  // --- Launch
+  ["help: About and credits opens in the dialog and goes back", async (assert, { open }) => {
+    const { DISCLAIMER } = await import("../js/app/credits.js");
+    const sources = await (await fetch("../data/sources.json")).json();
+    const { app, doc } = await open("");
+    app.help.open();
+    const shown = (sel) => !doc.querySelector(sel).hidden;
+    assert(shown(".help-cols") && !shown(".help-about"), "starts on the controls");
+    doc.querySelector(".help-about-btn").click();
+    assert(shown(".help-about") && !shown(".help-cols"), "About replaces the controls");
+    const body = doc.querySelector(".help-about").textContent.replace(/\s+/g, " ");
+    for (const p of new Set(sources.map((x) => x.publisher).filter(Boolean))) assert(body.includes(p), `lists ${p}`);
+    for (const part of ["Andrej Karpathy", DISCLAIMER, "Association of Religion Data Archives", "SIL Open Font License"]) {
+      assert(body.includes(part), `says ${part}`);
+    }
+    assert(doc.activeElement === doc.getElementById("help-about-title"), "focus is on the About heading");
+    assert.equal(doc.querySelector(".help-card").getAttribute("aria-labelledby"), "help-about-title");
+    doc.querySelector(".help-back").click();
+    assert(shown(".help-cols") && !shown(".help-about"), "back to the controls");
+    assert(doc.activeElement === doc.querySelector(".help-about-btn"), "focus returns to the About button");
+    assert.equal(doc.querySelector(".help-card").getAttribute("aria-labelledby"), "help-title");
+    doc.querySelector(".help-about-btn").click();
+    app.help.close();
+    app.help.open();
+    assert(shown(".help-cols") && !shown(".help-about"), "open() starts on the controls");
+  }],
+
+  ["help: Tab and Shift+Tab stay in the dialog and reach every control", async (assert, { open }) => {
+    const { SITE } = await import("../js/site.js");
+    const { app, win, doc } = await open("");
+    const visible = () => [...doc.querySelectorAll(".help-card a[href], .help-card button")].filter((el) => !el.closest("[hidden]"));
+    const press = (shiftKey) => doc.activeElement.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true }));
+    const walk = (what) => {
+      const els = visible();
+      assert(els.length > 2, `${what}: some controls`);
+      assert(doc.activeElement === els[0], `${what}: starts on the first control`);
+      const seen = [els[0]];
+      for (let i = 1; i < els.length; i++) { press(false); seen.push(doc.activeElement); }
+      assert(els.every((el, i) => seen[i] === el), `${what}: Tab reaches each control once, in order`);
+      press(false);
+      assert(doc.activeElement === els[0], `${what}: the last Tab wraps to the first`);
+      press(true);
+      assert(doc.activeElement === els[els.length - 1], `${what}: Shift+Tab from the first goes to the last`);
+      return els;
+    };
+    app.help.open();
+    const hrefs = (els) => els.map((el) => el.getAttribute("href"));
+    const controls = walk("controls");
+    assert(hrefs(controls).includes(SITE.source) && hrefs(controls).includes(SITE.upstream), "the source and usaciv are linked");
+    doc.querySelector(".help-about-btn").click();
+    doc.activeElement.blur();
+    visible()[0].focus();
+    walk("about");
+  }],
+
+  ["help: the About view fits a phone", async (assert, { open }) => {
+    const { app, win, doc } = await open("");
+    const frame = win.frameElement;
+    try {
+      frame.style.width = "375px";
+      await until(() => win.innerWidth === 375, "a 375px frame");
+      app.help.open();
+      doc.querySelector(".help-about-btn").click();
+      await wait(100);
+      const card = doc.querySelector(".help-card");
+      assert(card.scrollWidth <= card.clientWidth, `no sideways scroll (${card.scrollWidth} > ${card.clientWidth})`);
+    } finally {
+      frame.style.width = "";
+    }
+  }],
+
   ["address bar: names, realm and unknown values", async (assert, { open }) => {
     let { app, win, doc } = await open("names=real");
     assert.equal(app.lore.tongue, "real");
