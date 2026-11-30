@@ -5,7 +5,7 @@
 // Each case is [name, fn(assert)]; assert(cond, msg) and assert.equal(a, b, msg) (deep, by JSON).
 import {
   planStamps, RELIEF_KINDS, ROCK_STYLES, BASE_FAMILIES, TEXTURE_FAMILIES, textureOf, fieldGroups, TREE_SETS, tileDpr,
-  spriteUpx, SPRITE_BOXES, paintStamp,
+  spriteUpx, SPRITE_BOXES, paintStamp, drawTerrainGlyphs,
 } from "../js/render/art/terrain.js";
 import { bucketPx } from "../js/render/art/sprites.js";
 import { createLore, MOOD_IDS } from "../js/lore.js";
@@ -236,6 +236,8 @@ export const cases = [
     assert(lShelf > lDeep, `the shelf (L* ${lShelf.toFixed(1)}) is lighter than the deep (L* ${lDeep.toFixed(1)})`);
     near(coast, "seaCoast", 5, "coast at -60 m");
     near(lake, "seaLake", 1, "a lake");
+    // A water id the contract does not name is open sea, as usaciv's fell back to its ocean: never a lake.
+    assert.equal(terrainColors(seaWorld([4, 1, 2, 3]))[0], OCEAN_DEEP, "an unknown water id");
     assert.equal(LAKE_RGB, sea("seaLake"), "LAKE_RGB");
     assert.equal(OCEAN_DEEP, sea("seaDeep"), "OCEAN_DEEP");
     assert.equal(SEA_COAST, sea("seaCoast"), "SEA_COAST");
@@ -931,6 +933,57 @@ export const cases = [
     assert(trees > 500, `${trees} trees on the wooded massifs`);
     assert.equal(moved.slice(0, 4), [], `${moved.length} massifs whose peaks or trees move from upx ${UPX[0]}`);
   }],
+
+  ["the land fills every zoom of a screen from one set of pattern tiles", (assert) => {
+    // drawTerrainGlyphs reads the device scale back from its context and keys the pattern tiles (textures and
+    // fields) by tileDpr of it: the screen's DPR. Keyed by the plain quotient (device scale over zoom), which float32
+    // makes a new number at most zooms, each zoom would paint a tile set of its own and keep it (makePattern never
+    // drops one). A stub screen whose transform reads back in float32, as a canvas's does, at 12 zooms of the far tier
+    // on DPR 1, 2 and 3, over 48 cells of flat grassland (one texture, no stamps): every zoom on one DPR must fill
+    // with the same tile.
+    const w = openWorld(null, { cover: 5 }), cells = Array.from({ length: w.grid.size }, (_, i) => i);
+    const wrong = [];
+    let noisy = 0;
+    withCanvas(() => {
+      for (const dpr of [1, 2, 3]) {
+        const tiles = new Set();
+        for (let k = 0; k < 12; k++) {
+          const Rpx = 7.2 + k * 0.23, s = Rpx / w.grid.R, dev = Math.fround(dpr * s);
+          if (dev / s !== dpr) noisy++;
+          const screen = {
+            getTransform: () => ({ a: dev, b: 0, c: 0, d: dev, e: 0, f: 0, is2D: true }),
+            createPattern: (tile) => (tiles.add(tile), { setTransform() {} }),
+            save() {}, restore() {}, fill() {}, drawImage() {},
+          };
+          drawTerrainGlyphs(screen, cells, w, { Rpx, s });
+        }
+        if (tiles.size !== 1) wrong.push(`DPR ${dpr}: ${tiles.size} tiles over 12 zooms`);
+      }
+    });
+    assert(noisy >= 6, `float32 moves the plain quotient at ${noisy} of 36 zooms`);
+    assert.equal(wrong, [], "screens whose zooms fill from tiles of their own");
+  }],
+
+  ["a mood's rock always changes the massifs it paints", (assert) => {
+    // A massif's rock palette is part of its sprite key, so a palette that paints a style exactly as plain rock
+    // does keeps two copies of one picture in the sprite cache (the snow's heavier snow did, on a style with no
+    // snow). Every palette rockPalette gives must change the paint (recordPaint, at the near tier's bucket), for every
+    // style and mood.
+    const same = [];
+    for (const style of ROCK_STYLES) {
+      for (const mood of MOOD_IDS) {
+        const rock = rockPalette(style, mood);
+        if (!rock) continue;
+        for (const v of [0, 7]) {
+          const paint = (pal) => JSON.stringify(recordPaint("mtn", 45.25, v, `${style}|${pal}|plain`));
+          if (paint(rock) === paint("")) same.push(`${style} in ${mood} (${rock}), variant ${v}`);
+        }
+      }
+    }
+    assert.equal(same.slice(0, 4), [], `${same.length} massifs a mood's rock paints as plain rock`);
+    const snowy = ROCK_STYLES.filter((style) => rockPalette(style, "snow") === "snowheavy");
+    assert.equal(snowy.sort(), ["greensnow", "peak", "rocksnow"], "heavier snow only on the styles with snow");
+  }],
 ];
 
 const TREE_KINDS = ["decid", "conif", "mixed", "conifsnow"];
@@ -963,11 +1016,12 @@ function tiny(extras) {
   return prepareWorld(world, [], extras);
 }
 
-// A 4x1 prepared world of water: ocean at -4,000 m and at -300 m, coast at -60 m, a lake at -20 m.
-function seaWorld() {
+// A 4x1 prepared world of water: ocean at -4,000 m and at -300 m, coast at -60 m, a lake at -20 m (or the water ids
+// `water`).
+function seaWorld(water = [1, 1, 2, 3]) {
   const world = {
     version: 2, grid: { radius: 25, cols: 4, rows: 1 }, width: 4.5 * Math.sqrt(3) * 25, height: 50, margin: 0,
-    owner: [-1, -1, -1, -1], county: new Array(4).fill(-1), elev: [-4000, -300, -60, -20], water: [1, 1, 2, 3],
+    owner: [-1, -1, -1, -1], county: new Array(4).fill(-1), elev: [-4000, -300, -60, -20], water,
     relief: new Array(4).fill(0), cover: new Array(4).fill(0), pct: null, states: [], counties: [], rivers: [],
   };
   return prepareWorld(world, []);
@@ -1137,6 +1191,23 @@ function inFront(w, Rpx, name) {
     });
   }
   return { shared, hidden };
+}
+
+// Runs fn with stand-ins for the canvas classes node lacks (Path2D, DOMMatrix, OffscreenCanvas): objects that take any
+// call and do nothing. A browser keeps its own. Each OffscreenCanvas is a new object, so a test can tell tiles apart.
+function withCanvas(fn) {
+  const nothing = new Proxy(function () {}, {
+    get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : nothing),
+    apply: () => nothing, construct: () => nothing, set: () => true,
+  });
+  const stand = { Path2D: nothing, DOMMatrix: nothing, OffscreenCanvas: class { getContext() { return nothing; } } };
+  const added = Object.keys(stand).filter((name) => typeof globalThis[name] === "undefined");
+  for (const name of added) globalThis[name] = stand[name];
+  try {
+    return fn();
+  } finally {
+    for (const name of added) delete globalThis[name];
+  }
 }
 
 // A path that records how it is built ([op, ...args] in `ops`), standing in for Path2D while recordPaint paints.

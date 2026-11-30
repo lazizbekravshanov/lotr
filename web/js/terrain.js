@@ -83,8 +83,9 @@ export function elevColor(elev) {
 }
 
 // The sea's tile colours, [r, g, b] from the palette (world.js terrainRGB): open ocean grades from the shelf tone
-// to the deep with depth, coast cells are the coastal teal and lakes the lake blue. The water table above keeps
-// usaciv's colours, as world.json does; the map no longer paints with them.
+// to the deep with depth, coast cells are the coastal teal and lakes the lake blue. Only DEFAULT_TABLES above and
+// world.json on disk keep usaciv's water colours: resolveTables gives the water rows the palette's sea (SEA_LEGEND),
+// so neither the map nor the Almanac's legend paints with them.
 export const OCEAN_DEEP = parseHex(COLOR.seaDeep);
 export const OCEAN_DEEP_CSS = COLOR.seaDeep;
 export const SEA_COAST = parseHex(COLOR.seaCoast);

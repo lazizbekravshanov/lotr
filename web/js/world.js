@@ -147,10 +147,11 @@ function terrainRGB(w, i) {
   const { elev, owner } = w.raw;
   const wt = w.water[i];
   if (wt) {
-    // The palette's sea (terrain.js): the ocean deepens from the shelf tone below 200 m to the deep by 3,000 m.
+    // The palette's sea (terrain.js): the ocean deepens from the shelf tone below 200 m to the deep by 3,000 m. A water
+    // id the contract does not name is open sea.
     if (wt === 1) return mix(SEA_SHELF, OCEAN_DEEP, Math.min(1, Math.max(0, (-elev[i] - 200) / 2800)));
     if (wt === 2) return shade(SEA_COAST, Math.max(-0.08, Math.min(0.06, (elev[i] + 100) / 1500)));
-    return SEA_LAKE;
+    return wt === 3 ? SEA_LAKE : OCEAN_DEEP;
   }
   let c = landRGB(w, i);
   c = shade(c, (hash01(i, 7) - 0.5) * 0.08 + w.shadeK[i]);

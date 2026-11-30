@@ -988,7 +988,8 @@ function paintFieldTile(g, dpx, style = "plain") {
     x += cw;
   }
   // Windbreaks: soft continuous tree lines along a few lanes (never across the tile edge); dark on the snow, where
-  // they show from the mid tier, as treeBands until their crowns are a device pixel.
+  // they show once a km is half a device pixel (dpx: from about the mid tier on a DPR 1 screen, at the far tier too on
+  // a DPR 2 one), as treeBands until their crowns are a device pixel.
   if (dpx >= (snow ? 0.5 : 1.2)) {
     const lines = [];
     for (const [x0, y0, len, horiz] of breaks) {
@@ -1310,7 +1311,8 @@ function planCell(env, i) {
     if (s) fn(...s);
     return !!s;
   };
-  let bareTops = false; // a monument on the downs keeps the hill's tops to itself
+  // A monument (the downs' stones or barrow, a tor, a scar, a ring of cairns) keeps the tops from the small stamps.
+  let bareTops = false;
   const onTops = (n, salt, fn) => {
     if (!bareTops) for (let k = 0; k < n; k++) atTop(k, salt, (px, py, z) => fn(px, py, z, k));
   };
@@ -1769,7 +1771,9 @@ const SPRITES = {
   ice: { box: HEX_BOX, paint: paintIce },
   cracks: { box: HEX_BOX, paint: paintCracks },
   mist: { box: HEX_BOX, paint: paintMist },
-  ...STAMPS, // the open lands' stamps (stamps.js): hedges, herd, seagrass, stones, barrow, tussock, thicket
+  // The open lands' stamps (stamps.js): hedges, herd, seagrass, stones, barrow, tussock, thicket; and the hard lands':
+  // ashscrub, slag, ashpan, cinder, saltpan, reeds, drift, frozen, tor, outcrop, cairns.
+  ...STAMPS,
 };
 
 /** Each sprite's box by name, read-only ({x0, y0, x1, y1} in R units around its anchor), for tests and tools. */

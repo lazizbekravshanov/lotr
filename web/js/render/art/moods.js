@@ -93,9 +93,17 @@ const MOOD_ROCK = {
   stone: "granite", whitestone: "limestone", ash: "basalt", sun: "sunrock", wizard: "slate", snow: "snowheavy",
 };
 
-/** The rock palette of a mountain style (terrain.js ROCK_STYLES) in `mood`; the plateau's red rock is real: none. */
+// The mountain styles that carry snow (terrain.js MTN): heavier snow lowers their snow line and leaves the others bare.
+const SNOWY_STYLES = new Set(["rocksnow", "peak", "greensnow"]);
+
+/**
+ * The rock palette of a mountain style (terrain.js ROCK_STYLES) in `mood`. The plateau's red rock is real: none.
+ * Heavier snow only on a style with snow, since it would paint any other just as its own rock does (one picture
+ * cached twice).
+ */
 export function rockPalette(style, mood) {
-  return style !== "desert" && Object.hasOwn(MOOD_ROCK, mood) ? MOOD_ROCK[mood] : "";
+  const rock = style !== "desert" && Object.hasOwn(MOOD_ROCK, mood) ? MOOD_ROCK[mood] : "";
+  return rock === "snowheavy" && !SNOWY_STYLES.has(style) ? "" : rock;
 }
 
 // The ground each mood paints over a base texture family (terrain.js BASE_FAMILIES and TEXTURES); a base family a

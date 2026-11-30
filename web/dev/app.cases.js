@@ -294,6 +294,32 @@ cases.push(
         assert.equal(tiers.sort((a, b) => a - b), [8, 14, 28, 60], `${id}: the matrix's tiers`);
         assert.equal(doc.querySelectorAll(`canvas[data-mood="${id}"][data-map]`).length, 2, `${id}: crops of the real map`);
       }
+      // And each canvas has the land drawn on it. Sampled 48 × 48 over its art (a matrix's, right of its row labels
+      // and below its cover names; a map crop's, all of it), at least 2% of the samples are painted (the far tier's
+      // small hexes give about 5%), in at least 8 colours (it gives about 30).
+      const probe = document.createElement("canvas");
+      probe.width = probe.height = 48;
+      const pg = probe.getContext("2d", { willReadFrequently: true });
+      const blank = [];
+      for (const cv of doc.querySelectorAll("canvas[data-mood]")) {
+        const k = cv.width / parseFloat(cv.style.width); // device px per css px
+        const [x0, y0] = cv.dataset.map ? [0, 0] : [120 * k, 40 * k];
+        pg.clearRect(0, 0, 48, 48);
+        pg.drawImage(cv, x0, y0, cv.width - x0, cv.height - y0, 0, 0, 48, 48);
+        const px = pg.getImageData(0, 0, 48, 48).data;
+        let painted = 0;
+        const colours = new Set();
+        for (let p = 0; p < px.length; p += 4) {
+          if (!px[p + 3]) continue;
+          painted++;
+          colours.add(((px[p] >> 4) << 8) | ((px[p + 1] >> 4) << 4) | (px[p + 2] >> 4));
+        }
+        if (painted < 0.02 * 48 * 48 || colours.size < 8) {
+          const what = cv.dataset.map ? `the map at R ${cv.dataset.map}px` : `the matrix at R ${cv.dataset.tier}px`;
+          blank.push(`${cv.dataset.mood}, ${what}: ${painted} painted samples in ${colours.size} colours`);
+        }
+      }
+      assert.equal(blank.slice(0, 3), [], `${blank.length} canvases with next to nothing drawn`);
     } finally {
       frame.remove();
     }
@@ -309,6 +335,9 @@ cases.push(
     // over the map a quarter window at a time. The largest window's distinct sprites must stay within 80% of
     // sprites.js's BUDGET_PX (24e6), the low-water mark its eviction runs down to, so terrain alone never forces an
     // eviction pass within a render.
+    // It proves that one configuration only. The budget and the margin below are copies (neither sprites.js's BUDGET_PX
+    // nor main.js's CACHE_MARGIN is exported) and the screen is fixed at DPR 2 and 1440 × 900, so another budget,
+    // margin, DPR or screen size needs the case run again with its own numbers.
     const { planStamps, SPRITE_BOXES, spriteUpx } = await import("../js/render/art/terrain.js");
     const { bucketPx } = await import("../js/render/art/sprites.js");
     const { lodFor, LOD_MIN_RPX } = await import("../js/render/art/lod.js");
@@ -401,9 +430,9 @@ cases.push(
 
   ["the sprite warm-up waits for the extensions", async (assert) => {
     // main.js paints the next zoom's sprites in idle time after a frame. That work must not hold up the extensions'
-    // install, so it starts only once they have settled, installed or failed. A fresh copy of the site is watched from
-    // the moment it publishes window.__app, before its first frame: no warm-up strip (app.perf.warm) may end before
-    // app.extensions is set.
+    // install, so it starts only once they have settled, installed or failed (or after 3 s, should one never settle;
+    // here they settle in about a tenth of a second). A fresh copy of the site is watched from the moment it publishes
+    // window.__app, before its first frame: no warm-up strip (app.perf.warm) may end before app.extensions is set.
     const frame = document.createElement("iframe");
     frame.title = "The site, watched from its start";
     document.body.appendChild(frame);
@@ -426,8 +455,11 @@ cases.push(
         return push.apply(this, ms);
       };
       await until(() => app.extensions, "the extensions", 30000);
-      // A page in a background tab draws no frames, so its warm-up never starts; a visible one's does.
-      if (!frame.contentDocument.hidden) await until(() => app.perf.warm.length > 0, "the warm-up", 10000);
+      // A page in a background tab draws no frames, so its warm-up never starts and there is no order to check: say so
+      // rather than pass. A visible page's warm-up starts.
+      assert(!frame.contentDocument.hidden,
+        "not checked: the page is hidden, and a hidden page runs no warm-up (run the app test in a visible tab)");
+      await until(() => app.perf.warm.length > 0, "the warm-up", 10000);
       assert.equal(early, null, "a warm-up strip ended before the extensions settled");
     } finally {
       frame.remove();
