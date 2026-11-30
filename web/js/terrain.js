@@ -1,6 +1,8 @@
 // Terrain tables. world.json v2 ships its own `tables` (water / relief / cover); these are the fallbacks used
 // when a field is missing, and the v1 `terrain` codes, which are translated into the v2 arrays.
-import { parseHex } from "./color.js";
+// The sea is painted in the palette (theme.js COLOR), not in the water table's colours: see the end of this file.
+import { mix, parseHex } from "./color.js";
+import { COLOR } from "./theme.js";
 
 // v1 terrain codes (pipeline/build/world.py before v2). Only used to derive water/relief from old files.
 export const V1_TERRAIN = [
@@ -74,5 +76,11 @@ export function elevColor(elev) {
   return ELEV_STOPS[ELEV_STOPS.length - 1][1];
 }
 
-export const OCEAN_DEEP = parseHex("#0d2a47");
-export const OCEAN_DEEP_CSS = "#0d2a47";
+// The sea's tile colours, [r, g, b] from the palette (world.js terrainRGB): open ocean grades from the shelf tone
+// to the deep with depth, coast cells are the coastal teal and lakes the lake blue. The water table above keeps
+// usaciv's colours, as world.json does; the map no longer paints with them.
+export const OCEAN_DEEP = parseHex(COLOR.seaDeep);
+export const OCEAN_DEEP_CSS = COLOR.seaDeep;
+export const SEA_COAST = parseHex(COLOR.seaCoast);
+export const SEA_LAKE = parseHex(COLOR.seaLake);
+export const SEA_SHELF = mix(SEA_COAST, OCEAN_DEEP, 0.45);

@@ -1,13 +1,15 @@
 // Self-test cases for the land's moods (web/js/lore.js, render/art/moods.js and the stamp plans of
-// render/art/terrain.js). Pure logic: no DOM, so the same cases run in a browser (dev/selftest.html) and under node
-// (node web/dev/selftest.mjs).
+// render/art/terrain.js) and the sea's colours (terrain.js, world.js and render/art/water.js). Pure logic: no DOM, so
+// the same cases run in a browser (dev/selftest.html) and under node (node web/dev/selftest.mjs).
 // Each case is [name, fn(assert)]; assert(cond, msg) and assert.equal(a, b, msg) (deep, by JSON).
 import { planStamps, RELIEF_KINDS, ROCK_STYLES } from "../js/render/art/terrain.js";
 import { createLore, MOOD_IDS } from "../js/lore.js";
 import { MOOD_TINT, moodRGB, moodOf, rockPalette, ROCK_PALETTES } from "../js/render/art/moods.js";
 import { prepareWorld, terrainColors } from "../js/world.js";
-import { DEFAULT_TABLES } from "../js/terrain.js";
-import { parseHex } from "../js/color.js";
+import { DEFAULT_TABLES, OCEAN_DEEP, SEA_SHELF, SEA_COAST, SEA_LAKE } from "../js/terrain.js";
+import { LAKE_RGB, SEA_MIST } from "../js/render/art/water.js";
+import { COLOR } from "../js/theme.js";
+import { mix, parseHex } from "../js/color.js";
 
 // A 3x2 world: cells 0, 1 → state 0; 2 water; 3, 4 → state 1; 5 foreign land.
 function fixture(extra = {}) {
@@ -211,6 +213,31 @@ export const cases = [
       assert.equal(rock("common", 1, Rpx), ["green|"], "deciduous mountains in common");
     }
   }],
+
+  // --- Task 5: the sea --------------------------------------------------------------------------------------------
+
+  ["the sea takes the palette", (assert) => {
+    const [deep, shelf, coast, lake] = terrainColors(seaWorld());
+    const sea = (key) => parseHex(COLOR[key]);
+    const near = (got, key, max, what) => {
+      const d = deltaE(got, sea(key));
+      assert(d <= max, `${what} is ΔE ${d.toFixed(2)} from ${key} (at most ${max})`);
+    };
+    near(deep, "seaDeep", 2, "ocean at -4,000 m");
+    const [lShelf, lDeep] = [lab(shelf)[0], lab(deep)[0]];
+    assert(lShelf > lDeep, `the shelf (L* ${lShelf.toFixed(1)}) is lighter than the deep (L* ${lDeep.toFixed(1)})`);
+    near(coast, "seaCoast", 5, "coast at -60 m");
+    near(lake, "seaLake", 1, "a lake");
+    assert.equal(LAKE_RGB, sea("seaLake"), "LAKE_RGB");
+    assert.equal(OCEAN_DEEP, sea("seaDeep"), "OCEAN_DEEP");
+    assert.equal(SEA_COAST, sea("seaCoast"), "SEA_COAST");
+    assert.equal(SEA_LAKE, sea("seaLake"), "SEA_LAKE");
+    assert.equal(SEA_SHELF, mix(sea("seaCoast"), sea("seaDeep"), 0.45), "SEA_SHELF");
+    for (let k = 0; k < 3; k++) {
+      const [lo, hi] = [sea("seaDeep")[k], sea("seaCoast")[k]].sort((a, b) => a - b);
+      assert(SEA_MIST[k] >= lo && SEA_MIST[k] <= hi, `SEA_MIST ${SEA_MIST} is between seaDeep and seaCoast`);
+    }
+  }],
 ];
 
 // CIE76 ΔE between two sRGB colours, in CIELAB with a D65 white.
@@ -239,6 +266,16 @@ function tiny(extras) {
     pct: null, states: [{ fips: "90", abbr: "AL", name: "Alpha" }], counties: [], rivers: [],
   };
   return prepareWorld(world, [], extras);
+}
+
+// A 4x1 prepared world of water: ocean at -4,000 m and at -300 m, coast at -60 m, a lake at -20 m.
+function seaWorld() {
+  const world = {
+    version: 2, grid: { radius: 25, cols: 4, rows: 1 }, width: 4.5 * Math.sqrt(3) * 25, height: 50, margin: 0,
+    owner: [-1, -1, -1, -1], county: new Array(4).fill(-1), elev: [-4000, -300, -60, -20], water: [1, 1, 2, 3],
+    relief: new Array(4).fill(0), cover: new Array(4).fill(0), pct: null, states: [], counties: [], rivers: [],
+  };
+  return prepareWorld(world, []);
 }
 
 // A world.json-shaped grid of US land; cell(c, r) → {cover, relief, elev}.

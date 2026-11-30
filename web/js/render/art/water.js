@@ -1,7 +1,12 @@
-// Water art: the ocean's wave texture, per-cell water decoration (lake colour and depth, shelf, crests, glints), the
-// smoothed shore (rounded shoreline, shallows, foam, sand, surf lines, lake shore highlight) and rivers (tapered, with
-// banks and a lighter centre line). The flat water tile colours come from world.js (w.colors, darker with depth) and
-// are filled by render/map.js; lakes are repainted here in one brighter colour (LAKE_RGB) so no per-hex step shows.
+// Water art, in the palette's sea and drawn in the hand of an engraved map: the ocean's quiet wave texture, per-cell
+// water decoration (lake colour and depth, shelf, crests, glints), the smoothed shore (an iron-gall ink coastline,
+// pale waterlines that fade out to sea, soft shallows and a thin sand line on the land) and rivers (tapered, with ink
+// banks, a lake-blue body and a pale centre line).
+//
+// Colours come from theme.js COLOR: the sea is seaDeep, seaCoast and seaLake, ink is ironGall and the pale lines are
+// mithril. The flat water tile colours come from world.js (terrain.js's sea: the shelf tone deepening to seaDeep
+// offshore, coast cells in seaCoast, lakes in seaLake) and are filled by render/map.js; lakes are repainted here in
+// one colour (LAKE_RGB) so no per-hex step shows. SEA_MIST is the colour of map.js's mist beyond the map's edges.
 //
 // Interface (used by render/map.js and web/dev/gallery.js):
 //
@@ -19,26 +24,46 @@
 //     drawWaterGlyphs(ctx, cells, w, opts)      per-cell decoration of ocean (1), coast (2) and lake (3) cells:
 //                                               the lake fill and its soft depth, the shelf glow, crests, glints
 //     drawShore(ctx, w, cells, {s, Rpx, lod, lens})  AFTER the land tiles: the smoothed shoreline (Chaikin through
-//                                               the hex-edge midpoints), shallows, foam, sand and surf; world transform
+//                                               the hex-edge midpoints), shallows, waterlines, sand and the ink
+//                                               coastline; world transform
 //     drawRivers(ctx, w, {s, Rpx, lod, lens})   world.json rivers, tapered from source to mouth; world transform.
 //                                               Runs a queued drawShore first. map.js draws it after the land and
 //                                               the terrain glyphs, with the borders, clipped to the world.
 //     shoreRegions(w) → {water, land}          the smoothed regions (Path2D, even-odd), for clipping other layers
+//     LAKE_RGB, SEA_MIST                        [r, g, b]: the lake blue, and the edge mist (between seaDeep and
+//                                               seaCoast, close to seaDeep so it melts into the page around the map)
 //
-// LOD: far = colour, texture, smoothed shore, shallows and foam; mid adds the river centre line; near adds wave
-// crests and surf lines; close adds a second surf line, glints and lake ripples. Everything is deterministic.
+// LOD: far = colour, texture, smoothed shore with its ink coastline, shallows, sand and one waterline (none below
+// 6 px per hex); mid adds a second waterline, the lakes' waterline and the river centre line; near adds a third
+// waterline and wave crests; close adds glints. Lens views keep only a quiet pale shoreline and a quiet river line.
+// Everything is deterministic.
 //
 // Water ids (world.json): 0 land, 1 ocean, 2 coast, 3 lake.
 import { hash01 } from "../../hex.js";
+import { css, mix, parseHex } from "../../color.js";
+import { COLOR } from "../../theme.js";
 import { lodFor, atLeast } from "./lod.js";
 import { bucketPx, deviceScale, getSprite, drawSprite } from "./sprites.js";
 
 export const WATER_OCEAN = 1, WATER_COAST = 2, WATER_LAKE = 3;
 
-/** Lakes: one brighter, fresher blue than the coastal sea (and the same family as the rivers), so a lake two hexes
+/** Lakes: one fresher, lighter blue than the coastal sea (seaLake, the family of the rivers too), so a lake two hexes
  *  wide still reads as water at mid zoom. */
-export const LAKE_RGB = [64, 146, 202];
-const LAKE_CSS = `rgb(${LAKE_RGB.join(",")})`;
+export const LAKE_RGB = parseHex(COLOR.seaLake);
+const LAKE_CSS = css(LAKE_RGB);
+const DEEP = parseHex(COLOR.seaDeep), COAST = parseHex(COLOR.seaCoast);
+const INK = parseHex(COLOR.ironGall), PALE = parseHex(COLOR.mithril);
+/** map.js's mist beyond the map's edges: a breath of the coastal teal in the deep, so it melts into the page. */
+export const SEA_MIST = mix(DEEP, COAST, 0.12);
+const TROUGH = [4, 12, 18]; // the dark under a wave mark (#040c12)
+const SHADOW = [2, 8, 14]; // the mottle's darks (#02080e)
+const SAND = "rgba(214,196,150,.45)"; // the beach, a warm sand line on the land side of the coastline
+/** Waterlines: copies of the sea's shoreline pushed toward the water ([offset in R, mithril alpha]); the far tier
+ *  draws the first, mid two and near and close all three. Lakes have one, at LAKE_WATERLINE R and the first one's
+ *  alpha, from the mid tier. */
+const WATERLINES = [[0.16, 0.42], [0.34, 0.26], [0.55, 0.14]];
+const LAKE_WATERLINE = 0.14;
+const RIVER_RGB = mix(LAKE_RGB, PALE, 0.22); // a river's water: the lake blue, a little paler so it reads on land
 
 let pendingShore = null; // {w, cells, opts}: queued by drawWater, drawn by the next drawRivers (or drawShore)
 
@@ -96,7 +121,8 @@ const newCanvas = (wd, ht) => {
 
 // --- ocean texture -------------------------------------------------------------------------------------------------
 // Two screen-space patterns with sizes that don't share a small common multiple (128 and 211 css px), so the
-// repetition is hard to spot: crisp wave marks (a pale crest over a dark trough) and soft light/dark mottling.
+// repetition is hard to spot: crisp wave marks (a mithril crest over a near-black trough) and soft mottling, its
+// lights in the lake blue and its darks near black.
 
 const WAVE_TILE = 128, MOTTLE_TILE = 211;
 let patterns = null; // {ctx, dpr, waves, mottle}
@@ -135,7 +161,7 @@ function makeWaveTile(dpr) {
     for (const m of marks) {
       g.beginPath();
       for (const ox of [-size, 0, size]) for (const oy of [-size, 0, size]) shape(m, ox, oy, pass ? 0 : 1.1);
-      g.strokeStyle = pass ? `rgba(196,230,252,${m.a})` : `rgba(4,22,40,${m.a * 0.9})`;
+      g.strokeStyle = pass ? css(PALE, m.a) : css(TROUGH, m.a * 0.9);
       g.lineWidth = pass ? 1 : 1.2;
       g.stroke();
     }
@@ -151,14 +177,16 @@ function makeMottleTile(dpr) {
   for (let k = 0; k < 14; k++) {
     const x = hash01(k, 71) * size, y = hash01(k, 72) * size, r = 26 + hash01(k, 73) * 46;
     const light = hash01(k, 74) < 0.5;
-    const a = 0.025 + hash01(k, 75) * 0.03;
+    // 1.7 times usaciv's alphas: the palette's lights and darks lie nearer the sea, and this keeps the mottle's
+    // L* contrast as it was.
+    const a = (0.025 + hash01(k, 75) * 0.03) * 1.7;
     for (const ox of [-size, 0, size]) {
       for (const oy of [-size, 0, size]) {
         const cx = x + ox, cy = y + oy;
         if (cx + r < 0 || cy + r < 0 || cx - r > size || cy - r > size) continue;
         const gr = g.createRadialGradient(cx, cy, 0, cx, cy, r);
-        gr.addColorStop(0, light ? `rgba(120,190,230,${a})` : `rgba(0,10,25,${a * 1.4})`);
-        gr.addColorStop(1, light ? "rgba(120,190,230,0)" : "rgba(0,10,25,0)");
+        gr.addColorStop(0, light ? css(LAKE_RGB, a) : css(SHADOW, a * 1.4));
+        gr.addColorStop(1, light ? css(LAKE_RGB, 0) : css(SHADOW, 0));
         g.fillStyle = gr;
         g.fillRect(cx - r, cy - r, 2 * r, 2 * r);
       }
@@ -241,10 +269,10 @@ const allCells = (w) => {
 // --- per-cell water decoration ---------------------------------------------------------------------------------
 
 /** Per-cell decoration of water cells (world transform):
- *   lakes    one bright lake colour (LAKE_RGB), softly deeper (darker) away from the shore
- *   shelf    a soft pale glow where the coastal shelf (2) meets open ocean (1)
- *   crests   (near+) small wave crests on open water, a pale crest over a dark trough
- *   glints   (close) sun glints on oceans and lakes */
+ *   lakes    one lake colour (LAKE_RGB), softly deeper (toward seaDeep) away from the shore
+ *   shelf    a soft glow of the lake blue where the coastal shelf (2) meets open ocean (1)
+ *   crests   (near+) small wave crests on open water, a mithril crest over a dark trough
+ *   glints   (close) pale glints on oceans and lakes */
 export function drawWaterGlyphs(ctx, cells, w, opts = {}) {
   const { grid, water } = w;
   const R = grid.R;
@@ -344,10 +372,9 @@ export function drawWaterGlyphs(ctx, cells, w, opts = {}) {
   }
   if (nShelf) {
     ctx.lineCap = "round";
-    ctx.strokeStyle = "rgba(110,185,220,.06)";
+    ctx.strokeStyle = css(LAKE_RGB, 0.1); // twice: a wide band, then a narrow one on the line itself
     ctx.lineWidth = R * 0.55;
     ctx.stroke(shelf);
-    ctx.strokeStyle = "rgba(130,200,230,.06)";
     ctx.lineWidth = R * 0.25;
     ctx.stroke(shelf);
   }
@@ -357,28 +384,28 @@ export function drawWaterGlyphs(ctx, cells, w, opts = {}) {
     const lw = Math.min(px(close ? 1.5 : 1.15), R * 0.04);
     ctx.save();
     ctx.translate(0, px(1.1));
-    ctx.strokeStyle = "rgba(3,20,38,.32)";
+    ctx.strokeStyle = css(TROUGH, 0.32);
     ctx.lineWidth = lw * 1.2;
     ctx.stroke(crests);
     ctx.restore();
-    ctx.strokeStyle = "rgba(205,236,252,.42)";
+    ctx.strokeStyle = css(PALE, 0.42);
     ctx.lineWidth = lw;
     ctx.stroke(crests);
   }
   if (nGlint) {
-    ctx.fillStyle = "rgba(240,250,255,.75)";
+    ctx.fillStyle = css(PALE, 0.8);
     ctx.fill(glints);
   }
 }
 
-/** A soft round darkening, 1.6 R in radius (in R units), for lake depth. Low resolution is plenty. */
+/** A soft round darkening toward seaDeep, 1.6 R in radius (in R units), for lake depth. Low resolution is plenty. */
 function blobSprite(devPerR) {
   const upx = bucketPx(devPerR, { min: 4, max: 48 });
   return getSprite("water:depth-blob", upx, { x0: -1.6, y0: -1.6, x1: 1.6, y1: 1.6 }, (g) => {
     const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1.6);
-    gr.addColorStop(0, "rgba(14,52,96,1)");
-    gr.addColorStop(0.45, "rgba(14,52,96,.6)");
-    gr.addColorStop(1, "rgba(14,52,96,0)");
+    gr.addColorStop(0, css(DEEP));
+    gr.addColorStop(0.45, css(DEEP, 0.6));
+    gr.addColorStop(1, css(DEEP, 0));
     g.fillStyle = gr;
     g.fillRect(-1.6, -1.6, 3.2, 3.2);
   });
@@ -529,15 +556,16 @@ function traceChunk(P, c, off = 0) {
 /** The fill used for a water cell's colour next to the shore (lakes use the lake colour, see drawWaterGlyphs). */
 const waterFill = (w, j) => (w.water[j] === WATER_LAKE ? LAKE_CSS : w.colors[j]);
 
-// --- shore: smoothed shoreline, shallows, foam, sand, surf ----------------------------------------------------------
+// --- shore: smoothed shoreline, ink coastline, waterlines, shallows, sand -------------------------------------------
 
-/** The smoothed shore, drawn AFTER the land tiles (world transform):
+/** The smoothed shore, drawn AFTER the land tiles (world transform), as on an engraved map:
  *   1. the corner lobes: where the smooth shoreline cuts into a land hex it is filled with the neighbouring water
  *      colour, and where it cuts into a water hex with the neighbouring land colour (the hex steps disappear)
- *   2. on the water side (clipped to the smoothed water region): turquoise shallows, a foam rim, a crisp waterline;
- *      lakes get a bright shoreline highlight; near+: broken surf lines parallel to the shore; close: lake ripples
- *   3. on the land side: a thin sandy beach rim
- *  `cells` limits the lobes to those cells (strokes are culled by the view); lens: lobes and a quiet waterline only.
+ *   2. on the water side (clipped to the smoothed water region): soft shallows of the lake blue along sea shores, and
+ *      the waterlines, thin mithril copies of the shoreline that fade out to sea (WATERLINES; lakes have one)
+ *   3. on the land side: a thin warm sand line
+ *   4. on top, the coastline itself: an iron-gall ink line (lakes take 0.7 of its width)
+ *  `cells` limits the lobes to those cells (strokes are culled by the view); lens: lobes and a quiet mithril line only.
  *  map.js does not need to call this: drawWater() queues it and the next drawRivers() for the same world draws it
  *  first (rivers then run over it). Calling it yourself (e.g. right after the land tiles) clears the queue. */
 export function drawShore(ctx, w, cells, opts = {}) {
@@ -553,7 +581,6 @@ export function drawShore(ctx, w, cells, opts = {}) {
   if (!G.loops.length) return;
   cells = cells ?? allCells(w);
   const px = (v) => v / s;
-  const near = atLeast(lod, "near"), close = lod === "close";
   const K = grid.corners;
   const view = visibleRect(ctx);
 
@@ -601,9 +628,12 @@ export function drawShore(ctx, w, cells, opts = {}) {
     }
   }
 
-  // The visible shoreline, split into sea and lake shores, plus the offset surf lines.
-  const sea = new Path2D(), lake = new Path2D();
-  const surf1 = new Path2D(), surf2 = new Path2D(), ripple = new Path2D();
+  // The visible shoreline, split into sea and lake shores, plus the waterlines: as many of WATERLINES as the tier
+  // takes (none below 6 px per hex), and the lakes' one from the mid tier. Lens views have none.
+  const nLines = lens || Rpx < 6 ? 0 : lod === "far" ? 1 : lod === "mid" ? 2 : WATERLINES.length;
+  const lakeLines = !lens && atLeast(lod, "mid");
+  const sea = new Path2D(), lake = new Path2D(), lakeLine = new Path2D();
+  const seaLines = WATERLINES.slice(0, nLines).map(() => new Path2D());
   let nSea = 0, nLake = 0;
   const padV = R * 1.5;
   for (const c of G.chunks) {
@@ -612,25 +642,23 @@ export function drawShore(ctx, w, cells, opts = {}) {
     if (c.attr & A_LAKE) {
       traceChunk(lake, c);
       nLake++;
-      if (close && !lens) traceChunk(ripple, c, R * 0.15);
+      if (lakeLines) traceChunk(lakeLine, c, R * LAKE_WATERLINE);
     } else {
       traceChunk(sea, c);
       nSea++;
-      if (near && !lens) {
-        traceChunk(surf1, c, R * 0.17);
-        if (close) traceChunk(surf2, c, R * 0.34);
-      }
+      seaLines.forEach((P, k) => traceChunk(P, c, R * WATERLINES[k][0]));
     }
   }
   if (!nSea && !nLake) return;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
+  const ink = Math.max(px(1.1), R * 0.05); // the coastline's width
 
-  // 2. Water side. Strokes are centred on the shoreline and clipped, so each width shows by half.
+  // 2. Water side. Strokes centred on the shoreline are clipped, so each of those widths shows by half.
   ctx.save();
   ctx.clip(G.waterRegion, "evenodd");
   if (lens) {
-    ctx.strokeStyle = "rgba(225,240,245,.45)";
+    ctx.strokeStyle = css(PALE, 0.45);
     ctx.lineWidth = px(2.2);
     if (nSea) ctx.stroke(sea);
     if (nLake) ctx.stroke(lake);
@@ -638,73 +666,48 @@ export function drawShore(ctx, w, cells, opts = {}) {
     return;
   }
   if (nSea) {
-    // Shallows: turquoise, strongest against the land; then a soft foam band and a crisp waterline.
-    const bands = [[1.3, "rgba(70,170,180,.07)"], [0.85, "rgba(80,185,190,.085)"], [0.48, "rgba(110,205,205,.11)"]];
-    for (const [k, style] of bands) {
-      ctx.strokeStyle = style;
-      ctx.lineWidth = Math.max(R * k, px(4));
-      ctx.stroke(sea);
-    }
-    ctx.strokeStyle = "rgba(225,245,248,.24)";
-    ctx.lineWidth = Math.max(R * 0.22, px(3));
-    ctx.stroke(sea);
-    ctx.strokeStyle = "rgba(242,252,252,.62)";
-    ctx.lineWidth = Math.max(R * 0.075, px(2));
+    // Shallows: one soft band of the lake blue (lakes are that blue already).
+    ctx.strokeStyle = css(LAKE_RGB, 0.18);
+    ctx.lineWidth = Math.max(R * 0.8, px(4));
     ctx.stroke(sea);
   }
-  if (nLake) {
-    // Lakes: a lighter, cleaner rim so even a narrow lake reads at mid zoom.
-    ctx.strokeStyle = "rgba(140,210,230,.16)";
-    ctx.lineWidth = Math.max(R * 0.7, px(4));
-    ctx.stroke(lake);
-    ctx.strokeStyle = "rgba(170,225,236,.2)";
-    ctx.lineWidth = Math.max(R * 0.3, px(3));
-    ctx.stroke(lake);
-    ctx.strokeStyle = "rgba(236,248,246,.7)";
-    ctx.lineWidth = Math.max(R * 0.07, px(2.2));
-    ctx.stroke(lake);
-  }
-  if (near && nSea) {
-    ctx.setLineDash([R * 0.55, R * 0.24]);
-    ctx.lineDashOffset = 0;
-    ctx.strokeStyle = "rgba(235,250,252,.4)";
-    ctx.lineWidth = Math.min(px(close ? 1.6 : 1.2), R * 0.05);
-    ctx.stroke(surf1);
-    if (close) {
-      ctx.setLineDash([R * 0.32, R * 0.45]);
-      ctx.lineDashOffset = R * 0.2;
-      ctx.strokeStyle = "rgba(225,245,250,.22)";
-      ctx.lineWidth = px(1.3);
-      ctx.stroke(surf2);
-    }
-    ctx.setLineDash([]);
-  }
-  if (close && nLake) {
-    ctx.setLineDash([R * 0.3, R * 0.3]);
-    ctx.strokeStyle = "rgba(225,245,250,.24)";
-    ctx.lineWidth = px(1.1);
-    ctx.stroke(ripple);
-    ctx.setLineDash([]);
+  ctx.lineWidth = px(1);
+  seaLines.forEach((P, k) => {
+    ctx.strokeStyle = css(PALE, WATERLINES[k][1]);
+    ctx.stroke(P);
+  });
+  if (lakeLines && nLake) {
+    ctx.strokeStyle = css(PALE, WATERLINES[0][1]);
+    ctx.stroke(lakeLine);
   }
   ctx.restore();
 
-  // 3. Land side: a sandy beach rim on sea shores, a pale grassy-sand edge on lakes, with a brighter line at the waterline.
+  // 3. Land side: a thin warm sand line. Its stroke is widened by the ink's width, which makes up the part the ink
+  //    covers, so the sand still shows beside the coastline.
   ctx.save();
   ctx.clip(G.landRegion, "evenodd");
+  ctx.strokeStyle = SAND;
+  const sand = Math.max(R * 0.06, px(1.6));
   if (nSea) {
-    ctx.strokeStyle = "rgba(226,208,156,.55)";
-    ctx.lineWidth = Math.max(R * 0.13, px(2.6));
-    ctx.stroke(sea);
-    ctx.strokeStyle = "rgba(246,232,190,.5)";
-    ctx.lineWidth = Math.max(R * 0.05, px(1.4));
+    ctx.lineWidth = sand + ink;
     ctx.stroke(sea);
   }
   if (nLake) {
-    ctx.strokeStyle = "rgba(214,206,160,.42)";
-    ctx.lineWidth = Math.max(R * 0.09, px(2.2));
+    ctx.lineWidth = sand + ink * 0.7;
     ctx.stroke(lake);
   }
   ctx.restore();
+
+  // 4. The coastline, in iron-gall ink over both sides.
+  ctx.strokeStyle = css(INK, 0.8);
+  if (nSea) {
+    ctx.lineWidth = ink;
+    ctx.stroke(sea);
+  }
+  if (nLake) {
+    ctx.lineWidth = ink * 0.7;
+    ctx.stroke(lake);
+  }
 }
 
 /** The smoothed water and land regions as Path2D in world km; fill or clip them with "evenodd". Lets other layers
@@ -718,8 +721,8 @@ export function shoreRegions(w) {
 export const drawCoastFoam = (ctx, w, opts = {}) => drawShore(ctx, w, opts.cells, opts);
 
 // --- rivers ------------------------------------------------------------------------------------------------------
-// Each river is drawn as a filled ribbon whose width grows from source to mouth (the end that lies lower, or in
-// water), over a darker bank ribbon, with a lighter centre line on top. Rivers outside the canvas are skipped.
+// Each river is drawn as a filled ribbon of lake-blue water whose width grows from source to mouth (the end that lies
+// lower, or in water), over an ink bank ribbon, with a pale centre line on top. Rivers outside the canvas are skipped.
 
 const riverCache = new WeakMap(); // rivers array -> prepared [{pts (source → mouth), cum, len, bbox, rank}]
 
@@ -823,7 +826,7 @@ export function drawRivers(ctx, w, { s, Rpx, lod, lens = false }) {
 
   if (lens) {
     // Lens views: one quiet constant-width line, so the rivers orient without competing with the data.
-    ctx.strokeStyle = "rgba(120,170,210,.45)";
+    ctx.strokeStyle = css(mix(LAKE_RGB, PALE, 0.35), 0.5);
     for (const rv of rivers) {
       if (!visible(rv, 10)) continue;
       ctx.lineWidth = mouthPx(rv.rank) * 0.8 / s;
@@ -860,12 +863,12 @@ export function drawRivers(ctx, w, { s, Rpx, lod, lens = false }) {
       nCentre++;
     }
   }
-  ctx.fillStyle = "rgba(38,52,30,.42)";
+  ctx.fillStyle = css(INK, 0.55);
   for (const P of banks) ctx.fill(P);
-  ctx.fillStyle = "#3f8cc4";
+  ctx.fillStyle = css(RIVER_RGB);
   for (const P of bodies) ctx.fill(P);
   if (nCentre) {
-    ctx.strokeStyle = "rgba(150,210,240,.55)";
+    ctx.strokeStyle = css(PALE, 0.5);
     ctx.lineWidth = Math.max(0.6, Math.min(2.2, Rpx * 0.035)) / s;
     ctx.stroke(centre);
   }
