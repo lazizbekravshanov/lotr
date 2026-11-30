@@ -492,15 +492,14 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
 
 /* ---------- phones ---------- */
 @media (max-width: 700px) {
-  #topbar { gap: 8px; padding: 0 8px; overflow: hidden; }
+  #topbar { gap: 10px; padding: 0 8px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  #topbar::-webkit-scrollbar { display: none; }
   .brand-text { display: none; }
   .spacer { display: none; }
-  .search { flex: 1 1 96px; min-width: 80px; order: -1; margin-left: 0; }
+  .search { flex: 0 0 120px; min-width: 120px; order: -1; margin-left: 4px; }
   .brand { order: -2; }
-  /* The bar itself never scrolls: the buttons stay in reach and the yields row scrolls on its own. */
-  .yields { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-  .yields::-webkit-scrollbar { display: none; }
-  .yields.clipped { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); }
+  /* Brand, search and the buttons come first; the yields row scrolls off to the right under the fade. */
+  .yields { order: 1; }
   .search-kbd { display: none; }
   .yields { gap: 10px; }
   /* Fades at the ends of the scrolling bar (ui/topbar.js sets .more-l / .more-r). Sticky pseudo-elements stay at

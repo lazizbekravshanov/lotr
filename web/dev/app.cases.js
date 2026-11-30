@@ -247,10 +247,11 @@ export const cases = [
   }],
 
   ["realm chips wear their crest", async (assert, { open }) => {
-    const { app, doc } = await open(`state=Texas`);
+    const { doc } = await open(`state=Texas`);
     const chip = await until(() => doc.querySelector("#city-panel [data-realm]"), "the realm chip");
     assert(chip.querySelector("svg"), "the chip holds a device");
     const real = await open("names=real&state=Texas");
+    await until(() => real.doc.querySelector("#city-panel .cp-name"), "the real-tongue state panel");
     assert.equal(real.doc.querySelectorAll("#city-panel [data-realm]").length, 0, "no chip in the real tongue");
   }],
 ];

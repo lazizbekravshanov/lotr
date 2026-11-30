@@ -33,7 +33,7 @@ export function openStatePanel(idx, ctx) {
         .map((c) => {
           const multi = (c.states || []).length > 1 ? `<span class="muted"> · ${esc(c.states.join("–"))}</span>` : "";
           return `<button class="city-row" data-city="${esc(c.id)}" title="${esc(c.full || c.name)}">
-            <span class="cr-name">${isCapital(c) ? `${icon("d-government-plaza", { size: 13 })} ` : ""}${esc(c.name)}${multi}</span>
+            <span class="cr-name">${isCapital(c) ? `${icon("d-government-plaza", { size: 13, title: "National capital" })} ` : ""}${esc(c.name)}${multi}</span>
             <span class="cr-pop">${popShort(c.population)}</span><span class="cr-go" aria-hidden="true">›</span></button>`;
         })
         .join("")}</div>`
