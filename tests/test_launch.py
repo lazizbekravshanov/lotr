@@ -303,5 +303,51 @@ class ReadyToLaunch(unittest.TestCase):
         self.assertEqual(png_size(WEB / "icon.png"), (180, 180))
 
 
+class Deploy(unittest.TestCase):
+    """vercel.json and .vercelignore: web/ is served as it is, with no install and no build."""
+
+    ROOT = WEB.parent
+    CODE = ["/", "/index.html", "/js/main.js", "/js/app/share.js", "/css/style.css", "/data/world.json", "/og-image.png"]
+    FONTS = ["/fonts/eb-garamond/eb-garamond-latin.woff2", "/fonts/eb-garamond/OFL.txt"]
+
+    def config(self):
+        return json.loads((self.ROOT / "vercel.json").read_text())
+
+    def rules_for(self, path):
+        return [r for r in self.config()["headers"] if re.fullmatch(r["source"], path)]
+
+    def values(self, path, key):
+        return [h["value"] for r in self.rules_for(path) for h in r["headers"] if h["key"] == key]
+
+    def test_vercel_serves_web_without_a_build(self):
+        cfg = self.config()
+        self.assertIsNone(cfg["framework"])
+        self.assertEqual(cfg["installCommand"], "")
+        self.assertEqual(cfg["buildCommand"], "")
+        self.assertEqual(cfg["outputDirectory"], "web")
+
+    def test_code_and_data_revalidate(self):
+        for path in self.CODE:
+            with self.subTest(path=path):
+                self.assertEqual(self.values(path, "Cache-Control"), ["public, max-age=0, must-revalidate"])
+
+    def test_fonts_are_immutable(self):
+        for path in self.FONTS:
+            with self.subTest(path=path):
+                self.assertEqual(self.values(path, "Cache-Control"), ["public, max-age=31536000, immutable"])
+
+    def test_every_response_is_nosniff(self):
+        for path in self.CODE + self.FONTS:
+            with self.subTest(path=path):
+                self.assertIn("nosniff", self.values(path, "X-Content-Type-Options"))
+
+    def test_dev_pages_stay_off_the_site(self):
+        lines = (self.ROOT / ".vercelignore").read_text().splitlines()
+        self.assertEqual([l for l in lines if l.strip() and not l.startswith("#")], ["/*", "!web", "!vercel.json", "web/dev"])
+        from pipeline.package import SITE_SKIP_DIRS
+
+        self.assertEqual(SITE_SKIP_DIRS, {"dev"})
+
+
 if __name__ == "__main__":
     unittest.main()
