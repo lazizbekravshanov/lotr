@@ -156,7 +156,8 @@ function measure(ctx, city, yields, nation, L, culture, crestKey) {
   ctx.save();
   if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
   ctx.font = L.font;
-  const nameW = ctx.measureText(city.name).width + [...city.name].length * L.track;
+  const chars = [...city.name].length;
+  const nameW = ctx.measureText(city.name).width + chars * L.track;
   const capital = isCapital(city);
   const markW = crestKey ? L.crest + MARK_GAP : capital ? L.star + MARK_GAP : 0;
   ctx.font = L.pop;
@@ -180,7 +181,7 @@ function measure(ctx, city, yields, nation, L, culture, crestKey) {
   const { plateW, x0 } = nameBox(contentW, culture);
   const tierW = parts.length ? Math.ceil(yieldsW + 18) : 0;
   m = {
-    name: city.name, nameW, capital, markW, pop, popW, chevW, capW: x0 + capIn, parts, yieldsW, tierW, spec, plateW,
+    name: city.name, chars, nameW, capital, markW, pop, popW, chevW, capW: x0 + capIn, parts, yieldsW, tierW, spec, plateW,
     growth, growthTxt, growthW, nation, yields, ref,
   };
   metrics.set(key, m);
@@ -625,9 +626,11 @@ function paintPlate(ctx, ox, oy, W, m, L, col, plate, crest, showYields) {
   }
   ctx.font = L.font;
   ctx.textBaseline = "alphabetic";
-  if ("letterSpacing" in ctx) ctx.letterSpacing = `${L.track}px`;
-  liftedText(ctx, m.name, tx, ty + L.px * BASELINE, ink);
-  if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+  // The slot is measured for the letter-spaced name; a context without letterSpacing centres the plain name in it.
+  const spaced = "letterSpacing" in ctx;
+  if (spaced) ctx.letterSpacing = `${L.track}px`;
+  liftedText(ctx, m.name, spaced ? tx : tx + (m.chars * L.track) / 2, ty + L.px * BASELINE, ink);
+  if (spaced) ctx.letterSpacing = "0px";
 
   // Zoomed in the plate is as wide as the yield row: spell the growth out where there is room beside the name, in the
   // rise or fall colour where that reads on the field, otherwise in the name's ink.
