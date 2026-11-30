@@ -1,2 +1,23 @@
-// The name of the site, in one place.
-export const SITE = { name: "The Reunited States" };
+// The name and address of the site, in one place. Keep this a plain literal of double-quoted strings, one key per
+// line: tests/test_launch.py reads it as text, and index.html repeats the address because crawlers run no script.
+export const SITE = {
+  name: "The Reunited States",
+  // PLACEHOLDER until the owner picks a domain: the reserved .example domain never resolves.
+  url: "https://reunited-states.example/",
+  source: "https://github.com/lazizbekravshanov/lotr",
+  upstream: "https://karpathy.ai/usaciv",
+};
+
+/**
+ * An address as people write it: no scheme, no leading "www.", no trailing "index.html" and no trailing slash.
+ * Returns "" for an empty or unparsable address; never throws.
+ */
+export function siteHost(url = SITE.url) {
+  try {
+    const u = new URL(url);
+    const path = u.pathname.replace(/index\.html$/, "").replace(/\/+$/, "");
+    return u.host.replace(/^www\./, "") + path;
+  } catch {
+    return "";
+  }
+}
