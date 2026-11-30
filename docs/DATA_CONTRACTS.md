@@ -828,6 +828,7 @@ Extensions live in `web/js/ext/<name>/index.js` and export `install(app)`; `ext/
   id is skipped.
 * `app.selectRealm(id, {fly})` selects a realm (legend tongue only; returns false otherwise).
 * URL keys: `names=real`, `age=sa|fa`, `realm=<id>`; absent means the default. Unknown values are ignored.
+* Moods (`js/lore.js`): `MOOD_IDS` lists the fifteen mood ids. `app.lore.moodAt(cell)` gives a cell's mood id, and `app.lore.moodCells()` a `Uint8Array` of indices into `MOOD_IDS` for every cell; `w.mood` is the same array. Without a usable file every cell is `common`. Moods ignore the tongue and the Age.
 
 **Static map layers** (art that belongs in the cached map, drawn once per cache render):
 

@@ -207,5 +207,40 @@ export function createLore(doc, data) {
 
     on: (fn) => listeners.add(fn),
     off: (fn) => listeners.delete(fn),
+
+    // The land's moods: art, not names, so the tongue and the Age never reach them.
+    ...moodReader(doc, data?.world?.owner?.length ?? 0),
+  };
+}
+
+/** The ids of the land's moods, in the order of the lore tables (pipeline/lore/moods.py); `common` is first. */
+export const MOOD_IDS = Object.freeze([
+  "common", "shire", "mark", "darkwood", "goldwood", "ash", "stone", "snow", "saltmarsh", "sun", "downs",
+  "whitestone", "wizard", "haven", "wild",
+]);
+
+/**
+ * One mood index (into MOOD_IDS) per cell, from the file's `moods` (ids) and `mood` (one base-36 digit per cell,
+ * indexing `moods`). The file's order may differ from the code's, so ids are mapped, not indices. A string for
+ * another grid reads as common everywhere; a bad digit, an unknown id or a missing key reads as common at that cell.
+ */
+function decodeMoods(doc, size) {
+  const cells = new Uint8Array(size);
+  const ids = doc?.moods, text = doc?.mood;
+  if (!Array.isArray(ids) || typeof text !== "string" || text.length !== size) return cells;
+  const map = ids.map((m) => Math.max(0, MOOD_IDS.indexOf(m?.id)));
+  for (let i = 0; i < size; i++) {
+    const d = parseInt(text[i], 36);
+    if (d < map.length) cells[i] = map[d];
+  }
+  return cells;
+}
+
+/** moodAt(cell) → a mood id (`common` off the grid) and moodCells() → the same Uint8Array on every call. */
+function moodReader(doc, size) {
+  const cells = decodeMoods(doc, size);
+  return {
+    moodAt: (cell) => MOOD_IDS[Number.isInteger(cell) && cell >= 0 && cell < size ? cells[cell] : 0],
+    moodCells: () => cells,
   };
 }
