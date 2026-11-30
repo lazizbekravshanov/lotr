@@ -1,13 +1,13 @@
-// Self-test cases for the land's moods (web/js/lore.js, render/art/moods.js, and the stamp plans, ground textures
-// and field groups of render/art/terrain.js) and the sea's colours (terrain.js, world.js and render/art/water.js).
+// Self-test cases for the land's moods (web/js/lore.js, render/art/moods.js, and the stamp plans, woods, ground
+// textures and field groups of render/art/terrain.js) and the sea's colours (terrain.js, world.js and render/art/water.js).
 // Pure logic: no DOM, so the same cases run in a browser (dev/selftest.html) and under node (node web/dev/selftest.mjs).
 // Each case is [name, fn(assert)]; assert(cond, msg) and assert.equal(a, b, msg) (deep, by JSON).
 import {
-  planStamps, RELIEF_KINDS, ROCK_STYLES, BASE_FAMILIES, TEXTURE_FAMILIES, textureOf, fieldGroups,
+  planStamps, RELIEF_KINDS, ROCK_STYLES, BASE_FAMILIES, TEXTURE_FAMILIES, textureOf, fieldGroups, TREE_SETS,
 } from "../js/render/art/terrain.js";
 import { createLore, MOOD_IDS } from "../js/lore.js";
 import {
-  MOOD_TINT, moodRGB, moodOf, rockPalette, ROCK_PALETTES, moodTexture, fieldStyle,
+  MOOD_TINT, moodRGB, moodOf, rockPalette, ROCK_PALETTES, moodTexture, fieldStyle, treeSet,
 } from "../js/render/art/moods.js";
 import { prepareWorld, terrainColors } from "../js/world.js";
 import { DEFAULT_TABLES, OCEAN_DEEP, SEA_SHELF, SEA_COAST, SEA_LAKE, resolveTables } from "../js/terrain.js";
@@ -353,7 +353,142 @@ export const cases = [
       assert.equal(wrong.slice(0, 5), [], `${id} (${wrong.length} wrong)`);
     }
   }],
+
+  // --- Task 7: the woods --------------------------------------------------------------------------------------------
+
+  ["woods: every mood has a tree set", (assert) => {
+    assert.equal(TREE_SETS, ["plain", "bright", "dark", "gold", "silver", "snow", "ash", "dry", "slate"]);
+    for (const m of MOOD_IDS) assert(TREE_SETS.includes(treeSet(m)), `${m}: ${treeSet(m)} is a tree set`);
+    // "The moods at a glance": each mood's woods; every other mood's are plain.
+    const woods = {
+      shire: "bright", downs: "bright", darkwood: "dark", goldwood: "gold", haven: "silver", snow: "snow", ash: "ash",
+      sun: "dry", wizard: "slate",
+    };
+    for (const m of MOOD_IDS) assert.equal(treeSet(m), woods[m] ?? "plain", m);
+    assert.equal(TREE_SETS.filter((s) => !MOOD_IDS.some((m) => treeSet(m) === s)), [], "every set is some mood's");
+    assert.equal(treeSet("lava"), "plain", "an unknown mood");
+  }],
+
+  ["woods: the Golden Wood grows mallorns", (assert) => {
+    // reliefWorld: cell 0 is flat deciduous forest.
+    const clumps = planStamps(reliefWorld("goldwood"), 0, { Rpx: 28 }).filter((st) => st.name === "clump");
+    assert(clumps.length > 0, "the cell plans clumps at the near tier");
+    assert.equal([...new Set(clumps.map((st) => st.arg.split("@")[1]))], ["gold"]);
+    assert.equal([...new Set(clumps.map((st) => st.arg))], ["decid@gold"]);
+  }],
+
+  ["woods: the dark woods stand denser", (assert) => {
+    const clumps = (w, i, Rpx) => planStamps(w, i, { Rpx }).filter((st) => st.name === "clump").length;
+    // reliefWorld: cell 0 is flat deciduous forest, 70% forest (a world without pct counts a forest cover as 70%).
+    const [dark, common] = [clumps(reliefWorld("darkwood"), 0, 14), clumps(reliefWorld("common"), 0, 14)];
+    assert(dark > common, `${dark} clumps in darkwood, ${common} in common, at the mid tier`);
+    // Mist: pale, low wisps on the ground of about 30% of the dark woods' forest cells, at the close tier only.
+    const mist = (mood, Rpx) => {
+      const w = forestWorld(mood);
+      const cells = [];
+      for (let i = 0; i < w.grid.size; i++) {
+        const st = planStamps(w, i, { Rpx }).filter((s) => s.name === "mist");
+        assert(st.every((s) => s.layer === "ground"), `cell ${i}: mist lies on the ground`);
+        if (st.length) cells.push(i);
+      }
+      return cells.length;
+    };
+    const n = forestWorld().grid.size;
+    assert(n > 40, `${n} forest cells`);
+    const m = mist("darkwood", 60);
+    assert(m >= 0.15 * n && m <= 0.45 * n, `mist on ${m} of ${n} dark forest cells at the close tier`);
+    assert.equal([mist("darkwood", 28), mist("common", 60), mist("goldwood", 60)], [0, 0, 0], "nowhere else");
+  }],
+
+  ["woods: snow lies on the northern woods", (assert) => {
+    // reliefWorld: cell 1 is flat evergreen forest.
+    for (const Rpx of [8, 14, 28, 60]) {
+      const clumps = planStamps(reliefWorld("snow"), 1, { Rpx }).filter((st) => st.name === "clump");
+      assert(clumps.length > 0, `clumps at R ${Rpx}px`);
+      assert.equal([...new Set(clumps.map((st) => st.arg.split("@")[1]))], ["snow"], `R ${Rpx}px`);
+    }
+  }],
+
+  ["woods: the ash-lands' woods are sparse", (assert) => {
+    const clumps = (w, i, Rpx) => planStamps(w, i, { Rpx }).filter((st) => st.name === "clump").length;
+    let fewer = 0;
+    // reliefWorld: cells 0-2 are flat deciduous, evergreen and mixed forest.
+    for (const Rpx of [8, 14, 28, 60]) {
+      for (const i of [0, 1, 2]) {
+        const [ash, common] = [clumps(reliefWorld("ash"), i, Rpx), clumps(reliefWorld("common"), i, Rpx)];
+        assert(ash <= common, `cell ${i} at R ${Rpx}px: ${ash} clumps in ash, ${common} in common`);
+        assert(ash >= Math.min(1, common), `cell ${i} at R ${Rpx}px: at least one clump`);
+        if (ash < common) fewer++;
+      }
+    }
+    assert(fewer > 0, "fewer clumps somewhere");
+  }],
+
+  ["woods: every tree takes its mood's set", (assert) => {
+    // Flat-forest clumps and single trees, scattered trees, clumps on hill tops, wooded hills, foothills and the
+    // trees inside wooded massifs (the styles with trees: their arg gains `|${set}`, other styles' does not).
+    for (const id of [null, ...MOOD_IDS]) {
+      const w = woodsWorld(id), set = id ? treeSet(id) : "plain";
+      const wrong = [], seen = new Set();
+      for (const Rpx of [8, 14, 28, 60]) {
+        for (let i = 0; i < w.grid.size; i++) {
+          const row = Math.floor(i / 11);
+          for (const st of planStamps(w, i, { Rpx })) {
+            if (st.name === "clump" || st.name === "tree") {
+              const [kind, s, ...more] = st.arg.split("@");
+              if (!TREE_KINDS.includes(kind) || s !== set || more.length) wrong.push(`cell ${i} at R ${Rpx}px: ${st.name} ${st.arg}`);
+              seen.add(`${st.name} ${row}`);
+            } else if (st.name === "mtn") {
+              const [style, , s, ...more] = st.arg.split("|");
+              const trees = style === "green" || style === "greensnow";
+              if ((trees ? s !== set : s !== undefined) || more.length) wrong.push(`cell ${i} at R ${Rpx}px: mtn ${st.arg}`);
+              seen.add(`${style} ${row}`);
+            }
+          }
+        }
+      }
+      assert.equal(wrong.slice(0, 5), [], `${id}: ${wrong.length} wrong`);
+      const places = ["clump 0", "tree 0", "tree 1", "clump 1", "tree 2", "green 3", "clump 3", "greensnow 4", "clump 4", "rocksnow 4", "clump 5", "tree 6"];
+      assert.equal(places.filter((p) => !seen.has(p)), [], `${id}: the fixture plans trees in every place`);
+    }
+    // The home view stays cheap (ruling 8): the far tier keeps 3 variants of each clump and of each tree.
+    const far = [];
+    for (const id of MOOD_IDS) {
+      const w = woodsWorld(id);
+      for (let i = 0; i < w.grid.size; i++) far.push(...planStamps(w, i, { Rpx: 8 }).filter((st) => st.name === "clump" || st.name === "tree"));
+    }
+    assert(far.some((st) => st.name === "clump") && far.some((st) => st.name === "tree"), "the far tier plans clumps and trees");
+    assert.equal(far.filter((st) => st.v >= 3).map((st) => `${st.name} ${st.arg} ${st.v}`), []);
+  }],
+
+  ["woods: a mood moves no tree but the dark woods' and the ash-lands' clumps", (assert) => {
+    // Tree stamps keep their kind, place and size in every mood; only the flat forests' clump count changes, in the
+    // dark woods (one more from the mid tier, at most 5) and the ash-lands (half, at least one).
+    const flatForest = (w, i) => w.relief[i] === 0 && w.cover[i] >= 1 && w.cover[i] <= 3;
+    const clumpsIn = (list, i) => list.filter((st) => st[0] === i && st[1] === "clump").length;
+    const bare = woodsWorld();
+    for (const Rpx of [8, 14, 28, 60]) {
+      const want = treeStamps(bare, Rpx);
+      for (const id of MOOD_IDS) {
+        const got = treeStamps(woodsWorld(id), Rpx);
+        if (id !== "darkwood" && id !== "ash") {
+          assert.equal(got, want, `${id} at R ${Rpx}px`);
+          continue;
+        }
+        const rest = (list) => list.filter((st) => !(st[1] === "clump" && flatForest(bare, st[0])));
+        assert.equal(rest(got), rest(want), `${id} at R ${Rpx}px: every tree but the flat forests' clumps`);
+        for (let i = 0; i < bare.grid.size; i++) {
+          if (!flatForest(bare, i)) continue;
+          const n = clumpsIn(want, i);
+          const expect = id === "darkwood" ? (Rpx >= 10 ? Math.min(5, n + 1) : n) : n && Math.max(1, Math.floor(n / 2));
+          assert.equal(clumpsIn(got, i), expect, `${id} cell ${i} at R ${Rpx}px (${n} clumps in common)`);
+        }
+      }
+    }
+  }],
 ];
+
+const TREE_KINDS = ["decid", "conif", "mixed", "conifsnow"];
 
 // CIE76 ΔE between two sRGB colours, in CIELAB with a D65 white.
 function lab([r, g, b]) {
@@ -438,6 +573,42 @@ function cropWorld(mood) {
   world.margin = 200;
   world.owner.fill(-2, 0, CROP.cols);
   return prepareWorld(world, [], mood ? { mood: new Uint8Array(CROP.cols * CROP.rows).fill(MOOD_IDS.indexOf(mood)) } : {});
+}
+
+// Every place a tree grows: covers 1-11 across, and down the rows (relief, elevation, % forest on the forest covers
+// and on the others):
+//   0  flat, 250 m, 90 / 35: flat forest (clumps, single trees up close); scattered trees elsewhere
+//   1  hills, 650 m, 35 / 35: wooded hills on the forest covers; clumps on the hill tops elsewhere
+//   2  hills, 650 m, 50 / 50: wooded hills on every cover
+//   3  mountains, 1,900 m, 70 / 70: green massifs, with foothill clumps on the forest covers
+//   4  mountains, 3,200 m, 70 / 70: snowy massifs (greensnow, rocksnow on the desert covers), conifsnow foothills
+//   5  flat, 2,400 m, 90 / 35: conifsnow clumps on the evergreen cover
+//   6  flat, 1,600 m, 90 / 35: scattered conifers
+// With `mood`, every cell is in that mood.
+const WOODS_ROWS = [[0, 250, 90, 35], [1, 650, 35, 35], [1, 650, 50, 50], [2, 1900, 70, 70], [2, 3200, 70, 70], [0, 2400, 90, 35], [0, 1600, 90, 35]];
+function woodsWorld(mood) {
+  const world = landWorld(11, WOODS_ROWS.length, (c, r) => ({ cover: c + 1, relief: WOODS_ROWS[r][0], elev: WOODS_ROWS[r][1] }));
+  world.pct = { forest: world.cover.map((cv, i) => WOODS_ROWS[Math.floor(i / 11)][cv <= 3 ? 2 : 3]) };
+  return prepareWorld(world, [], mood ? { mood: new Uint8Array(world.cover.length).fill(MOOD_IDS.indexOf(mood)) } : {});
+}
+
+// 48 cells of flat forest (deciduous, evergreen and mixed in turn) at 250 m, 70% forest (no pct). With `mood`, every
+// cell is in that mood.
+function forestWorld(mood) {
+  const world = landWorld(8, 6, (c, r) => ({ cover: 1 + ((c + r) % 3), relief: 0, elev: 250 }));
+  return prepareWorld(world, [], mood ? { mood: new Uint8Array(48).fill(MOOD_IDS.indexOf(mood)) } : {});
+}
+
+// The tree stamps (clump, tree) of every cell, without their set: [cell, name, kind, x, y, k, z], rounded to 1e-6.
+function treeStamps(w, Rpx) {
+  const r6 = (v) => Math.round(v * 1e6) / 1e6;
+  const out = [];
+  for (let i = 0; i < w.grid.size; i++) {
+    for (const st of planStamps(w, i, { Rpx })) {
+      if (st.name === "clump" || st.name === "tree") out.push([i, st.name, st.arg.split("@")[0], r6(st.x), r6(st.y), r6(st.k), r6(st.z)]);
+    }
+  }
+  return out;
 }
 
 // The relief stamps of every cell: [cell, name, x, y, k, z], rounded to 1e-6.

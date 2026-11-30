@@ -22,7 +22,10 @@
 //   planStamps(w, i, {Rpx = 28, lod, bridges = true}) → [{name, arg, v, x, y, k, z, layer}]
 //     what drawTerrainGlyphs would draw for cell i, planned without painting a sprite (tests and tools)
 //   RELIEF_KINDS   the sprites that draw relief ("mtn", "mesa", "hill")
-//   ROCK_STYLES    the massif styles; a massif's arg is `${style}|${rock palette}` (moods.js rockPalette)
+//   ROCK_STYLES    the massif styles; a massif's arg is `${style}|${rock palette}` (moods.js rockPalette), and
+//                  `${style}|${rock palette}|${tree set}` for the styles with trees on their slopes (green, greensnow)
+//   TREE_SETS      the tree sets, each mood's woods (moods.js treeSet); a clump's or a single tree's arg is
+//                  `${kind}@${set}`, kind decid, conif, mixed or conifsnow
 //   BASE_FAMILIES  the texture families of plain country (grass, canopy, sand, rock, snowrock, marsh, snow)
 //   TEXTURE_FAMILIES  every texture family: the base ones and the 14 the moods paint (moods.js moodTexture)
 //   textureOf(w, i, lod) → family   the texture drawTextures paints cell i with at that tier
@@ -64,11 +67,21 @@
 //   which is real); a hill takes its cover colour as the mood tints it (downs show chalk scars, stone hills grey
 //   rocky facets, snow hills are white). The far tier keeps 4 variants of each relief sprite, so the first draw of
 //   the whole map paints few of them.
+//   Every tree grows in its mood's woods (moods.js treeSet): forest clumps and single trees, scattered trees,
+//   foothills, wooded hills and the trees on wooded massifs. plain is the common woods; bright has rounder, lighter
+//   crowns in warm greens (the Shire, the downs); dark is blue-black and deep in shade, its conifers 15% taller;
+//   gold grows mallorns, our own tree, a straight silver-grey trunk under a broad crown of layered gold shelves, and
+//   keeps evergreen cover evergreen, gold-green conifers with about 30% mallorns among them; silver has pale trunks
+//   and silver-green crowns; snow lies on the conifers' tiers and leaves the broadleaves bare; ash is grey dead
+//   snags; dry is dusty olive; slate is dark slate-green junipers. A set changes how the trees look, never where they
+//   stand, but for two moods' flat forests: the dark woods have one more clump from the mid tier and, up close,
+//   pale low mist on the floor of about 30% of their forest cells; the ash-lands have half the clumps (at least one).
+//   The far tier keeps 3 variants of each clump and single tree.
 //   Sprites are never mirrored: the light always comes from the upper left, so variety comes from variants,
 //   jitter, scale and composition instead.
 //   LOD: far = texture, fields, mountains, hills and one clump per forest; mid = + marsh, suburbs, sparse scrub;
-//   near = full composition, meadows; close = denser clusters, farmsteads, flowers. Sprite detail (furrows,
-//   windows, cattails) also scales with the sprite's pixel size.
+//   near = full composition, meadows; close = denser clusters, farmsteads, flowers, the dark woods' mist. Sprite
+//   detail (furrows, windows, cattails) also scales with the sprite's pixel size.
 //   Everything is deterministic per cell (hash01(cell, salt)), so tiles never shimmer between renders.
 //
 // Geography: lon/lat come from the world projection (world.json `projection` {min_x, max_y, margin} when present,
@@ -80,7 +93,7 @@ import { COLOR } from "../../theme.js";
 import { css, mix, shade, parseHex } from "../../color.js";
 import { cityIsDot, metroSpill, SUBURB_ART } from "./city.js";
 import { lodFor, atLeast } from "./lod.js";
-import { moodOf, moodRGB, rockPalette, moodTexture, fieldStyle } from "./moods.js";
+import { moodOf, moodRGB, rockPalette, moodTexture, fieldStyle, treeSet } from "./moods.js";
 import { bucketPx, deviceScale, getSprite, drawSprite, makePattern, wrapDraw, rng, spriteStats } from "./sprites.js";
 
 /** Below this hex radius (css px) no terrain art is drawn at all (map.js checks it too). */
@@ -1210,9 +1223,10 @@ function planCell(env, i) {
   const elev = w.raw.elev[i];
   const h = (salt) => hash01(i, salt);
   const vary = (salt, n) => Math.floor(h(salt) * n) % n;
-  // A relief sprite's variant: the far tier keeps 4 of each (its sprites are a few pixels tall), so the first draw of
-  // the whole map paints few of them. Only the variant changes; where the relief stands does not.
-  const variant = (salt, n) => vary(salt, n) % (lod === "far" ? 4 : n);
+  // A relief or tree sprite's variant: the far tier keeps 4 of each relief sprite and 3 of each clump or tree (its
+  // sprites are a few pixels tall), so the first draw of the whole map paints few of them, in every mood's woods. Only
+  // the variant changes; where the relief or the tree stands does not.
+  const variant = (salt, n, far = 4) => vary(salt, n) % (lod === "far" ? far : n);
   const put = (list, name, arg, v, px, py, f = 1, z = py) =>
     list.push({ spr: env.resolve(name, arg, v), x: x + px * R, y: y + py * R, k: R * f, a, z: y + z * R });
   const up = (name, arg, v, px, py, f, z) => put(env.upright, name, arg, v, px, py, f, z);
@@ -1233,7 +1247,11 @@ function planCell(env, i) {
   const alpine = rel === 3 || (rel === 2 && emax > 3500); // the tallest summits get the big snow-capped peak
   const near = atLeast(lod, "near"), mid = atLeast(lod, "mid"), close = lod === "close";
   const mood = moodOf(w, i); // art only: it may change a relief stamp's arg, never where the relief stands
-  const c = { w, i, h, vary, variant, up, rel, cv, elev, alpine, isForest, forestPct, desert, snowy, near, lod, city, mood, bridges: env.bridges };
+  const set = treeSet(mood); // the mood's woods: every tree stamp's arg is `${kind}@${set}`
+  const c = { w, i, h, vary, variant, up, rel, cv, elev, alpine, isForest, forestPct, desert, snowy, near, lod, city, mood, set, bridges: env.bridges };
+
+  // The dark woods' mist: pale, low wisps on the floor of about 30% of their forest cells, up close (under the trees).
+  if (close && mood === "darkwood" && isForest && forestPct >= 20 && !city && h(360) < 0.3) flat("mist", "", vary(361, 6));
 
   // Basin and range: in the Great Basin about a third of the "mountain" hexes are drawn as the basin between two
   // ranges (sage flats and a dry lake), so the ranges read as separate north–south ridges, not a carpet of peaks.
@@ -1264,16 +1282,19 @@ function planCell(env, i) {
     return idx.slice(0, n).map((k, j) => [SPOTS[k][0] + (hash01(i, salt + 40 + j) - 0.5) * 0.1, SPOTS[k][1] + (hash01(i, salt + 60 + j) - 0.5) * 0.08]);
   };
 
-  // Forests on flat ground: clumps of trees, more and smaller as the zoom grows.
+  // Forests on flat ground: clumps of trees, more and smaller as the zoom grows. The dark woods stand denser (one more
+  // clump from the mid tier) and the ash-lands' dead woods sparser (half the clumps, at least one).
   if (isForest && forestPct >= 20 && !onHill) {
     const d = forestPct / 100;
-    const n = lod === "far" ? (d >= 0.45 ? 1 : 0) : lod === "mid" ? (d >= 0.6 ? 3 : 2) : lod === "near" ? (d >= 0.6 ? 4 : d >= 0.4 ? 3 : 2) : d >= 0.6 ? 5 : 3;
+    let n = lod === "far" ? (d >= 0.45 ? 1 : 0) : lod === "mid" ? (d >= 0.6 ? 3 : 2) : lod === "near" ? (d >= 0.6 ? 4 : d >= 0.4 ? 3 : 2) : d >= 0.6 ? 5 : 3;
+    if (mood === "darkwood" && mid) n = Math.min(5, n + 1);
+    if (mood === "ash" && n) n = Math.max(1, Math.floor(n / 2));
     const kind = cv === COVER.DECIDUOUS ? "decid" : cv === COVER.EVERGREEN ? (elev > 2200 ? "conifsnow" : "conif") : "mixed";
     const L = CLUMPS[n] || [];
     const f = lod === "far" ? 1.3 : 1;
-    L.forEach(([px, py], k) => up("clump", kind, vary(20 + k, 8), px + (h(30 + k) - 0.5) * 0.1, py + (h(40 + k) - 0.5) * 0.06, f * (0.88 + h(50 + k) * 0.22)));
+    L.forEach(([px, py], k) => up("clump", `${kind}@${set}`, variant(20 + k, 8, 3), px + (h(30 + k) - 0.5) * 0.1, py + (h(40 + k) - 0.5) * 0.06, f * (0.88 + h(50 + k) * 0.22)));
     if (close) {
-      spots(3, 300, 7).forEach(([px, py], k) => up("tree", kind === "decid" || (kind === "mixed" && k % 2) ? "decid" : "conif", vary(60 + k, 6), px, py, 0.8 + h(70 + k) * 0.2));
+      spots(3, 300, 7).forEach(([px, py], k) => up("tree", `${kind === "decid" || (kind === "mixed" && k % 2) ? "decid" : "conif"}@${set}`, vary(60 + k, 6), px, py, 0.8 + h(70 + k) * 0.2));
     }
     if (cv === COVER.DECIDUOUS && close) spots(2, 320).forEach(([px, py], k) => up("tuft", "", vary(80 + k, 6), px, py, 0.9));
     return;
@@ -1361,20 +1382,21 @@ function planCell(env, i) {
   if (forestPct >= 20) {
     const kind = cv === COVER.SCRUB || elev > 1500 ? "conif" : "decid";
     if (onHill) {
-      onTops(near && forestPct >= 30 ? 2 : 1, 410, (px, py, z, k) => up("clump", kind === "conif" ? "conif" : "mixed", vary(410 + k, 8), px, py + 0.04, 0.55 + h(430 + k) * 0.12, z));
+      onTops(near && forestPct >= 30 ? 2 : 1, 410, (px, py, z, k) => up("clump", `${kind === "conif" ? "conif" : "mixed"}@${set}`, vary(410 + k, 8), px, py + 0.04, 0.55 + h(430 + k) * 0.12, z));
     } else {
       const n = near ? Math.min(3, Math.round(forestPct / 18)) : 1;
-      spots(n, 400, 7).forEach(([px, py], k) => up("tree", kind, vary(420 + k, 6), px, py, 0.8 + h(440 + k) * 0.25));
+      spots(n, 400, 7).forEach(([px, py], k) => up("tree", `${kind}@${set}`, vary(420 + k, 6), px, py, 0.8 + h(440 + k) * 0.25));
     }
   }
 }
 
 /**
  * Mountains and peaks: 1–3 massifs per cell (jittered, rescaled), bridges toward mountain neighbours, foothills.
- * The massif's arg is `${style}|${rock palette}` (the mood's rock); the far tier keeps 4 variants per arg.
+ * The massif's arg is `${style}|${rock palette}` (the mood's rock), plus `|${tree set}` for the styles with trees (the
+ * mood's woods); the far tier keeps 4 variants per arg.
  */
 function planMountains(c) {
-  const { w, i, h, vary, variant, up, cv, elev, desert, isForest, snowy, near, city, lod, mood, bridges } = c;
+  const { w, i, h, vary, variant, up, cv, elev, desert, isForest, snowy, near, city, lod, mood, set, bridges } = c;
   const plateau = desert && !snowy && onPlateau(w, i);
   const hf = Math.min(1.14, Math.max(0.82, 0.8 + (elev - 1200) / 6000)); // higher ground, taller peaks
   if (plateau && h(3) < 0.34) {
@@ -1384,7 +1406,7 @@ function planMountains(c) {
     if (h(6) < 0.5) up("mesa", "butte", variant(7, NV_MESA), jx + (h(8) < 0.5 ? -0.62 : 0.64), 0.52 + (h(9) - 0.5) * 0.1, 0.62 + h(10) * 0.2);
   } else {
     const style = mtnStyle(c, plateau);
-    const arg = `${style}|${rockPalette(style, mood)}`;
+    const arg = `${style}|${rockPalette(style, mood)}${MTN[style].trees ? `|${set}` : ""}`;
     const basin = desert && !snowy && inGreatBasin(w, i);
     const jx = (h(1) - 0.5) * 0.5, jy = (h(2) - 0.5) * 0.22;
     // Great Basin ranges vary more in size and line up north–south; elsewhere massifs cluster side by side.
@@ -1411,7 +1433,7 @@ function planMountains(c) {
   const foot = (k) => [(h(40 + k) - 0.5) * 1.2, 0.6 + h(42 + k) * 0.14];
   if (isForest) {
     const kind = snowy ? "conifsnow" : cv === COVER.DECIDUOUS ? "mixed" : "conif";
-    for (let k = 0, n = 1 + (h(44) < 0.5); k < n; k++) up("clump", kind, vary(45 + k, 8), ...foot(k), 0.5 + h(47 + k) * 0.15);
+    for (let k = 0, n = 1 + (h(44) < 0.5); k < n; k++) up("clump", `${kind}@${set}`, vary(45 + k, 8), ...foot(k), 0.5 + h(47 + k) * 0.15);
   } else if (desert) {
     up("sage", "", vary(45, 6), ...foot(0), 0.9);
     if (h(46) < 0.6) up("rocks", "", vary(47, 6), ...foot(1), 0.85);
@@ -1467,7 +1489,7 @@ function planHills(c) {
  * cell varies the count, size, spacing and tilt, so ranges never look stamped.
  */
 function planWoodedHills(c) {
-  const { w, i, h, vary, variant, up, cv, elev, isForest, forestPct, lod, mood, bridges } = c;
+  const { w, i, h, vary, variant, up, cv, elev, isForest, forestPct, lod, mood, set, bridges } = c;
   const conif = cv === COVER.EVERGREEN || (!isForest && (cv === COVER.SCRUB || elev > 1500));
   const mixed = cv === COVER.MIXED;
   const base = (w.coverRGB && w.coverRGB[cv]) || [96, 120, 64];
@@ -1502,14 +1524,14 @@ function planWoodedHills(c) {
     const tx = mx + u * 0.46 * f - 0.03 * f, ty = my - hh * (0.2 + h(120 + k) * 0.75);
     const kind = conif || (mixed && h(140 + k) < 0.5) ? "conif" : "decid";
     const ts = (0.46 + h(160 + k) * 0.16) * (0.7 + 0.3 * f);
-    up("tree", kind, vary(180 + k, 6), tx, ty, ts, my + 0.001 + (ty - my + 0.3) * 0.01);
+    up("tree", `${kind}@${set}`, variant(180 + k, 6, 3), tx, ty, ts, my + 0.001 + (ty - my + 0.3) * 0.01);
   }
   // A few trees on the flat around the foot, so the hill stands in woods rather than on a lawn.
   if (lod !== "far") {
     for (let k = 0, m = lod === "mid" ? 2 : 4; k < m; k++) {
       const tx = (h(200 + k) - 0.5) * 1.3, ty = 0.42 + h(210 + k) * 0.22;
       const kind = conif || (mixed && h(220 + k) < 0.5) ? "conif" : "decid";
-      up("tree", kind, vary(230 + k, 6), tx, ty, 0.6 + h(240 + k) * 0.2);
+      up("tree", `${kind}@${set}`, vary(230 + k, 6), tx, ty, 0.6 + h(240 + k) * 0.2);
     }
   }
 }
@@ -1587,6 +1609,7 @@ const SPRITES = {
   suburbBuild: SUBURB_ART.build,
   ice: { box: HEX_BOX, paint: paintIce },
   cracks: { box: HEX_BOX, paint: paintCracks },
+  mist: { box: HEX_BOX, paint: paintMist },
 };
 
 function sprite(env, name, arg, v) {
@@ -1654,6 +1677,11 @@ function blobPath(g, x, y, rx, ry, r, n = 9, wob = 0.3) {
 
 // --- trees -------------------------------------------------------------------------------------------------------
 
+/** The tree sets: each mood's woods (moods.js treeSet), the second part of a clump's or tree's arg `${kind}@${set}`. */
+export const TREE_SETS = ["plain", "bright", "dark", "gold", "silver", "snow", "ash", "dry", "slate"];
+
+// Tree palettes (deep, dark, mid, light, hi): five for broadleaves (the fifth grows only in mixed woods), three for
+// conifers. DECID and CONIF are the plain woods.
 const DECID = [
   { deep: "#203a17", dark: "#2f5220", mid: "#4f7d2e", light: "#80ab49", hi: "#bcd77d" },
   { deep: "#2a3f16", dark: "#3e5c22", mid: "#678c34", light: "#9bbd55", hi: "#d2e391" },
@@ -1666,16 +1694,126 @@ const CONIF = [
   { deep: "#10281a", dark: "#1b3a26", mid: "#2f5f3a", light: "#4d8455", hi: "#82b078" },
   { deep: "#0c2420", dark: "#132e28", mid: "#1f4a3f", light: "#356c5a", hi: "#629682" },
 ];
+// bright: warm, light greens (the Shire, the downs).
+const BRIGHT_DECID = [
+  { deep: "#2d4a16", dark: "#467222", mid: "#73a236", light: "#a8cc5e", hi: "#ddf09c" },
+  { deep: "#355218", dark: "#527c26", mid: "#82ae40", light: "#b5d56a", hi: "#e8f5ac" },
+  { deep: "#2a4614", dark: "#40681e", mid: "#679630", light: "#99c254", hi: "#d2e890" },
+  { deep: "#3c5416", dark: "#5c8024", mid: "#8eae3a", light: "#c0d466", hi: "#f0f2a6" },
+  { deep: "#4c5418", dark: "#727e28", mid: "#a2ac40", light: "#cdd26c", hi: "#f6f0b0" },
+];
+const BRIGHT_CONIF = [
+  { deep: "#173a1e", dark: "#24502c", mid: "#3a7442", light: "#5e9c5c", hi: "#9ac88a" },
+  { deep: "#1c3e1e", dark: "#2c5a2e", mid: "#468046", light: "#6ca862", hi: "#a8d292" },
+  { deep: "#163a28", dark: "#225238", mid: "#367454", light: "#589c72", hi: "#92c6a0" },
+];
+// dark: blue-black greens (the dark woods).
+const DARK_DECID = [
+  { deep: "#060e0f", dark: "#0d1e1c", mid: "#19332e", light: "#294c43", hi: "#466b5f" },
+  { deep: "#071110", dark: "#11231e", mid: "#1e3a31", light: "#305446", hi: "#507664" },
+  { deep: "#050b10", dark: "#0b1a20", mid: "#162c34", light: "#26444f", hi: "#43636e" },
+  { deep: "#09130f", dark: "#14291f", mid: "#22402f", light: "#365b43", hi: "#577d62" },
+  { deep: "#0a0e12", dark: "#161f28", mid: "#243341", light: "#384c5b", hi: "#58707f" },
+];
+const DARK_CONIF = [
+  { deep: "#030909", dark: "#071513", mid: "#102722", light: "#1c3b33", hi: "#37594d" },
+  { deep: "#030a0d", dark: "#091619", mid: "#12282b", light: "#203d41", hi: "#3b5c60" },
+  { deep: "#040c0a", dark: "#0b1a15", mid: "#152f24", light: "#244837", hi: "#426a55" },
+];
+// gold: the mallorns' crowns, and the gold-green conifers among them (the Golden Wood).
+const GOLD = [
+  { deep: "#4a3006", dark: "#8c6212", mid: "#c99a26", light: "#ebc650", hi: "#fbeaa2" },
+  { deep: "#523206", dark: "#986614", mid: "#d6a22c", light: "#f2cf5e", hi: "#fdf0b4" },
+  { deep: "#443008", dark: "#7e6018", mid: "#b8962e", light: "#dcc05a", hi: "#f6e6a6" },
+  { deep: "#58340a", dark: "#a2681a", mid: "#dc9e34", light: "#f4c766", hi: "#fde8b0" },
+  { deep: "#4e3a0c", dark: "#8e7020", mid: "#c8a63a", light: "#e8cc68", hi: "#faeeb8" },
+];
+const GOLD_CONIF = [
+  { deep: "#2a300c", dark: "#4a5418", mid: "#76822a", light: "#a8ae44", hi: "#ddd67c" },
+  { deep: "#2e320e", dark: "#505a1c", mid: "#7e8a2e", light: "#b0b44c", hi: "#e2da84" },
+  { deep: "#262e10", dark: "#44521e", mid: "#6c8032", light: "#9cac4e", hi: "#d2d686" },
+];
+// silver: silver-green crowns, like beech and birch (Lindon).
+const SILVER_DECID = [
+  { deep: "#2b3a33", dark: "#4b5f55", mid: "#7b9187", light: "#aabeb4", hi: "#e0eae5" },
+  { deep: "#2f3d2d", dark: "#516551", mid: "#809979", light: "#b0c5a5", hi: "#e4efdc" },
+  { deep: "#293733", dark: "#465950", mid: "#6f867b", light: "#9db3a9", hi: "#d6e3dd" },
+  { deep: "#35412f", dark: "#5b6b4d", mid: "#8d9d75", light: "#bdc9a1", hi: "#eff3d9" },
+  { deep: "#3b3f37", dark: "#63695d", mid: "#959b8d", light: "#c3c9bb", hi: "#f1f4ed" },
+];
+const SILVER_CONIF = [
+  { deep: "#152924", dark: "#23413a", mid: "#3b6158", light: "#65897f", hi: "#a7c3b9" },
+  { deep: "#19292b", dark: "#273f43", mid: "#415d61", light: "#6b878b", hi: "#abc3c5" },
+  { deep: "#1b2d25", dark: "#2b4539", mid: "#476757", light: "#718f7f", hi: "#b3cbbd" },
+];
+// dry: dusty olive (the sun-lands).
+const DRY_DECID = [
+  { deep: "#3a3a1d", dark: "#5a592d", mid: "#858145", light: "#ada569", hi: "#d7cd99" },
+  { deep: "#36381f", dark: "#55572f", mid: "#7b7d49", light: "#a3a36d", hi: "#d0cd9d" },
+  { deep: "#403a1f", dark: "#635b31", mid: "#8f854b", light: "#b7ab71", hi: "#ded3a1" },
+  { deep: "#34361d", dark: "#50542c", mid: "#747b43", light: "#9ba267", hi: "#c9cd97" },
+  { deep: "#47391d", dark: "#6b5731", mid: "#998149", light: "#c1a96f", hi: "#e5d3a1" },
+];
+const DRY_CONIF = [
+  { deep: "#1f2719", dark: "#2f3b25", mid: "#4b5737", light: "#6d7951", hi: "#9ba57b" },
+  { deep: "#23281a", dark: "#353d27", mid: "#535b3b", light: "#777f57", hi: "#a5aa83" },
+  { deep: "#1d2a1d", dark: "#2c3f2c", mid: "#465c45", light: "#687f65", hi: "#97aa91" },
+];
+// slate: dark slate-green junipers (the Wizard's Vale).
+const SLATE = [
+  { deep: "#121e1c", dark: "#1d2f2b", mid: "#2e4540", light: "#4a6560", hi: "#7a948e" },
+  { deep: "#131c20", dark: "#1f2d32", mid: "#31434a", light: "#4d6169", hi: "#7d9098" },
+  { deep: "#141f19", dark: "#213126", mid: "#334838", light: "#506854", hi: "#809682" },
+];
 
-/** Deciduous tree with its base at (x, y) and height h: trunk, a canopy of shaded lobes, highlight dabs. */
-function decidTree(g, x, y, h, pal, px, shadow = true) {
+// A broadleaf's crown lobes ([dx, dy, radius] in crown radii): three bumps, or the rounder crown of the bright woods.
+const LOBES = [[-0.5, 0.18, 0.72], [0.52, 0.22, 0.7], [0.02, -0.42, 0.78], [-0.22, 0.4, 0.66], [0.28, 0.42, 0.64], [0, 0.02, 0.9]];
+const ROUND_LOBES = [[-0.4, 0.12, 0.74], [0.42, 0.16, 0.72], [0.02, -0.3, 0.78], [-0.2, 0.36, 0.7], [0.24, 0.38, 0.68], [0, 0.02, 1]];
+const BARK = ["#4a3622", "#2a1e12"]; // [lit, shade]
+
+// The sets. Each gives its broadleaves (decid) and its conifers a palette list or a form of its own (mallorn, bare,
+// snag, juniper), and may add a crown shape (lobes), bark, shade under the crowns and the clump (under, shade),
+// conifers taller by a factor (tall), snow on every conifer, or the share of mallorns among the conifers.
+const WOODS = {
+  plain: { decid: DECID, conif: CONIF },
+  bright: { decid: BRIGHT_DECID, conif: BRIGHT_CONIF, lobes: ROUND_LOBES },
+  dark: { decid: DARK_DECID, conif: DARK_CONIF, tall: 1.15, under: "rgba(0,8,10,.5)", shade: 0.22 },
+  gold: { decid: "mallorn", conif: GOLD_CONIF, mallorns: 0.3 },
+  silver: { decid: SILVER_DECID, conif: SILVER_CONIF, bark: ["#dfe2dc", "#9ea39b"] },
+  snow: { decid: "bare", conif: CONIF, snow: true },
+  ash: { decid: "snag", conif: "snag" },
+  dry: { decid: DRY_DECID, conif: DRY_CONIF },
+  slate: { decid: "juniper", conif: "juniper" },
+};
+
+/**
+ * One tree of tree set `set` with its base at (x, y). t = {conif, h, pi, snow, u, maxH}: a conifer or a broadleaf of
+ * height h, palette index pi (of five broadleaf or three conifer palettes), snow on a conifer's tiers, u in [0, 1)
+ * (the gold woods make a conifer a mallorn when u < their share) and the tallest it may stand (its sprite's box). r:
+ * random draws for the shapes of the sets' own forms.
+ */
+function setTree(g, set, x, y, t, px, shadow, r) {
+  const W = WOODS[set] || WOODS.plain, form = t.conif ? W.conif : W.decid;
+  const fit = (f) => Math.min(t.h * f, t.maxH ?? Infinity);
+  if (form === "snag") return snagTree(g, x, y, fit(1), t.conif, r, px, shadow);
+  if (form === "juniper") return juniperTree(g, x, y, fit(t.conif ? 0.8 : 0.95), SLATE[t.pi % SLATE.length], r, px, shadow);
+  if (form === "mallorn" || (t.conif && t.u < (W.mallorns || 0))) return mallornTree(g, x, y, fit(t.conif ? 1 : 1.1), GOLD[t.pi % GOLD.length], r, px, shadow);
+  if (t.conif) return conifTree(g, x, y, fit(W.tall || 1), form[t.pi], px, shadow, t.snow || !!W.snow, W.bark?.[0]);
+  if (form === "bare") return bareTree(g, x, y, fit(1), r, px, shadow);
+  return decidTree(g, x, y, fit(1), form[t.pi], px, shadow, W);
+}
+
+/**
+ * Deciduous tree with its base at (x, y) and height h: trunk, a canopy of shaded lobes, highlight dabs. A set may give
+ * it rounder lobes, its own bark ([lit, shade]) and deeper shade under the crown.
+ */
+function decidTree(g, x, y, h, pal, px, shadow = true, { lobes = LOBES, bark = BARK, under = "rgba(10,25,5,.32)" } = {}) {
   if (shadow) softShadow(g, x + h * 0.24, y - h * 0.01, h * 0.42, h * 0.13, 0.34);
-  g.fillStyle = "#4a3622";
+  g.fillStyle = bark[0];
   g.fillRect(x - h * 0.035, y - h * 0.42, h * 0.07, h * 0.42);
-  g.fillStyle = "#2a1e12";
+  g.fillStyle = bark[1];
   g.fillRect(x + h * 0.005, y - h * 0.42, h * 0.03, h * 0.42);
   const r = h * 0.3, cx = x, cy = y - h * 0.64;
-  const lobes = [[-0.5, 0.18, 0.72], [0.52, 0.22, 0.7], [0.02, -0.42, 0.78], [-0.22, 0.4, 0.66], [0.28, 0.42, 0.64], [0, 0.02, 0.9]];
   const body = (grow) => {
     g.beginPath();
     for (const [dx, dy, f] of lobes) {
@@ -1706,7 +1844,7 @@ function decidTree(g, x, y, h, pal, px, shadow = true) {
   g.save();
   body(0);
   g.clip();
-  g.fillStyle = "rgba(10,25,5,.32)";
+  g.fillStyle = under;
   g.beginPath();
   g.ellipse(cx + r * 0.25, cy + r * 1.05, r * 1.1, r * 0.55, 0, 0, TAU);
   g.fill();
@@ -1724,9 +1862,9 @@ function decidTree(g, x, y, h, pal, px, shadow = true) {
 }
 
 /** Conifer with its base at (x, y) and height h: stacked two-tone tiers, optional snow on the tier tops. */
-function conifTree(g, x, y, h, pal, px, shadow = true, snow = false) {
+function conifTree(g, x, y, h, pal, px, shadow = true, snow = false, bark = "#3a2a1a") {
   if (shadow) softShadow(g, x + h * 0.26, y, h * 0.34, h * 0.1, 0.34);
-  g.fillStyle = "#3a2a1a";
+  g.fillStyle = bark;
   g.fillRect(x - h * 0.025, y - h * 0.16, h * 0.05, h * 0.16);
   const tiers = 3;
   for (let t = 0; t < tiers; t++) {
@@ -1778,7 +1916,219 @@ function conifTree(g, x, y, h, pal, px, shadow = true, snow = false) {
   }
 }
 
-function paintClump(g, upx, v, kind) {
+// A mallorn's crown: three shelves of leaf clusters, bottom to top: [height of the shelf (tree heights), the clusters'
+// places across it (tree heights from the trunk), their radius (tree heights), the shelf's lean to one side]. The
+// shelves lean to alternate sides, as layered boughs do, and each cluster varies a little in size and height per tree.
+const MALLORN_SHELVES = [
+  [0.46, [-0.15, 0, 0.15], 0.11, -0.03],
+  [0.63, [-0.13, 0.01, 0.14], 0.108, 0.03],
+  [0.8, [-0.09, 0.08], 0.105, -0.015],
+];
+
+/**
+ * A mallorn, the Golden Wood's own tree, with its base at (x, y) and height h: a tall, straight silver-grey trunk that
+ * forks into a broad crown of three layered shelves of gold leaf clusters, each cluster lit from the upper left and
+ * each shelf shaded underneath, over one dark mass of leaves, so the shelves read as a single crown.
+ */
+function mallornTree(g, x, y, h, pal, r, px, shadow = true) {
+  if (shadow) softShadow(g, x + h * 0.2, y, h * 0.32, h * 0.09, 0.32);
+  const tw = Math.max(h * 0.055, px * 1.3), top = y - h * 0.62;
+  poly(g, [[x - tw * 0.55, y], [x - tw * 0.32, top], [x + tw * 0.32, top], [x + tw * 0.55, y]]);
+  g.fillStyle = "#aab2ae";
+  g.fill();
+  poly(g, [[x + tw * 0.06, y], [x + tw * 0.04, top], [x + tw * 0.32, top], [x + tw * 0.55, y]]);
+  g.fillStyle = "#646d69";
+  g.fill();
+  if (h / px > 10) {
+    // The trunk forks under the crown: two limbs sweep up and out into the lowest shelf.
+    g.strokeStyle = "#8e9692";
+    g.lineWidth = Math.max(px, tw * 0.5);
+    g.beginPath();
+    for (const s of [-1, 1]) {
+      g.moveTo(x, y - h * 0.3);
+      g.quadraticCurveTo(x + s * h * 0.1, y - h * 0.34, x + s * h * 0.16, y - h * 0.46);
+    }
+    g.stroke();
+  }
+  g.fillStyle = pal.deep;
+  g.beginPath();
+  g.ellipse(x, y - h * 0.63, h * 0.27, h * 0.2, 0, 0, TAU);
+  g.fill();
+  const fine = h / px > 14, side = r() < 0.5 ? -1 : 1;
+  for (const [sy, places, cr, lean] of MALLORN_SHELVES) {
+    const yc = y - h * sy;
+    // Clusters: broad and flat, back (higher) to front.
+    const lumps = places.map((dx) => [x + (dx + lean * side) * h, yc + (r() - 0.5) * cr * h * 0.4, cr * h * (0.85 + r() * 0.25)]);
+    lumps.sort((p, q) => p[1] - q[1]);
+    const body = (grow) => {
+      g.beginPath();
+      for (const [lx, ly, lr] of lumps) {
+        g.moveTo(lx + lr * 1.35 + grow, ly);
+        g.ellipse(lx, ly, lr * 1.35 + grow, lr * 0.78 + grow, 0, 0, TAU);
+      }
+    };
+    body(px * 1.1);
+    g.fillStyle = pal.deep;
+    g.fill();
+    body(0);
+    if (!fine) {
+      const gr = g.createLinearGradient(x - h * 0.3, yc - cr * h, x + h * 0.2, yc + cr * h);
+      gr.addColorStop(0, pal.light);
+      gr.addColorStop(0.5, pal.mid);
+      gr.addColorStop(1, pal.dark);
+      g.fillStyle = gr;
+      g.fill();
+      continue;
+    }
+    g.fillStyle = pal.dark;
+    g.fill();
+    for (const [lx, ly, lr] of lumps) {
+      // Lit from the upper left: the light falls on the top of the shelf, the far edge dark.
+      const lit = lx < x + h * 0.06;
+      const gr = g.createRadialGradient(lx - lr * 0.55, ly - lr * 0.6, lr * 0.05, lx - lr * 0.2, ly - lr * 0.2, lr * 1.6);
+      gr.addColorStop(0, lit ? pal.hi : pal.light);
+      gr.addColorStop(0.4, lit ? pal.light : pal.mid);
+      gr.addColorStop(0.8, pal.mid);
+      gr.addColorStop(1, pal.dark);
+      g.fillStyle = gr;
+      g.beginPath();
+      g.ellipse(lx, ly, lr * 1.35, lr * 0.78, 0, 0, TAU);
+      g.fill();
+    }
+    // The shelf's shaded underside: the dark band between it and the shelf below.
+    g.save();
+    body(0);
+    g.clip();
+    g.fillStyle = "rgba(60,30,0,.42)";
+    g.beginPath();
+    g.ellipse(x + h * 0.03, yc + cr * h * 0.75, h * 0.36, cr * h * 0.45, 0, 0, TAU);
+    g.fill();
+    g.restore();
+  }
+}
+
+/** A bare broadleaf in winter with its base at (x, y) and height h: grey-brown limbs and twigs in a haze of finer ones. */
+function bareTree(g, x, y, h, r, px, shadow = true) {
+  if (shadow) softShadow(g, x + h * 0.22, y - h * 0.01, h * 0.36, h * 0.11, 0.28);
+  const cy = y - h * 0.62, cr = h * 0.3, fork = y - h * 0.4, lw = Math.max(px * 0.8, h * 0.045);
+  // The twigs too fine to draw: a soft grey-brown haze in the crown's shape, denser when the tree is small.
+  const ha = h / px < 12 ? 0.5 : 0.36;
+  g.save();
+  g.translate(x, cy);
+  g.scale(cr * 1.15, cr * 1.2);
+  const haze = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+  haze.addColorStop(0, `rgba(104,96,92,${ha})`);
+  haze.addColorStop(0.7, `rgba(104,96,92,${ha * 0.75})`);
+  haze.addColorStop(1, "rgba(104,96,92,0)");
+  g.fillStyle = haze;
+  g.beginPath();
+  g.arc(0, 0, 1, 0, TAU);
+  g.fill();
+  g.restore();
+  g.strokeStyle = "#5a524c";
+  g.lineWidth = lw * 1.3;
+  g.beginPath();
+  g.moveTo(x, y);
+  g.lineTo(x, fork);
+  g.stroke();
+  // Limbs spread up and out from the fork, each ending in two twigs.
+  const n = 4 + Math.floor(r() * 2), ends = [];
+  g.lineWidth = lw * 0.8;
+  g.beginPath();
+  for (let k = 0; k < n; k++) {
+    const a = -Math.PI / 2 + (k / (n - 1) - 0.5) * 2 + (r() - 0.5) * 0.3, len = cr * (0.85 + r() * 0.3);
+    const sx = x, sy = fork - r() * h * 0.1, ex = sx + Math.cos(a) * len, ey = sy + Math.sin(a) * len * 1.1;
+    g.moveTo(sx, sy);
+    g.quadraticCurveTo(sx + Math.cos(a) * len * 0.3, sy + Math.sin(a) * len * 0.75, ex, ey);
+    ends.push([ex, ey, a]);
+  }
+  g.stroke();
+  if (h / px < 12) return;
+  g.strokeStyle = "#7c746d";
+  g.lineWidth = Math.max(px * 0.6, h * 0.016);
+  g.beginPath();
+  for (const [ex, ey, a] of ends) {
+    for (const s of [-0.5, 0.5]) {
+      const b = a + s + (r() - 0.5) * 0.2, l = cr * (0.2 + r() * 0.12);
+      g.moveTo(ex, ey);
+      g.lineTo(ex + Math.cos(b) * l, ey + Math.sin(b) * l);
+    }
+  }
+  g.stroke();
+}
+
+/**
+ * A dead snag with its base at (x, y), at most h tall: a weathered grey or charred trunk snapped off at the top, inked,
+ * with a dead conifer's broken stubs or a dead broadleaf's forked, broken limbs.
+ */
+function snagTree(g, x, y, h, conif, r, px, shadow = true) {
+  const H = h * (conif ? 0.78 + r() * 0.22 : 0.64 + r() * 0.24), tw = Math.max(px * 1.7, h * 0.085);
+  const [lit, shade] = r() < 0.4 ? ["#5d5650", "#2a2522"] : ["#a39b92", "#5a534d"];
+  if (shadow) softShadow(g, x + H * 0.2, y, H * 0.26, H * 0.08, 0.34);
+  // Limbs first, so the trunk covers their roots, each an ink stroke under a stroke of the bark.
+  const limbs = [];
+  for (let k = 0, m = conif ? 3 + Math.floor(r() * 3) : 3; k < m; k++) {
+    const side = (k + (r() < 0.5 ? 0 : 1)) % 2 ? 1 : -1;
+    const yy = y - H * (conif ? 0.32 + (k / m) * 0.58 : k < 2 ? 0.58 + k * 0.14 : 0.94);
+    const len = H * (conif ? 0.07 + r() * 0.08 : k < 2 ? 0.26 + r() * 0.14 : 0.2 + r() * 0.08);
+    const a = conif ? 0.15 + r() * 0.5 : k < 2 ? -0.75 - r() * 0.4 : -1.25 - r() * 0.15; // stubs droop; limbs reach up
+    limbs.push([x, yy, x + side * Math.cos(a) * len, yy + Math.sin(a) * len]);
+  }
+  const lw = conif ? 0.75 : 1; // a conifer's stubs are thinner than a broadleaf's limbs
+  for (const [col, wd] of [[css(INK, 0.85), Math.max(px * 1.9, tw * 0.62 * lw)], [shade, Math.max(px * 1.1, tw * 0.4 * lw)]]) {
+    g.strokeStyle = col;
+    g.lineWidth = wd;
+    g.beginPath();
+    for (const [x0, y0, x1, y1] of limbs) {
+      g.moveTo(x0, y0);
+      g.lineTo(x1, y1);
+    }
+    g.stroke();
+  }
+  // The trunk: tapering, its top a jagged break; lit on the left.
+  const tip = y - H, jag = tw * (0.6 + r() * 0.8);
+  poly(g, [[x - tw * 0.55, y], [x - tw * 0.32, tip + jag * 0.4], [x - tw * 0.05, tip], [x + tw * 0.12, tip + jag], [x + tw * 0.32, tip + jag * 0.5], [x + tw * 0.55, y]]);
+  g.strokeStyle = css(INK, 0.85);
+  g.lineWidth = Math.max(px, tw * 0.22);
+  g.stroke();
+  g.fillStyle = lit;
+  g.fill();
+  poly(g, [[x + tw * 0.05, y], [x + tw * 0.05, tip + jag * 0.6], [x + tw * 0.32, tip + jag * 0.5], [x + tw * 0.55, y]]);
+  g.fillStyle = shade;
+  g.fill();
+}
+
+// A juniper's crown: lumps [dx, height of the lump's middle, radius] in tree heights, top first (painted back to front).
+const JUNIPER = [[0, 0.84, 0.13], [0.08, 0.7, 0.16], [-0.07, 0.68, 0.17], [0, 0.5, 0.24], [0.14, 0.42, 0.18], [-0.13, 0.4, 0.19]];
+
+/** A juniper with its base at (x, y) and height h: a short trunk and a dense, lumpy, rounded cone of a crown. */
+function juniperTree(g, x, y, h, pal, r, px, shadow = true) {
+  if (shadow) softShadow(g, x + h * 0.24, y, h * 0.34, h * 0.1, 0.32);
+  g.fillStyle = "#4b4038";
+  g.fillRect(x - h * 0.03, y - h * 0.24, h * 0.06, h * 0.24);
+  const lumps = JUNIPER.map(([dx, cy, lr]) => [x + (dx + (r() - 0.5) * 0.05) * h, y - cy * h, lr * h * (0.9 + r() * 0.2)]);
+  g.beginPath();
+  for (const [lx, ly, lr] of lumps) {
+    g.moveTo(lx + lr + px * 1.1, ly);
+    g.arc(lx, ly, lr + px * 1.1, 0, TAU);
+  }
+  g.fillStyle = pal.deep;
+  g.fill();
+  for (const [lx, ly, lr] of lumps) {
+    const gr = g.createRadialGradient(lx - lr * 0.4, ly - lr * 0.45, lr * 0.05, lx, ly, lr * 1.05);
+    gr.addColorStop(0, lx < x ? pal.hi : pal.light);
+    gr.addColorStop(0.45, lx < x ? pal.light : pal.mid);
+    gr.addColorStop(1, pal.dark);
+    g.fillStyle = gr;
+    g.beginPath();
+    g.arc(lx, ly, lr, 0, TAU);
+    g.fill();
+  }
+}
+
+/** A clump of 5-7 trees; arg `${kind}@${tree set}`. Every set keeps the clump's layout: only how its trees look changes. */
+function paintClump(g, upx, v, arg) {
+  const [kind, set] = arg.split("@");
   const r = rng(v * 7919 + kind.length * 131 + 7);
   const px = 1 / upx;
   const n = 5 + Math.floor(r() * 3);
@@ -1787,25 +2137,51 @@ function paintClump(g, upx, v, kind) {
     const ang = (k / n) * TAU + r() * 0.6;
     const rad = k === 0 ? 0 : 0.6 + r() * 0.4;
     const conif = kind.startsWith("conif") || (kind === "mixed" && r() < 0.5);
+    const y = Math.sin(ang) * 0.1 * rad;
     trees.push({
-      x: Math.cos(ang) * 0.3 * rad, y: Math.sin(ang) * 0.1 * rad, conif,
+      x: Math.cos(ang) * 0.3 * rad, y, conif, snow: kind === "conifsnow", maxH: 0.75 + y, // the box's top, less an outline
       h: conif ? 0.44 + r() * 0.14 : 0.36 + r() * 0.1,
-      pal: conif ? CONIF[Math.floor(r() * CONIF.length)] : DECID[Math.floor(r() * (kind === "mixed" ? 5 : 4))],
+      pi: Math.floor(r() * (conif ? CONIF.length : kind === "mixed" ? 5 : 4)),
     });
   }
   trees.sort((p, q) => p.y - q.y);
   softShadow(g, 0.14, 0.03, 0.46, 0.14, 0.3);
+  const shade = WOODS[set]?.shade;
+  if (shade) softShadow(g, 0.1, 0.02, 0.52, 0.17, shade);
   for (const t of trees) softShadow(g, t.x + t.h * 0.24, t.y, t.h * 0.36, t.h * 0.1, 0.22);
-  for (const t of trees) {
-    if (t.conif) conifTree(g, t.x, t.y, t.h, t.pal, px, false, kind === "conifsnow");
-    else decidTree(g, t.x, t.y, t.h, t.pal, px, false);
-  }
+  const r2 = rng(v * 7919 + kind.length * 131 + 8); // the set's own draws, after the layout's
+  for (const t of trees) setTree(g, set, t.x, t.y, { ...t, u: r2() }, px, false, r2);
 }
 
-function paintTree(g, upx, v, kind) {
-  const px = 1 / upx;
-  if (kind === "conif") conifTree(g, 0, 0, 0.5, CONIF[v % CONIF.length], px);
-  else decidTree(g, 0, 0, 0.44, DECID[v % 4], px);
+/** A single tree; arg `${kind}@${tree set}`, kind conif or decid. The gold woods make one conifer variant in three a mallorn. */
+function paintTree(g, upx, v, arg) {
+  const [kind, set] = arg.split("@");
+  const conif = kind === "conif";
+  const t = { conif, h: conif ? 0.5 : 0.44, pi: v % (conif ? CONIF.length : 4), u: ((v % 3) + 0.5) / 3, maxH: 0.58 };
+  setTree(g, set, 0, 0, t, 1 / upx, true, rng(v * 337 + 5));
+}
+
+// The dark woods' mist (ground art, under the trees): a few long, pale, low wisps across the forest floor.
+const MIST = C(COLOR.mithril);
+function paintMist(g, upx, v) {
+  const r = rng(v * 263 + 17);
+  hexClip(g, 0.96);
+  for (let k = 0, n = 3 + Math.floor(r() * 2); k < n; k++) {
+    const y = -0.3 + ((k + 0.3 + r() * 0.4) / n) * 0.9, half = 0.36 + r() * 0.24; // low in the hex, inside it
+    const x = (r() - 0.5) * (0.84 - half), th = 0.05 + r() * 0.035;
+    g.save();
+    g.translate(x, y);
+    g.scale(half, th);
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    gr.addColorStop(0, css(MIST, 0.6));
+    gr.addColorStop(0.55, css(MIST, 0.3));
+    gr.addColorStop(1, css(MIST, 0));
+    g.fillStyle = gr;
+    g.beginPath();
+    g.arc(0, 0, 1, 0, TAU);
+    g.fill();
+    g.restore();
+  }
 }
 
 // --- mountains ---------------------------------------------------------------------------------------------------
@@ -1844,9 +2220,12 @@ const ROCK = {
   snowheavy: { snowMore: 0.15 },
 };
 
-/** One massif: a main peak, sometimes a hazy shoulder behind and a low spur in front. Base centre at (0, 0). */
+/**
+ * One massif: a main peak, sometimes a hazy shoulder behind and a low spur in front. Base centre at (0, 0). arg
+ * `${style}|${rock palette}`, plus `|${tree set}` for a style with trees on its slopes.
+ */
 function paintMountain(g, upx, v, arg) {
-  const [style, palette] = arg.split("|"); // `${style}|${rock palette}`; later parts are not about the rock
+  const [style, palette, set] = arg.split("|");
   const base = MTN[style] || MTN.rock, rock = ROCK[palette] || {};
   const S = { ...base, ...rock, snow: base.snow && base.snow + (rock.snowMore || 0) };
   const r = rng(v * 104729 + style.length * 977 + 3);
@@ -1879,7 +2258,11 @@ function paintMountain(g, upx, v, arg) {
     const ts = [];
     for (let k = 0; k < n; k++) ts.push([(k / (n - 1) - 0.5) * 1.05 + (r() - 0.5) * 0.1, 0.03 + r() * 0.1, 0.17 + r() * 0.09]);
     ts.sort((p, q) => p[1] - q[1]);
-    for (const [tx, ty, th] of ts) conifTree(g, tx, ty, th, CONIF[Math.floor(r() * CONIF.length)], px, true, S.snow > 0 && r() < 0.4);
+    const r2 = rng(v * 104729 + style.length * 977 + 4); // the set's own draws, after the massif's
+    for (const [tx, ty, th] of ts) {
+      const pi = Math.floor(r() * CONIF.length), snow = S.snow > 0 && r() < 0.4;
+      setTree(g, set, tx, ty, { conif: true, h: th, pi, snow, u: r2() }, px, true, r2);
+    }
   }
 }
 

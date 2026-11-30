@@ -3,27 +3,37 @@
 // foreign land are always `common`) and is the same in both tongues and every Age. A mood is a palette for the tiles
 // (MOOD_TINT); for six moods, a rock for the mountains (rockPalette); a ground texture from the mid tier up
 // (moodTexture: terrain.js paints one of its base families, grass, canopy, sand, rock, snowrock, marsh and snow, as
-// the mood's own); and, for two moods, a field style for the cropland at every tier (fieldStyle). Later tasks add
-// woods and stamps.
+// the mood's own); for two moods, a field style for the cropland at every tier (fieldStyle); and, for nine moods, its
+// woods (treeSet: the tree set terrain.js paints every tree of the mood in, from forest clumps to the trees on wooded
+// hills and massifs; the rest grow plain woods). Later tasks add stamps.
 //
 //   common      the old-map warmth of plain country: a light sepia wash, nothing more.
 //   shire       the Shire: bright turf green, rounded and kept. Ground: turf. Fields: small, every lane a hedgerow.
+//               Woods: bright, rounder crowns in warm, light greens.
 //   mark        Rohan: pale straw-gold grass seas. Ground: long grass combed toward the north-east, gold-lit.
 //   darkwood    Mirkwood's cousins: deep, cold green, near black under the canopy. Ground: near-black dapples.
+//               Woods: dark, blue-black and deep in shade, the conifers taller; one more clump from the mid tier,
+//               and low mist on some of the forest floor up close.
 //   goldwood    Lothlorien: gold-leaved woods, warm light through them. Ground: gold and amber dapples.
+//               Woods: gold, mallorns (straight silver-grey trunks, broad layered gold crowns); evergreen cover keeps
+//               its conifers, gold-green, with a few mallorns among them.
 //   ash         Mordor: charcoal, slag and ash; the one mood that drains the land of colour. Rock: basalt, rust-lit.
-//               Ground: ash drifts and cinders over everything but snowy rock.
+//               Ground: ash drifts and cinders over everything but snowy rock. Woods: grey dead snags, half as many.
 //   stone       the Dwarf-realms: cool grey granite country. Rock: granite, blocky; hills with grey rocky facets.
 //               Ground: granite on bare rock.
 //   snow        Forochel and the high peaks: white drifts, a blue shadow. Rock: heavier snow; white hills.
-//               Ground: snowfields, snow on the canopy. Fields: white, the furrows showing through.
+//               Ground: snowfields, snow on the canopy. Fields: white, the furrows showing through. Woods: snow on
+//               the conifers' tiers; the broadleaves bare, grey-brown branches.
 //   saltmarsh   the salt flats: bleached pale, glaring. Ground: salt crust.
 //   sun         Harondor: sun-baked orange earth. Rock: sun-baked sandstone. Ground: warm rippled sand.
+//               Woods: dry, dusty olive crowns.
 //   downs       the Barrow-downs and Arnor's hills: bright green sward, short grass; chalk scars on the hills.
-//               Ground: turf.
+//               Ground: turf. Woods: bright, as the Shire's.
 //   whitestone  Gondor's hills: pale limestone, white as bone. Rock: limestone with white cliffs. Ground: limestone.
-//   wizard      Nan Curunir: cold slate-grey vale. Rock: slate. Ground: slate on rock and sand.
-//   haven       Lindon: silver-green, sea-washed. Ground: silver-lit canopy.
+//   wizard      Nan Curunir: cold slate-grey vale. Rock: slate. Ground: slate on rock and sand. Woods: slate, dark
+//               slate-green junipers.
+//   haven       Lindon: silver-green, sea-washed. Ground: silver-lit canopy. Woods: silver, pale trunks and
+//               silver-green crowns, like beech and birch.
 //   wild        the Wilderland: tussocked, tawny, unkept plains. Ground: tussocks and bare patches.
 import { MOOD_IDS } from "../../lore.js";
 import { mix, shade, desaturate, parseHex } from "../../color.js";
@@ -105,4 +115,15 @@ export function moodTexture(base, mood) {
 /** How a mood's cropland is drawn at every tier: the Shire's fields are hedged, Forochel's lie under snow. */
 export function fieldStyle(mood) {
   return mood === "shire" ? "hedged" : mood === "snow" ? "snow" : "plain";
+}
+
+// The woods each mood grows (terrain.js TREE_SETS paints each set); a mood not listed grows plain woods.
+const MOOD_WOODS = {
+  shire: "bright", downs: "bright", darkwood: "dark", goldwood: "gold", haven: "silver", snow: "snow", ash: "ash",
+  sun: "dry", wizard: "slate",
+};
+
+/** The tree set of `mood`'s woods (terrain.js TREE_SETS); plain for every other mood, an unknown one included. */
+export function treeSet(mood) {
+  return Object.hasOwn(MOOD_WOODS, mood) ? MOOD_WOODS[mood] : "plain";
 }
