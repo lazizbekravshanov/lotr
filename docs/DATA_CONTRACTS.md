@@ -811,8 +811,16 @@ Extensions live in `web/js/ext/<name>/index.js` and export `install(app)`; `ext/
 
 **The legendarium** (`js/lore.js`; see "legendarium.json").
 * `app.lore`: `ok`, `tongue`, `age`, `realms`, `setTongue(t)`, `setAge(a)`, `entry(kind, id)` (kinds `lands`, `places`,
-  `wonders`, `rivers`), `realm(id)`, `realmOfState(ref)`, `realmOfCity(city)`, `cityColor(city)`, `realName(obj)`,
-  `basisLabel(code)`, `aliases()`, `sig()`. `w.lore` is the same object for modules that only receive `w`.
+  `wonders`, `rivers`), `realm(id)`, `realmOfState(ref)`, `realmOfCity(city)`, `cityColor(city)`, `cultureOf(city)`,
+  `crestOf(city)`, `realName(obj)`, `basisLabel(code)`, `aliases()`, `sig()`. `w.lore` is the same object for modules
+  that only receive `w`.
+* `cultureOf(city)` is the culture whose plate the city's banner wears (`render/plates.js`): its place entry's
+  `culture` in the current Age, else its realm's, else `"common"`. A plate is art, not a name, so both tongues give
+  the same answer; without the file it is `"common"`. A culture that is not a non-empty string counts as absent, and
+  an unknown one wears the common plate.
+* `crestOf(city)` is the crest of a realm capital, `device-<realm.device>`, when the city is its realm's `capital`
+  (compared as strings) and the tongue is legend; otherwise, or when the realm has no `device`, it is null. The
+  banner shows the crest in place of usaciv's capital star once `icons.js` has that glyph.
 * The app emits `"lore"` `{tongue, age}` after each change, once names, colours, labels, the top-bar reports and the
   open panel are redrawn. An active mode is not left: an extension that copies names into structures of its own (the
   City View's model, the Advisors' rows) rebuilds them on this event and redraws in place, keeping the selection,

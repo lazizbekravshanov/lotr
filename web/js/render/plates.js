@@ -1,0 +1,276 @@
+// Banner plates by culture (spec section 7): each of the twelve cultures of legendarium.json cuts its cities' banners
+// in an outline and a metal of its own. render/banners.js lays a banner out with nameBox() and paints it.
+// Pure module: no DOM, so the self-test can import it.
+//
+// PLATES[culture] = {outline(ctx, x, y, w, h), inset: {l, r}, metal: [hi, mid, lo]}, plus two optional keys: `edge`,
+// a colour for the outline's edge line in place of the dark one, and `ring`, a second rim inside the first.
+import { COLOR, contrast } from "../theme.js";
+import { mix, parseHex } from "../color.js";
+
+/** The cultures of spec section 6.2, in its order. */
+export const CULTURES = ["gondor", "arnor", "rohan", "dale", "common", "hobbit", "haven", "wood", "dwarf", "shadow", "wizard", "snow"];
+
+// Every cut scales with the plate's height h, and the insets are worked out for the full layout's plate, FULL_H
+// tall, so the compact plate's cuts are shallower still. Text and small glyphs (the cap's figures, the star or
+// crest, the name, the growth figure) keep within TEXT_HALF of the plate's centre line, and an inset keeps that band
+// GAP clear of the rim at its end. The specialty medallion, CONTENT_H across, is a disc on the centre line.
+export const FULL_H = 22;
+export const CONTENT_H = 18;
+export const TEXT_HALF = 7;
+export const RIM = 1.6; // the metal rim, inside the outline
+export const RING = 0.05; // the wizard's: a groove and a second rim inside the first, as a share of h
+const GAP = 1;
+const BAND_TOP = FULL_H / 2 - TEXT_HALF; // how far the text band keeps from the top and the foot of a full plate
+const STRAIGHT = RIM + GAP; // the inset of an end that is not cut
+
+/** The inset of an end whose corners are rounded with radius r (px on a full plate), inside a rim t wide. */
+const rounded = (r, t = RIM) => (r <= BAND_TOP ? t : r - Math.sqrt((r - t) ** 2 - (r - BAND_TOP) ** 2)) + GAP;
+
+/**
+ * The inset of an end drawn out to a straight point `depth` long (a share of h): at the band's edge the cut is
+ * 2 * TEXT_HALF * depth deep, and the rim along a slanting cut is wider across than RIM.
+ */
+const pointed = (depth) => 2 * TEXT_HALF * depth + (RIM * Math.hypot(depth, 0.5)) / 0.5 + GAP;
+const both = (v) => ({ l: v, r: v });
+
+function rect(ctx, x, y, w, h) {
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + w, y);
+  ctx.lineTo(x + w, y + h);
+  ctx.lineTo(x, y + h);
+  ctx.closePath();
+}
+
+/** A rectangle with its corners rounded by [top left, top right, bottom right, bottom left] px. */
+function roundedRect(ctx, x, y, w, h, [tl, tr, br, bl]) {
+  ctx.beginPath();
+  ctx.moveTo(x + tl, y);
+  ctx.lineTo(x + w - tr, y);
+  if (tr) ctx.arc(x + w - tr, y + tr, tr, -Math.PI / 2, 0);
+  ctx.lineTo(x + w, y + h - br);
+  if (br) ctx.arc(x + w - br, y + h - br, br, 0, Math.PI / 2);
+  ctx.lineTo(x + bl, y + h);
+  if (bl) ctx.arc(x + bl, y + h - bl, bl, Math.PI / 2, Math.PI);
+  ctx.lineTo(x, y + tl);
+  if (tl) ctx.arc(x + tl, y + tl, tl, Math.PI, Math.PI * 1.5);
+  ctx.closePath();
+}
+
+// The cuts, each as a share of h.
+const CHAMFER = 0.2; // arnor: corners cut off at 45 degrees
+const TAIL = 0.32; // rohan: how deep the swallow-tail cuts into the right end
+const PEG = 0.16; // dale: the radius of the round peg through each end of the plank...
+const PLANK = 0.08; // ...and of the plank's softened corners
+const NOTCH = 0.22; // common: each corner notched by a quarter circle
+const FOOT = 0.06; // haven: the corners of its square foot (the top is arched, with radius h / 2)
+const LEAF = 0.55; // wood: the length of each leaf-pointed end...
+const LEAF_BOW = [0.5, 0.15]; // ...whose sides bow out through a control point this far along it and down
+const POINT = 0.27; // dwarf: how far each end is drawn out to a point
+// shadow: the torn right edge, as [in from the end, down] points
+const TORN = [[0, 0], [0.2, 0.3], [0.05, 0.52], [0.24, 0.78], [0, 1]];
+const WALL = 0.3; // wizard: the round corners of its ring-wall
+const SNOW_TOP = 0.12; // snow: its top corners...
+const SCALLOP = [0.6, 0.08]; // ...and the scallops hanging from its foot: how wide and how deep
+
+export const PLATES = {
+  // Straight, square corners.
+  gondor: {
+    outline: rect,
+    inset: both(STRAIGHT),
+    metal: ["#f2f0e8", "#c9d6dc", "#6b7078"],
+  },
+  // Chamfered corners. Across a 45-degree cut the rim is RIM * sqrt 2 wide.
+  arnor: {
+    outline(ctx, x, y, w, h) {
+      const c = CHAMFER * h;
+      ctx.beginPath();
+      ctx.moveTo(x + c, y);
+      ctx.lineTo(x + w - c, y);
+      ctx.lineTo(x + w, y + c);
+      ctx.lineTo(x + w, y + h - c);
+      ctx.lineTo(x + w - c, y + h);
+      ctx.lineTo(x + c, y + h);
+      ctx.lineTo(x, y + h - c);
+      ctx.lineTo(x, y + c);
+      ctx.closePath();
+    },
+    inset: both(Math.max(RIM, CHAMFER * FULL_H + RIM * Math.SQRT2 - BAND_TOP) + GAP),
+    metal: ["#d9dce6", "#8d93a8", "#3c4150"],
+  },
+  // A swallow-tail at the right end. Its notch meets the centre line, so the whole cut and the rim inside its apex
+  // count.
+  rohan: {
+    outline(ctx, x, y, w, h) {
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + w, y);
+      ctx.lineTo(x + w - TAIL * h, y + h / 2);
+      ctx.lineTo(x + w, y + h);
+      ctx.lineTo(x, y + h);
+      ctx.closePath();
+    },
+    inset: { l: STRAIGHT, r: TAIL * FULL_H + (RIM * Math.hypot(TAIL, 0.5)) / 0.5 + GAP },
+    metal: ["#ecd08e", "#c8a252", "#6b5326"],
+  },
+  // A plank with a round peg through each end. The name box starts where the plank does.
+  dale: {
+    outline(ctx, x, y, w, h) {
+      const p = PEG * h, r = PLANK * h, m = y + h / 2;
+      ctx.beginPath();
+      ctx.moveTo(x + p + r, y);
+      ctx.lineTo(x + w - p - r, y);
+      ctx.arc(x + w - p - r, y + r, r, -Math.PI / 2, 0);
+      ctx.lineTo(x + w - p, m - p);
+      ctx.arc(x + w - p, m, p, -Math.PI / 2, Math.PI / 2);
+      ctx.lineTo(x + w - p, y + h - r);
+      ctx.arc(x + w - p - r, y + h - r, r, 0, Math.PI / 2);
+      ctx.lineTo(x + p + r, y + h);
+      ctx.arc(x + p + r, y + h - r, r, Math.PI / 2, Math.PI);
+      ctx.lineTo(x + p, m + p);
+      ctx.arc(x + p, m, p, Math.PI / 2, Math.PI * 1.5);
+      ctx.lineTo(x + p, y + r);
+      ctx.arc(x + p + r, y + r, r, Math.PI, Math.PI * 1.5);
+      ctx.closePath();
+    },
+    inset: both(PEG * FULL_H + rounded(PLANK * FULL_H)),
+    metal: ["#e2c79a", "#a7773f", "#4a3014"],
+  },
+  // Each corner notched by a quarter circle; the rim follows the notch NOTCH * h + RIM from the corner.
+  common: {
+    outline(ctx, x, y, w, h) {
+      const n = NOTCH * h;
+      ctx.beginPath();
+      ctx.moveTo(x + n, y);
+      ctx.lineTo(x + w - n, y);
+      ctx.arc(x + w, y, n, Math.PI, Math.PI / 2, true);
+      ctx.lineTo(x + w, y + h - n);
+      ctx.arc(x + w, y + h, n, -Math.PI / 2, -Math.PI, true);
+      ctx.lineTo(x + n, y + h);
+      ctx.arc(x, y + h, n, 0, -Math.PI / 2, true);
+      ctx.lineTo(x, y + n);
+      ctx.arc(x, y, n, Math.PI / 2, 0, true);
+      ctx.closePath();
+    },
+    inset: both(Math.max(RIM, Math.sqrt(Math.max(0, (NOTCH * FULL_H + RIM) ** 2 - BAND_TOP ** 2))) + GAP),
+    metal: ["#ecd08e", "#b08a3e", "#4a3a1a"],
+  },
+  // A round sign-board: both ends are half circles.
+  hobbit: {
+    outline: (ctx, x, y, w, h) => roundedRect(ctx, x, y, w, h, [h / 2, h / 2, h / 2, h / 2]),
+    inset: both(rounded(FULL_H / 2)),
+    metal: ["#f0d264", "#6f9a3a", "#2c3a14"],
+  },
+  // An arched top on a square foot.
+  haven: {
+    outline: (ctx, x, y, w, h) => roundedRect(ctx, x, y, w, h, [h / 2, h / 2, FOOT * h, FOOT * h]),
+    inset: both(rounded(FULL_H / 2)),
+    metal: ["#eef4fa", "#9cb8d4", "#2f5d8c"],
+  },
+  // Pointed leaf ends. Their sides bow outward from a straight point as long, so that point's inset covers them.
+  wood: {
+    outline(ctx, x, y, w, h) {
+      const l = LEAF * h, bx = LEAF_BOW[0] * l, by = LEAF_BOW[1] * h, m = y + h / 2;
+      ctx.beginPath();
+      ctx.moveTo(x + l, y);
+      ctx.lineTo(x + w - l, y);
+      ctx.quadraticCurveTo(x + w - l + bx, y + by, x + w, m);
+      ctx.quadraticCurveTo(x + w - l + bx, y + h - by, x + w - l, y + h);
+      ctx.lineTo(x + l, y + h);
+      ctx.quadraticCurveTo(x + l - bx, y + h - by, x, m);
+      ctx.quadraticCurveTo(x + l - bx, y + by, x + l, y);
+      ctx.closePath();
+    },
+    inset: both(pointed(LEAF)),
+    metal: ["#f6eec2", "#c9a227", "#5e4a12"],
+  },
+  // Both ends drawn out to a straight point: a long hexagon.
+  dwarf: {
+    outline(ctx, x, y, w, h) {
+      const p = POINT * h, m = y + h / 2;
+      ctx.beginPath();
+      ctx.moveTo(x + p, y);
+      ctx.lineTo(x + w - p, y);
+      ctx.lineTo(x + w, m);
+      ctx.lineTo(x + w - p, y + h);
+      ctx.lineTo(x + p, y + h);
+      ctx.lineTo(x, m);
+      ctx.closePath();
+    },
+    inset: both(pointed(POINT)),
+    metal: ["#f0c08a", "#c98a4b", "#5a3518"],
+  },
+  // A torn right edge with a red rim. Every tear opens at 60 degrees or more, so the rim reaches at most 2 * RIM in
+  // from the deepest one.
+  shadow: {
+    outline(ctx, x, y, w, h) {
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      for (const [dx, dy] of TORN) ctx.lineTo(x + w - dx * h, y + dy * h);
+      ctx.lineTo(x, y + h);
+      ctx.closePath();
+    },
+    inset: { l: STRAIGHT, r: Math.max(...TORN.map(([dx]) => dx)) * FULL_H + 2 * RIM + GAP },
+    metal: ["#8a8d94", "#4a4d55", "#1a1414"],
+    edge: COLOR.rubric,
+  },
+  // A double rim, like a ring-wall, with round corners.
+  wizard: {
+    outline: (ctx, x, y, w, h) => roundedRect(ctx, x, y, w, h, [WALL * h, WALL * h, WALL * h, WALL * h]),
+    inset: both(rounded(WALL * FULL_H, RIM + RING * FULL_H)),
+    metal: ["#f5f5f0", "#a9acb0", "#4a4d52"],
+    ring: true,
+  },
+  // A scalloped foot, hanging below the plate, so the name box keeps the plate's full height.
+  snow: {
+    outline(ctx, x, y, w, h) {
+      const r = SNOW_TOP * h, n = Math.max(2, Math.round(w / (SCALLOP[0] * h))), step = w / n;
+      const hang = y + h + 2 * SCALLOP[1] * h; // a quadratic's control point twice as deep as the curve
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.arc(x + w - r, y + r, r, -Math.PI / 2, 0);
+      ctx.lineTo(x + w, y + h);
+      for (let i = n - 1; i >= 0; i--) ctx.quadraticCurveTo(x + (i + 0.5) * step, hang, x + i * step, y + h);
+      ctx.lineTo(x, y + r);
+      ctx.arc(x + r, y + r, r, Math.PI, Math.PI * 1.5);
+      ctx.closePath();
+    },
+    inset: both(rounded(SNOW_TOP * FULL_H)),
+    metal: ["#f4f8fa", "#b8d4e3", "#4e7a93"],
+  },
+};
+
+/** The plate of a culture; an unknown culture, or none, wears the common plate. */
+export const plateFor = (culture) => (Object.hasOwn(PLATES, culture) ? PLATES[culture] : PLATES.common);
+
+/** Lays a plate out around contentW px of content: the plate's width, and where the content starts and ends on it. */
+export function nameBox(contentW, culture) {
+  const { inset } = plateFor(culture);
+  const plateW = Math.ceil(inset.l + contentW + inset.r);
+  return { plateW, x0: inset.l, x1: plateW - inset.r };
+}
+
+// --- inks -----------------------------------------------------------------------------------------------------------
+
+const STEPS = 20; // fieldFor darkens in twentieths of the way to night
+const NIGHT = parseHex(COLOR.night);
+const hex = (rgb) => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
+const ratio = (ink, rgb) => contrast(ink, hex(rgb));
+
+/** Does text in ink ("#rrggbb") read on rgb, at 4.5:1 or more (WCAG AA)? */
+export const reads = (ink, rgb) => ratio(ink, rgb) >= 4.5;
+
+/** The name ink for a field: iron-gall or bone, whichever contrasts more. */
+export function nameInk(rgb) {
+  return ratio(COLOR.ironGall, rgb) >= ratio(COLOR.bone, rgb) ? COLOR.ironGall : COLOR.bone;
+}
+
+/** The field colour for rgb: rgb itself, or darkened step by step toward night until a name ink reaches 4.5:1. */
+export function fieldFor(rgb) {
+  for (let k = 0; k < STEPS; k++) {
+    const c = mix(rgb, NIGHT, k / STEPS).map(Math.round);
+    if (reads(nameInk(c), c)) return c;
+  }
+  return [...NIGHT];
+}
