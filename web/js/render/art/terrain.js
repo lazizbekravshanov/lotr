@@ -23,7 +23,8 @@
 //     what drawTerrainGlyphs would draw for cell i, planned without painting a sprite (tests and tools)
 //   RELIEF_KINDS   the sprites that draw relief ("mtn", "mesa", "hill")
 //   ROCK_STYLES    the massif styles; a massif's arg is `${style}|${rock palette}` (moods.js rockPalette), and
-//                  `${style}|${rock palette}|${tree set}` for the styles with trees on their slopes (green, greensnow)
+//                  `${style}|${rock palette}|${tree set}` for the styles with trees on their slopes (green, greensnow;
+//                  the set is plain at the far tier)
 //   TREE_SETS      the tree sets, each mood's woods (moods.js treeSet); a clump's or a single tree's arg is
 //                  `${kind}@${set}`, kind decid, conif, mixed or conifsnow
 //   BASE_FAMILIES  the texture families of plain country (grass, canopy, sand, rock, snowrock, marsh, snow)
@@ -76,7 +77,8 @@
 //   snags; dry is dusty olive; slate is dark slate-green junipers. A set changes how the trees look, never where they
 //   stand, but for two moods' flat forests: the dark woods have one more clump from the mid tier and, up close,
 //   pale low mist on the floor of about 30% of their forest cells; the ash-lands have half the clumps (at least one).
-//   The far tier keeps 3 variants of each clump and single tree.
+//   The far tier keeps 3 variants of each clump and single tree, and its massifs keep plain trees: there they are a
+//   few pixels wide, and the tint carries the mood.
 //   Sprites are never mirrored: the light always comes from the upper left, so variety comes from variants,
 //   jitter, scale and composition instead.
 //   LOD: far = texture, fields, mountains, hills and one clump per forest; mid = + marsh, suburbs, sparse scrub;
@@ -1392,8 +1394,9 @@ function planCell(env, i) {
 
 /**
  * Mountains and peaks: 1–3 massifs per cell (jittered, rescaled), bridges toward mountain neighbours, foothills.
- * The massif's arg is `${style}|${rock palette}` (the mood's rock), plus `|${tree set}` for the styles with trees (the
- * mood's woods); the far tier keeps 4 variants per arg.
+ * The massif's arg is `${style}|${rock palette}` (the mood's rock), plus `|${tree set}` for the styles with trees: the
+ * mood's woods from the mid tier up, plain at the far tier, where those trees are a few pixels wide and the tint
+ * carries the mood. The far tier keeps 4 variants per arg.
  */
 function planMountains(c) {
   const { w, i, h, vary, variant, up, cv, elev, desert, isForest, snowy, near, city, lod, mood, set, bridges } = c;
@@ -1406,7 +1409,7 @@ function planMountains(c) {
     if (h(6) < 0.5) up("mesa", "butte", variant(7, NV_MESA), jx + (h(8) < 0.5 ? -0.62 : 0.64), 0.52 + (h(9) - 0.5) * 0.1, 0.62 + h(10) * 0.2);
   } else {
     const style = mtnStyle(c, plateau);
-    const arg = `${style}|${rockPalette(style, mood)}${MTN[style].trees ? `|${set}` : ""}`;
+    const arg = `${style}|${rockPalette(style, mood)}${MTN[style].trees ? `|${lod === "far" ? "plain" : set}` : ""}`;
     const basin = desert && !snowy && inGreatBasin(w, i);
     const jx = (h(1) - 0.5) * 0.5, jy = (h(2) - 0.5) * 0.22;
     // Great Basin ranges vary more in size and line up north–south; elsewhere massifs cluster side by side.

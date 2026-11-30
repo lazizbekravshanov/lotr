@@ -14,6 +14,7 @@ import { DEFAULT_TABLES, OCEAN_DEEP, SEA_SHELF, SEA_COAST, SEA_LAKE, resolveTabl
 import { LAKE_RGB, SEA_MIST } from "../js/render/art/water.js";
 import { COLOR } from "../js/theme.js";
 import { mix, parseHex } from "../js/color.js";
+import { lodFor } from "../js/render/art/lod.js";
 
 // A 3x2 world: cells 0, 1 → state 0; 2 water; 3, 4 → state 1; 5 foreign land.
 function fixture(extra = {}) {
@@ -426,11 +427,14 @@ export const cases = [
 
   ["woods: every tree takes its mood's set", (assert) => {
     // Flat-forest clumps and single trees, scattered trees, clumps on hill tops, wooded hills, foothills and the
-    // trees inside wooded massifs (the styles with trees: their arg gains `|${set}`, other styles' does not).
+    // trees inside wooded massifs (the styles with trees: their arg gains `|${set}`, other styles' does not). One
+    // exception (ruling T7-1): at the far tier a massif's trees are a few pixels wide, so massifs keep plain trees
+    // there and the tint carries the mood (ruling 8); from the mid tier up they take the mood's set.
     for (const id of [null, ...MOOD_IDS]) {
       const w = woodsWorld(id), set = id ? treeSet(id) : "plain";
       const wrong = [], seen = new Set();
       for (const Rpx of [8, 14, 28, 60]) {
+        const massifSet = lodFor(Rpx) === "far" ? "plain" : set;
         for (let i = 0; i < w.grid.size; i++) {
           const row = Math.floor(i / 11);
           for (const st of planStamps(w, i, { Rpx })) {
@@ -441,7 +445,7 @@ export const cases = [
             } else if (st.name === "mtn") {
               const [style, , s, ...more] = st.arg.split("|");
               const trees = style === "green" || style === "greensnow";
-              if ((trees ? s !== set : s !== undefined) || more.length) wrong.push(`cell ${i} at R ${Rpx}px: mtn ${st.arg}`);
+              if ((trees ? s !== massifSet : s !== undefined) || more.length) wrong.push(`cell ${i} at R ${Rpx}px: mtn ${st.arg}`);
               seen.add(`${style} ${row}`);
             }
           }
