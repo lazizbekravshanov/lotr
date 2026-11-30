@@ -1,11 +1,18 @@
 """The launch: the site's name and address (web/js/site.js) and the head of index.html that repeats them."""
 
+import json
 import re
+import shutil
+import subprocess
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
 
 WEB = Path(__file__).resolve().parent.parent / "web"
+# A same-origin path that starts at the root: it would escape the /lotr/ prefix the site is served under.
+ABSOLUTE = re.compile(
+    r"""(?:\bfetch\(\s*|\bimport\(\s*|\bfrom\s+|\bnew URL\(\s*|\b(?:src|href|action|poster)\s*=\s*|\burl\(\s*)["']?/(?!/)"""
+)
 MARKS = re.compile(r"Tolkien|Middle.?earth|Hobbit|Lord of the Rings|Silmarillion|Rings of Power|\bLOTR\b", re.I)
 
 
@@ -60,7 +67,7 @@ class SiteAndHead(unittest.TestCase):
     def test_site_values(self):
         s = site()
         self.assertEqual(s["name"], "The Reunited States")
-        self.assertRegex(s["url"], r"^https://[^/\s]+/(\S*/)?$")
+        self.assertEqual(s["url"], "https://lazizbek.us/lotr/")
         self.assertEqual(s["source"], "https://github.com/lazizbekravshanov/lotr")
         self.assertEqual(s["upstream"], "https://karpathy.ai/usaciv")
 
@@ -122,6 +129,80 @@ class SiteAndHead(unittest.TestCase):
         src = (WEB / "dev" / "trailer" / "storyboard.js").read_text()
         self.assertNotIn("karpathy.ai", src)
         self.assertRegex(src, r'import \{[^}]*\bsiteHost\b[^}]*\} from "\.\./\.\./js/site\.js"')
+
+
+class Subpath(unittest.TestCase):
+    """The site is served at https://lazizbek.us/lotr, with or without the trailing slash."""
+
+    def _first_in_head(self):
+        text = (WEB / "index.html").read_text()
+        m = re.search(r"<head>\s*<script>(.*?)</script>", text, re.S)
+        self.assertIsNotNone(m, "the first element in <head> must be a bare <script>")
+        return text, m
+
+    def test_base_script_comes_first(self):
+        text, m = self._first_in_head()
+        self.assertLess(len(m.group(1).encode()), 300)
+        self.assertNotIn("document.write", m.group(1))
+        charset = text.index('<meta charset="utf-8">') + len('<meta charset="utf-8">')
+        self.assertGreater(charset, m.end())
+        self.assertLessEqual(len(text[:charset].encode()), 1024)
+
+    def test_base_script_adds_only_a_missing_slash(self):
+        if shutil.which("node") is None:
+            self.skipTest("node is not on the PATH")
+        script = self._first_in_head()[1].group(1)
+        expected = {
+            "/": None,
+            "/lotr/": None,
+            "/lotr": "/lotr/",
+            "/a/b": "/a/b/",
+            "/index.html": None,
+            "/lotr/index.html": None,
+            "/dev/apptest.html": None,
+        }
+        harness = (
+            "const out = {};\n"
+            "for (const pathname of %s) {\n"
+            "  const added = [];\n"
+            "  const location = { pathname };\n"
+            "  const document = { createElement: (tag) => ({ tag }), head: { appendChild: (el) => added.push(el) } };\n"
+            "  new Function('location', 'document', %s)(location, document);\n"
+            "  out[pathname] = added;\n"
+            "}\n"
+            "console.log(JSON.stringify(out));\n"
+        ) % (json.dumps(list(expected)), json.dumps(script))
+        run = subprocess.run(["node", "-e", harness], capture_output=True, text=True, timeout=30)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        got = json.loads(run.stdout)
+        for pathname, base in expected.items():
+            if base is None:
+                self.assertEqual(got[pathname], [], pathname)
+            else:
+                self.assertEqual(got[pathname], [{"tag": "base", "href": base}], pathname)
+
+    def test_absolute_path_detector(self):
+        found = [
+            'fetch("/data/x.json")', 'import("/js/a.js")', 'from "/js/a.js"', 'src="/a.js"', 'href="/css/a.css"',
+            "url(/img.png)", 'url("/img.png")', 'new URL("/a", x)',
+        ]
+        clean = [
+            "url(//cdn.example/a)", 'href="https://x.example/"', 'fetch("data/x.json")', 'href="#"', 'b.href = p + "/"',
+        ]
+        for line in found:
+            self.assertIsNotNone(ABSOLUTE.search(line), line)
+        for line in clean:
+            self.assertIsNone(ABSOLUTE.search(line), line)
+
+    def test_no_absolute_same_origin_paths(self):
+        hits = []
+        for path in sorted(WEB.rglob("*")):
+            if path.suffix not in (".html", ".js", ".css") or not path.is_file():
+                continue
+            for n, line in enumerate(path.read_text().splitlines(), 1):
+                if ABSOLUTE.search(line):
+                    hits.append("%s:%d: %s" % (path.relative_to(WEB), n, line.strip()[:100]))
+        self.assertEqual(hits, [], "root-relative paths escape the /lotr/ prefix:\n" + "\n".join(hits))
 
 
 if __name__ == "__main__":

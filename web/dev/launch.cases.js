@@ -7,6 +7,8 @@ export const cases = [
     assert.equal(siteHost("https://www.example.org/maps/index.html"), "example.org/maps");
     assert.equal(siteHost("https://reunited-states.example/"), "reunited-states.example");
     assert.equal(siteHost("https://github.com/lazizbekravshanov/lotr"), "github.com/lazizbekravshanov/lotr");
+    assert.equal(siteHost("https://lazizbek.us/lotr/"), "lazizbek.us/lotr");
+    assert.equal(siteHost("https://example.org/myindex.html"), "example.org/myindex.html");
     assert.equal(siteHost(""), "");
     assert.equal(siteHost("not a url"), "");
     assert.equal(siteHost(), siteHost(SITE.url));
