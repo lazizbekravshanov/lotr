@@ -4,7 +4,7 @@
 // Pure logic: no DOM, so the same cases run in a browser (dev/selftest.html) and under node (node web/dev/selftest.mjs).
 // Each case is [name, fn(assert)]; assert(cond, msg) and assert.equal(a, b, msg) (deep, by JSON).
 import {
-  planStamps, RELIEF_KINDS, ROCK_STYLES, BASE_FAMILIES, TEXTURE_FAMILIES, textureOf, fieldGroups, TREE_SETS,
+  planStamps, RELIEF_KINDS, ROCK_STYLES, BASE_FAMILIES, TEXTURE_FAMILIES, textureOf, fieldGroups, TREE_SETS, tileDpr,
 } from "../js/render/art/terrain.js";
 import { createLore, MOOD_IDS } from "../js/lore.js";
 import {
@@ -848,6 +848,25 @@ export const cases = [
       assert.equal(perched.slice(0, 3), [], `${id}: a ${name} on a butte`);
       assert(raised > 0, `${id}: the other hills raise ${raised}`);
     }
+  }],
+
+  ["pattern tiles are keyed by the screen's own DPR at every zoom", (assert) => {
+    // A canvas keeps its transform in float32, so the device scale terrain.js reads back is DPR × zoom rounded to
+    // float32, and dividing by the zoom gives 1.9999999… for a DPR of 2, a little different at every zoom. The pattern
+    // tiles are cached by that number, so each zoom painted a new set. tileDpr gives back the DPR itself.
+    const wrong = [];
+    let noisy = 0;
+    for (const dpr of [1, 1.5, 2, 2.625, 3]) {
+      for (let k = 0; k < 300; k++) {
+        const s = 0.03 * 1.022 ** k * (1 + (k % 7) / 97); // css px per km, from the whole country to deep in
+        const dev = Math.fround(dpr * s);
+        if (dev / s !== dpr) noisy++;
+        if (tileDpr(dev, s) !== dpr) wrong.push([dpr, s, tileDpr(dev, s)]);
+      }
+    }
+    assert(noisy > 500, `float32 rounding moves the plain quotient at ${noisy} of 1500 zooms`);
+    assert.equal(wrong.slice(0, 3), [], `${wrong.length} of 1500 zooms give back another DPR`);
+    assert.equal(tileDpr(0, 0.4), 1, "no transform reads as DPR 1");
   }],
 ];
 

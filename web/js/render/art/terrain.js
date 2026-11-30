@@ -21,6 +21,8 @@
 //
 //   planStamps(w, i, {Rpx = 28, lod, bridges = true}) → [{name, arg, v, x, y, k, z, layer}]
 //     what drawTerrainGlyphs would draw for cell i, planned without painting a sprite (tests and tools)
+//   tileDpr(dev, s) → number   the DPR the pattern tiles are painted at and cached by: dev / s (device px per km over
+//     css px per km) snapped to 1/1024, since a canvas transform is float32 and the plain quotient shifts with the zoom
 //   SPRITE_BOXES   each sprite's box by name ({x0, y0, x1, y1}, R units around its anchor): a stamp's sprite is cached
 //                  as `terrain:${name}:${arg}:${v}` in one canvas of ceil((x1 - x0) × upx) × ceil((y1 - y0) × upx)
 //                  device px, upx = bucketPx(Rpx × dpr, {min: 6, max: 256}) (sprites.js)
@@ -162,7 +164,7 @@ export function drawTerrainGlyphs(ctx, cells, w, { Rpx, s, lod, bridges } = {}) 
   Rpx = Rpx ?? R * s;
   lod = lod ?? lodFor(Rpx);
   const dev = deviceScale(ctx); // device px per km
-  const dpr = dev / s || 1;
+  const dpr = tileDpr(dev, s);
   const upx = bucketPx(R * dev, { min: 6, max: 256 });
   ctx.save();
   drawTextures(ctx, cells, w, s, dpr, lod, Rpx);
@@ -198,6 +200,16 @@ export function drawTerrainGlyphs(ctx, cells, w, { Rpx, s, lod, bridges } = {}) 
     }
   }
   ctx.restore();
+}
+
+/**
+ * The DPR the pattern tiles (textures and fields) are painted at and cached by, from the context's device scale `dev`
+ * (device px per km) and the zoom `s` (css px per km). A canvas keeps its transform in float32, so dev / s comes back
+ * as 1.9999999… for a DPR of 2, a little different at every zoom, and each zoom would cache a set of tiles of its own.
+ * Snapped to 1/1024, every zoom shares one set.
+ */
+export function tileDpr(dev, s) {
+  return Math.round((dev / s) * 1024) / 1024 || 1;
 }
 
 /**

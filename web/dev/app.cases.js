@@ -380,4 +380,39 @@ cases.push(
     assert(keys[0] > keys[1], `the moods must be on the map: ${msg}`);
     assert(moods.px <= LIMIT, `over ${mpx(LIMIT)}: ${msg}`);
   }],
+
+  ["the sprite warm-up waits for the extensions", async (assert) => {
+    // main.js paints the next zoom's sprites in idle time after a frame. That work must not hold up the extensions'
+    // install, so it starts only once they have settled, installed or failed. A fresh copy of the site is watched from
+    // the moment it publishes window.__app, before its first frame: no warm-up strip (app.perf.warm) may end before
+    // app.extensions is set.
+    const frame = document.createElement("iframe");
+    frame.title = "The site, watched from its start";
+    document.body.appendChild(frame);
+    try {
+      frame.src = new URL(`../index.html?warmup=${Date.now()}`, import.meta.url).href;
+      const app = await new Promise((resolve, reject) => {
+        const t0 = performance.now();
+        const poll = () => {
+          const a = frame.contentWindow?.__app;
+          if (a?.perf) resolve(a);
+          else if (performance.now() - t0 > 30000) reject(new Error("the site did not start"));
+          else setTimeout(poll, 0);
+        };
+        poll();
+      });
+      let early = app.perf.warm.length && !app.extensions ? "before the case could watch" : null;
+      const push = app.perf.warm.push;
+      app.perf.warm.push = function (...ms) {
+        if (!app.extensions && !early) early = `strip ${this.length + 1}`;
+        return push.apply(this, ms);
+      };
+      await until(() => app.extensions, "the extensions", 30000);
+      // A page in a background tab draws no frames, so its warm-up never starts; a visible one's does.
+      if (!frame.contentDocument.hidden) await until(() => app.perf.warm.length > 0, "the warm-up", 10000);
+      assert.equal(early, null, "a warm-up strip ended before the extensions settled");
+    } finally {
+      frame.remove();
+    }
+  }],
 );
