@@ -4,7 +4,7 @@ import { createLore } from "./lore.js";
 import { fontsReady } from "./theme.js";
 import * as mapRender from "./render/map.js";
 import { drawBanners } from "./render/banners.js";
-import { renderTopbar } from "./ui/topbar.js";
+import { renderTopbar, renderBrand } from "./ui/topbar.js";
 import { showCellTooltip, showCityTooltip, showHtmlTooltip, hideTooltip } from "./ui/tooltip.js";
 import { initLensDock, formatLensValue, lensValueAt } from "./ui/lenses.js";
 import { openCityPanel, closeCityPanel } from "./ui/cityPanel.js";
@@ -768,6 +768,7 @@ async function main() {
     relabelStates(w);
     search.rebuild?.();
     renderTopbar(nation);
+    renderBrand(lore);
     reports.invalidate();
     refreshPanel();
     // Extensions that copy names into structures of their own (the City View, the Advisors) refresh on this event.
@@ -784,11 +785,11 @@ async function main() {
     if (b) b.innerHTML = html;
     return b;
   };
-  setBtn("btn-share", `${icon("share", "🔗", { size: 15 })}<span class="lbl">Share</span>`);
-  setBtn("btn-help", icon("help", "?", { size: 15 }));
-  setBtn("btn-pedia", `${icon("pedia", "📖", { size: 16 })}<span class="lbl">Almanac</span>`);
+  setBtn("btn-share", `${icon("share", { size: 15 })}<span class="lbl">Share</span>`);
+  setBtn("btn-help", icon("help", { size: 15 }));
+  setBtn("btn-pedia", `${icon("pedia", { size: 16 })}<span class="lbl">Almanac</span>`);
   const searchIc = document.querySelector(".search-ic");
-  if (searchIc) searchIc.innerHTML = icon("search", "🔍", { size: 14 });
+  if (searchIc) searchIc.innerHTML = icon("search", { size: 14 });
   document.querySelector(".search-kbd")?.setAttribute("title", "Press / or Ctrl K to search");
 
   const legendTongue = () => lore.ok && lore.tongue === "legend";
@@ -967,7 +968,7 @@ async function main() {
   const resBtn = document.getElementById("btn-res");
   if (resBtn) {
     resBtn.hidden = !w.resources;
-    resBtn.innerHTML = `${icon("resources", "⛏️", { size: 15 })}<span>Resources</span>`;
+    resBtn.innerHTML = `${icon("resources", { size: 15 })}<span>Resources</span>`;
     const sync = () => {
       resBtn.classList.toggle("active", state.showResources);
       resBtn.setAttribute("aria-pressed", String(state.showResources));
@@ -981,7 +982,7 @@ async function main() {
   }
   const mmBtn = document.getElementById("btn-minimap");
   if (mmBtn) {
-    mmBtn.innerHTML = icon("terrain", "🗺️", { size: 18 });
+    mmBtn.innerHTML = icon("terrain", { size: 18 });
     mmBtn.onclick = () => {
       const on = !document.body.classList.contains("minimap-on");
       document.body.classList.toggle("minimap-on", on);
@@ -1405,6 +1406,7 @@ async function main() {
 
   // --- go --------------------------------------------------------------------------------------------------------
   renderTopbar(nation);
+  renderBrand(lore);
   resize();
   setLens(null);
   dock.render(null, null);

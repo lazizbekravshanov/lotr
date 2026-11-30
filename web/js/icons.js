@@ -18,6 +18,7 @@
 //   svgIcon(id, {size, title})              -> inline <svg> string (currentColor)
 //   drawIcon(ctx, id, x, y, size, opts)     -> canvas, centred at x,y (cached sprites, see below)
 //   hasIcon(id)                             -> boolean
+//   medallionColors(id, {bg, color})        -> {bg, face, color}: the colours a medallion paints for the icon
 //
 // All drawings are original.
 
@@ -1369,14 +1370,20 @@ const RAW = {
     ],
   },
   'device-tree': {
-    // Gondor: the White Tree in flower, a broad crown of blossom over a trunk that forks into two great limbs and stands on
-    // its roots. No crown and no stars are set over it.
+    // Gondor: the White Tree in flower, five clusters of blossom held high on two limbs that fork from its trunk, the
+    // trunk on a short foot. The crown stands clear of the box's edges and the open fork shows under it, so the tree is
+    // neither a dome on a stem nor the Forest's round crown. No crown and no stars are set over it.
     bg: '#17221d',
     paths: [
-      F('M5 22.4Q8.8 21.8 10.6 19.4V16.6C10.4 15.4 9.2 14.4 7.8 13.8L8.4 12.8C9.8 13.2 11.2 14 12 15 12.8 14 14.2 13.2 15.6 12.8L16.2 13.8C14.8 14.4 13.6 15.4 13.4 16.6V19.4Q15.2 21.8 19 22.4Z'),
-      F('M3.4 14.2C1.4 13.4 0.8 10.6 2.4 9.2 2 6.6 4 4.4 6.6 4.8 7.6 2.4 10 1.2 12 2.2 14 1.2 16.4 2.4 17.4 4.8 20 4.4 22 6.6 21.6 9.2 23.2 10.6 22.6 13.4 20.6 14.2 19.4 15.4 17.4 15.4 16.2 14.4 15 13.8 13.2 12.4 12 12.4 10.8 12.4 9 13.8 7.8 14.4 6.6 15.4 4.6 15.4 3.4 14.2Z'),
+      F('M10.4 22.4Q11 21.6 11 20V17.6C10.2 15.6 9 13.4 7.2 10.8L8.6 9.8C10.4 12 11.4 14.4 12 16.2C12.6 14.4 13.6 12 15.4 9.8' +
+        'L16.8 10.8C15 13.4 13.8 15.6 13 17.6V20Q13 21.6 13.6 22.4Z'),
+      // the clusters, in three entries so that no two in one entry overlap; the middle one is small and high, so that
+      // the fork's V reaches up to it
+      F(lobed(7, 7.6, 3.3, 6, 0.6, -60) + lobed(14.2, 4, 3.2, 6, 0.6, -100)),
+      F(lobed(10.2, 4.4, 3.2, 6, 0.6, -80) + lobed(17, 7.4, 3.3, 6, 0.6, -120)),
+      F(lobed(12, 7.8, 2.4, 5, 0.4)),
       // the crown's shaded side hatched, as the Forest's is
-      D('M18.2 12.8l1.4-1.2M19.8 10.2l1.2-1M18.8 7.2l1.2-1M16.2 4.8l1-.8', 0.8),
+      D('M17.6 9.4l1.2-1M17.8 6.6l1-.8M15.2 4.4l1-.8', 0.8),
     ],
   },
   'device-horse': {
@@ -1403,16 +1410,23 @@ const RAW = {
     ],
   },
   'device-snow': {
-    // Forochel: a snowflake, six arms each barbed twice. It has no triangles in it, so it never makes a six-pointed star.
-    bg: '#c9d6dc',
+    // Forochel: a snowflake, six arms each barbed twice, on the blue of the icy bay. It has no triangles in it, so it never
+    // makes a six-pointed star.
+    bg: '#2a6884',
     paths: (([arms, barbs]) => [S(arms, 2.2), S(barbs, 1.6)])(snowflake(12, 12, 9.9)),
   },
   'device-bear': {
-    // Rhovanion: a bear of the Beornings walking, the hump of its shoulders high and its head low, its far legs in the tone
+    // Rhovanion: a bear of the Beornings walking, a grizzly's high round hump over its forelegs and its back falling away
+    // to the rump, its big head carried below the hump with a round ear and a short, blunt muzzle, its legs thick; the
+    // far legs are in the tone
     bg: '#3b2a1e',
     paths: [
-      T('M13.4 15.4L13 21.6H15L15.6 16Z' + 'M6.6 15.6L6.2 21.6H8.2L8.8 16.2Z'),
-      F('M2.4 13.6C2 11.4 3 9.6 4.8 9 7 8.2 9.4 8.4 11.2 7.4 12.8 6.4 14.8 6.2 16.2 7.6 16.6 7 17.6 6.8 18.2 7.4 18.6 7.8 18.6 8.4 18.4 8.8 19.6 9.6 21 10.4 22.2 11 23 11.4 23 12.2 22.4 12.6 21.4 13 20 12.8 19 12.8 18.4 13.8 17.8 14.8 17.6 16.2L17.8 21.6H15.6L15.2 17.4C14.2 16.9 12.8 16.9 11.4 17 10 17.2 8.4 17 7.6 16.6L6.8 21.6H4.6L4.8 16.6C3.8 16 3 14.8 2.4 13.6Z'),
+      T('M11.6 16.4H14.2V21.6H11.6Z' + 'M8.4 16.6H11V21.6H8.4Z'),
+      F('M2.4 13.4C2.2 11.4 3 10.2 4.6 9.6 6.8 8.8 8.8 7.6 10.2 6 11.4 4.6 12.8 3.8 14.2 4 15.4 4.2 16.1 5.2 16.4 6.4' +
+        'C17.8 6.2 19.4 6.8 20.2 8 21 8.2 22 8.6 22.6 9.2 23.1 9.7 23 10.8 22.4 11.2 21.4 11.7 20.2 11.8 19.4 12.2' +
+        'C18.6 12.8 17.8 13.6 17.4 14.6 17.2 15.4 17.6 16.2 17.8 17L18 21C18.4 21.2 18.8 21.6 18.6 22H14.4L14.2 17.4' +
+        'C12.6 17.8 10.4 17.8 8.8 17.4L8.6 21C8.8 21.4 9 21.8 8.6 22H4.8L4.6 17.8C3.4 16.8 2.4 15.4 2.4 13.4Z'),
+      F(circle(17.4, 5.6, 1.7)),
     ],
   },
   'device-peaks': {
@@ -1693,15 +1707,26 @@ function paintGlyph(c, key, x, y, gs, g) {
   c.restore();
 }
 
+/**
+ * The colours a medallion paints for icon `id`, as the painter below uses them. The face is the type colour (opts.bg,
+ * else the icon's own bg), deepened when it is bright; the glyph is opts.color, else cream on a dark face and ink on a
+ * light one. Returns { bg, face } as [r, g, b] and { color } as a CSS colour.
+ */
+export function medallionColors(id, { bg = '', color = '' } = {}) {
+  const key = resolve(id);
+  const bgRGB = parseColor(bg || (key && RAW[key].bg) || DEFAULT_BG) || parseColor(DEFAULT_BG);
+  // Bright type colours are deepened so a cream glyph always reads; the highlight keeps the original hue.
+  const face = luminance(bgRGB) > 0.3 ? shade(bgRGB, -0.32) : bgRGB;
+  return { bg: bgRGB, face, color: color || (luminance(face) > 0.36 ? GLYPH_DARK : GLYPH_LIGHT) };
+}
+
 /** Bevelled metal medallion with the glyph. Draws directly into c, centred at (x, y). */
 function paintMedallion(c, key, x, y, size, o) {
   const r = size / 2;
-  const bgRGB = parseColor(o.bg || RAW[key].bg || DEFAULT_BG) || parseColor(DEFAULT_BG);
-  // Bright type colours are deepened so a cream glyph always reads; the highlight keeps the original hue.
-  const face = luminance(bgRGB) > 0.3 ? shade(bgRGB, -0.32) : bgRGB;
+  const { bg: bgRGB, face, color } = medallionColors(key, o);
   const ring = parseColor(o.ring || DEFAULT_RING) || parseColor(DEFAULT_RING);
   if (size < 15) {
-    paintSmallMedallion(c, key, x, y, size, bgRGB, face, ring, o);
+    paintSmallMedallion(c, key, x, y, size, bgRGB, face, ring, color);
     return;
   }
   const rimW = size * 0.105;
@@ -1748,7 +1773,6 @@ function paintMedallion(c, key, x, y, size, o) {
   c.fillStyle = fg;
   c.fill();
 
-  const color = o.color || (luminance(face) > 0.36 ? GLYPH_DARK : GLYPH_LIGHT);
   const lightGlyph = luminance(color) > 0.3;
   const gs = size * (size < 20 ? 0.64 : 0.6); // a slightly bigger glyph where the rim takes a bigger share
   paintGlyph(c, key, x, y, gs, {
@@ -1802,7 +1826,7 @@ function paintMedallion(c, key, x, y, size, o) {
  * Medallions under 15px: the full bevel, sheen and engraving turn to mush at that size, so this is a filled disk
  * with a thin metal rim and a large, flat, single-colour glyph (tone parts kept, details dropped), clipped to the face.
  */
-function paintSmallMedallion(c, key, x, y, size, bgRGB, face, ring, o) {
+function paintSmallMedallion(c, key, x, y, size, bgRGB, face, ring, color) {
   const r = size / 2;
   const rimW = Math.max(1, size * 0.075);
   c.save();
@@ -1832,7 +1856,6 @@ function paintSmallMedallion(c, key, x, y, size, bgRGB, face, ring, o) {
   c.strokeStyle = 'rgba(0,0,0,0.55)';
   c.stroke();
 
-  const color = o.color || (luminance(face) > 0.36 ? GLYPH_DARK : GLYPH_LIGHT);
   c.save();
   c.beginPath();
   c.arc(x, y, rf, 0, TAU);

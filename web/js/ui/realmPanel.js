@@ -3,6 +3,7 @@
 // the city and state panels.
 import { esc, popShort } from "../format.js";
 import { isCapital } from "../world.js";
+import { icon } from "./icon.js";
 import { yieldGrid, gdpRow, popLine, showPanel } from "./infoPanel.js";
 
 /**
@@ -28,7 +29,7 @@ export function openRealmPanel(realm, ctx) {
   const cityRows = cities.length
     ? `<div class="city-list">${cities
         .map((c) => `<button class="city-row" data-city="${esc(c.id)}" title="${esc(c.full || c.name)}">
-            <span class="cr-name">${isCapital(c) ? "★ " : ""}${esc(c.name)}${c.id === realm.capital ? ` <span class="muted">· chief city</span>` : ""}</span>
+            <span class="cr-name">${isCapital(c) ? `${icon("d-government-plaza", { size: 13, title: "National capital" })} ` : ""}${esc(c.name)}${c.id === realm.capital ? ` <span class="muted">· chief city</span>` : ""}</span>
             <span class="cr-pop">${popShort(c.population)}</span><span class="cr-go" aria-hidden="true">›</span></button>`)
         .join("")}</div>`
     : `<p class="muted">No metro or micro areas in this realm's data.</p>`;

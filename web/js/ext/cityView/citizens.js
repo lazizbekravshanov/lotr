@@ -8,6 +8,7 @@
 // focused figure fills ("1 in 7 workers in San Jose is an engineer, coder or scientist (US: 1 in 14)"), and a thin
 // U.S. bar for comparison. A row Census left out is said so, never drawn as zeros.
 import { esc, int, pct } from "../../format.js";
+import { icon } from "../../ui/icon.js";
 import { compact } from "./fmt.js";
 import { CATEGORY_COLOR, figureCanvas, loadPainter } from "./figures.js";
 
@@ -219,6 +220,10 @@ export function mountCitizens(host, m, data) {
         cv.height = src.height;
         cv.getContext("2d").drawImage(src, 0, 0);
         el.replaceChildren(cv);
+        // The up or down mark above a figure that beats or trails the nation.
+        if (el.classList.contains("up") || el.classList.contains("down")) {
+          el.insertAdjacentHTML("beforeend", `<span class="cv-mark" aria-hidden="true">${icon(el.classList.contains("up") ? "delta-up" : "delta-down", { size: 8 })}</span>`);
+        }
       });
     });
     const g = host.querySelector("[data-great]");

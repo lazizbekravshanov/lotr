@@ -58,7 +58,7 @@ export function initSearch(opts) {
     }
     box.innerHTML = results
       .map((e, i) => `<div class="sr-item ${i === sel ? "sel" : ""}" role="option" id="sr-${i}" aria-selected="${i === sel}" data-i="${i}">
-        <span class="sr-ic">${e.kind === "city" ? icon("pop", "🏙️", { size: 16 }) : icon(e.kind === "realm" ? "layers" : "terrain", "🗺️", { size: 16 })}</span>
+        <span class="sr-ic">${e.kind === "city" ? icon("pop", { size: 16 }) : icon(e.kind === "realm" ? "layers" : "terrain", { size: 16 })}</span>
         <span class="sr-main"><b>${esc(e.label)}</b><span class="sr-sub">${esc(e.altLabel && !e.sub.includes(e.altLabel) ? `${e.altLabel} · ${e.sub}` : e.sub)}</span></span>
         <span class="sr-pop">${e.pop ? popShort(e.pop) : ""}</span></div>`)
       .join("");

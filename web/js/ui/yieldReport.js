@@ -6,7 +6,6 @@
 import { compact, dollars, esc, int, money, pct } from "../format.js";
 import { hasIcon } from "../icons.js";
 import { icon, glyph } from "./icon.js";
-import { DISTRICT_ICON } from "./infoPanel.js";
 
 export const METRO_MIN = 250000; // metros in growth / specialisation / per-person rankings
 export const BIG_METRO_MIN = 500000; // metros in the unemployment rankings
@@ -68,12 +67,12 @@ export function statDefs(nation) {
   }));
   return [
     {
-      key: "population", label: "Population", name: "Population", color: "var(--bone)", iconId: "pop", emoji: "👥", unit: "people",
+      key: "population", label: "Population", name: "Population", color: "var(--bone)", iconId: "pop", unit: "people",
       description: "Residents (ACS B01003).", source: nation?.vintage || "", value: n.population ?? null,
     },
     ...yields,
     {
-      key: "unemployment", label: "Unemployment", name: "Unemployment rate", color: "var(--bone)", iconId: "unemployment", emoji: "😐",
+      key: "unemployment", label: "Unemployment", name: "Unemployment rate", color: "var(--bone)", iconId: "unemployment",
       unit: "rate", description: "Unemployed ÷ civilian labour force (ACS B23025).", source: nation?.vintage || "", value: n.unemployment ?? null,
     },
   ];
@@ -240,7 +239,7 @@ function reportGold(rep, nation, n, st, metros) {
     .map(([k, v]) => {
       const { label, full } = industryLabel(nation, k, true);
       const s = ratio(v, rep.total);
-      return { label, full, iconId: industryIcon(k), emoji: DISTRICT_ICON[k] || "•", value: v, text: money(v), sub: s != null ? pct(s) : "" };
+      return { label, full, iconId: industryIcon(k), value: v, text: money(v), sub: s != null ? pct(s) : "" };
     });
   if (rows.length) rep.breakdown = { title: "GDP by industry", groups: [{ rows }], collapseAfter: GDP_ROWS };
 
@@ -279,7 +278,7 @@ function reportJobs(rep, def, nation, n, st, metros) {
       const s = ratio(v, n.employed);
       const g = n.gdp_by_industry?.[k];
       const sub = [s != null ? `${pct(s)} of all jobs` : "", fin(g) ? `GDP ${money(g)}` : ""].filter(Boolean).join(" · ");
-      return { label, full, iconId: industryIcon(k), emoji: DISTRICT_ICON[k] || "•", value: v, text: compact(v), sub };
+      return { label, full, iconId: industryIcon(k), value: v, text: compact(v), sub };
     })
     .filter(Boolean)
     .sort((a, b) => b.value - a.value);
@@ -306,7 +305,7 @@ function reportJobs(rep, def, nation, n, st, metros) {
 // ---------------------------------------------------------------------------------------------------------------
 // DOM
 
-const defIcon = (def, size) => (def.yield ? glyph(def.yield, size) : icon(def.iconId, def.emoji, { size }));
+const defIcon = (def, size) => (def.yield ? glyph(def.yield, size) : icon(def.iconId, { size }));
 
 function barsHtml(bd, expanded) {
   const all = bd.groups.flatMap((g) => g.rows);
@@ -319,7 +318,7 @@ function barsHtml(bd, expanded) {
         .filter(() => shown++ < limit)
         .map((r) => {
           const w = max > 0 ? (Math.abs(r.value) / max) * 100 : 0;
-          const ic = r.iconId || r.emoji ? `<span class="yr-bic" aria-hidden="true">${icon(r.iconId, r.emoji, { size: 15 })}</span>` : "";
+          const ic = r.iconId ? `<span class="yr-bic" aria-hidden="true">${icon(r.iconId, { size: 15 })}</span>` : "";
           const tip = [r.full || r.label, r.sub, r.text].filter(Boolean).join(" · ");
           return `<div class="yr-bar${r.strong ? " strong" : ""}${ic ? "" : " noic"}" title="${esc(tip)}">
             ${ic}<span class="yr-bl">${esc(r.label)}${r.sub ? ` <span class="muted">${esc(r.sub)}</span>` : ""}</span>
@@ -403,7 +402,7 @@ export function initYieldReports(opts) {
       <div class="yr-head">
         <span class="yr-ic" style="color:${esc(def.color)}">${defIcon(def, 26)}</span>
         <div class="yr-titles"><div class="yr-kind">National report</div><h2 id="yr-title">${esc(def.name)}</h2></div>
-        <button class="icon-btn yr-close" aria-label="Close report (Esc)" title="Close (Esc)">${icon("close", "✕", { size: 12 })}</button>
+        <button class="icon-btn yr-close" aria-label="Close report (Esc)" title="Close (Esc)">${icon("close", { size: 12 })}</button>
       </div>
       <div class="yr-total"><b style="color:${esc(def.color)}">${esc(rep.totalText)}</b>
         ${rep.context.length ? `<ul class="yr-ctx">${rep.context.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>` : ""}</div>
@@ -424,7 +423,7 @@ export function initYieldReports(opts) {
         <p class="yr-note yr-hint">${esc(hintText(m))}</p>
         <div id="yr-board" role="tabpanel" aria-labelledby="yr-tab-${tab}">${boardHtml(m?.[tab])}</div></section>` : ""}
       ${rep.lens ? `<div class="yr-foot"><p class="yr-note yr-lens-note">Related measure, not this total: ${esc(rep.lens.unit || rep.lens.name)}${rep.lens.vintage ? ` (${esc(rep.lens.vintage)})` : ""}.</p>
-        <button class="btn yr-lens" data-lens="${esc(rep.lens.id)}">${icon("layers", "🗺️", { size: 14 })}Related map: ${esc(rep.lens.name)} lens</button></div>` : ""}
+        <button class="btn yr-lens" data-lens="${esc(rep.lens.id)}">${icon("layers", { size: 14 })}Related map: ${esc(rep.lens.name)} lens</button></div>` : ""}
       ${advisorButtons(rep.key)}`;
   }
 
@@ -433,7 +432,7 @@ export function initYieldReports(opts) {
     const list = advisorApp() ? ADVISOR_FOR[key] || [] : [];
     if (!list.length) return "";
     return `<div class="yr-foot yr-adv">${list.map((a) => `<button class="btn yr-advisor" data-advisor="${esc(a.id)}"${a.industry ? ` data-industry="${esc(a.industry)}"` : ""}
-      title="Open the ${esc(a.label.replace(/ \(.*\)$/, ""))} advisor: charts, tables and the map linked together">${icon("g-people", "👥", { size: 14 })}Open advisor: ${esc(a.label)}</button>`).join("")}</div>`;
+      title="Open the ${esc(a.label.replace(/ \(.*\)$/, ""))} advisor: charts, tables and the map linked together">${icon("g-people", { size: 14 })}Open advisor: ${esc(a.label)}</button>`).join("")}</div>`;
   }
 
   // The ranking's hint, plus (on the States tab) which states are ranked.
