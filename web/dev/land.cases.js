@@ -67,6 +67,20 @@ export const cases = [
     assert.equal(Array.from(createLore(doc, data).moodCells()), [], "no grid");
   }],
 
+  ["moods: a legendarium the site rejects gives no moods", (assert) => {
+    const common = Array(6).fill("common");
+    const bad = fixture();
+    const badRealm = fixture();
+    badRealm.doc.realms = [{ ...badRealm.doc.realms[0], colors: undefined }];
+    for (const [what, f] of [["another version", fixture({ version: 2 })], ["a bad realm", badRealm], ["no realms", fixture({ realms: [] })]]) {
+      const lore = createLore(f.doc, f.data);
+      assert.equal(lore.ok, false, what);
+      assert.equal(every(lore, 6), common, what);
+      assert.equal(Array.from(lore.moodCells()), [0, 0, 0, 0, 0, 0], what);
+    }
+    assert.equal(every(createLore(bad.doc, bad.data), 6)[1], "snow", "the valid file still reads");
+  }],
+
   ["moods: art is not a name", (assert) => {
     const { doc, data } = fixture();
     const lore = createLore(doc, data);

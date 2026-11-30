@@ -209,7 +209,7 @@ export function createLore(doc, data) {
     off: (fn) => listeners.delete(fn),
 
     // The land's moods: art, not names, so the tongue and the Age never reach them.
-    ...moodReader(doc, data?.world?.owner?.length ?? 0),
+    ...moodReader(ok ? doc : null, data?.world?.owner?.length ?? 0),
   };
 }
 
