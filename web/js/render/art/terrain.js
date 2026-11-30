@@ -51,7 +51,8 @@
 //   3. Stamps: every piece of art is a sprite (render/art/sprites.js) painted once per (kind, variant, zoom
 //      bucket) in "R units" (1 unit = the hex radius) and blitted with drawImage. Ground-level stamps (pastures,
 //      marsh pools, centre pivots) go first; upright stamps (trees, hills, mountains, houses) are then sorted by
-//      their base line so nearer things overlap farther ones, also across cells.
+//      their base line so nearer things overlap farther ones, also across cells. The open lands' stamps and the small
+//      painting helpers (softShadow, hexClip, treeLine...) live in render/art/stamps.js; SPRITES registers its STAMPS.
 //   Relief is composed per cell, not stamped once: 1–3 jittered, rescaled massifs or mounds, plus "bridge"
 //   stamps on the edges shared with neighbours of the same relief so ranges run on across hexes. Wooded hills
 //   are earthy mounds strung along the local ridge direction (Appalachian Valley-and-Ridge) with single trees on
@@ -79,11 +80,23 @@
 //   pale low mist on the floor of about 30% of their forest cells; the ash-lands have half the clumps (at least one).
 //   The far tier keeps 3 variants of each clump and single tree, and its massifs keep plain trees: there they are a
 //   few pixels wide, and the tint carries the mood.
+//   The open lands' moods have stamps of their own (stamps.js paints them; planCell plans them; never on a city's
+//   cell, and none at the far tier):
+//     - the Shire: its farm-woods (forest cells, flat or hilly, whose crop and pasture together are 20% or more) and its
+//       pastures lie in small hedged plots from the mid tier (hedges: the hedged field tile's fields over the hex); its
+//       flat farm-woods stand one clump thinner (at least one), so the fields show between the woods;
+//     - the Mark: sea-grass in place of tufts and meadow; herds of 3-7 horses on its grassland and pasture flats from
+//       the near tier, one on about 45% of them, and up close herds on about 70%, a second one on two in five of those;
+//     - the downs: standing stones on the top of about 20% of their hills from the near tier and a barrow on about 12%
+//       more up close, a hill with either keeping nothing else on its tops; no woods on their hill tops;
+//     - the Wild: tussocks in place of tufts and meadow, so no flowers; boulders on about 30% of its grassland cells and
+//       a dark thicket on about 25% from the near tier.
 //   Sprites are never mirrored: the light always comes from the upper left, so variety comes from variants,
 //   jitter, scale and composition instead.
-//   LOD: far = texture, fields, mountains, hills and one clump per forest; mid = + marsh, suburbs, sparse scrub;
-//   near = full composition, meadows; close = denser clusters, farmsteads, flowers, the dark woods' mist. Sprite
-//   detail (furrows, windows, cattails) also scales with the sprite's pixel size.
+//   LOD: far = texture, fields, mountains, hills and one clump per forest; mid = + marsh, suburbs, sparse scrub, the
+//   Shire's hedges; near = full composition, meadows, herds, standing stones, the Wild's boulders and thickets; close =
+//   denser clusters, farmsteads, flowers, the dark woods' mist, barrows. Sprite detail (furrows, windows, cattails)
+//   also scales with the sprite's pixel size.
 //   Everything is deterministic per cell (hash01(cell, salt)), so tiles never shimmer between renders.
 //
 // Geography: lon/lat come from the world projection (world.json `projection` {min_x, max_y, margin} when present,
@@ -97,6 +110,9 @@ import { cityIsDot, metroSpill, SUBURB_ART } from "./city.js";
 import { lodFor, atLeast } from "./lod.js";
 import { moodOf, moodRGB, rockPalette, moodTexture, fieldStyle, treeSet } from "./moods.js";
 import { bucketPx, deviceScale, getSprite, drawSprite, makePattern, wrapDraw, rng, spriteStats } from "./sprites.js";
+import {
+  STAMPS, softShadow, hexClip, poly, blobPath, pickWeighted, treeLine, treeBands, GREEN_TREES, HEDGED_CROPS, HEDGED_W,
+} from "./stamps.js";
 
 /** Below this hex radius (css px) no terrain art is drawn at all (map.js checks it too). */
 export const GLYPHS_MIN_RPX = 7;
@@ -973,13 +989,7 @@ function paintSnowField(g, r, x, y, fw, fh, px, furrows) {
   g.stroke();
 }
 
-// The Shire's hedged fields: crops in greens and golds, and a few pastures (true).
-const HEDGED_CROPS = [
-  ["#86a84a", 3], ["#9cbc56", 2.2], ["#74983e", 1.6], ["#b5c45e", 1.2],
-  ["#d4b650", 2.2], ["#e2c870", 1.3], ["#c8a446", 1],
-  ["#a6c66c", 1.4, true],
-].map(([c, wgt, pasture]) => [C(c), wgt, !!pasture]);
-const HEDGED_W = HEDGED_CROPS.map((c) => c[1]);
+// The Shire's hedged fields take their crops from stamps.js (HEDGED_CROPS, HEDGED_W), which the hedges stamp shares.
 const HEDGE_CR = 0.32; // km: the crown radius of a hedgerow
 
 /**
@@ -1087,24 +1097,6 @@ function hedgerows(g, hedges, px) {
   for (const pts of hedges) treeLine(g, pts, cr, px, rng(Math.floor((pts[0][0] % FIELD_T) * 131 + (pts[0][1] % FIELD_T) * 71)));
 }
 
-/**
- * Tree lines along polylines drawn together as treeLine's shadow, dark mass and a band of crowns: what a treeLine
- * looks like where its single crowns are under a device pixel and cannot be told apart, at a fraction of the cost.
- */
-function treeBands(g, lines, cr, px, pal) {
-  const lw = Math.max(cr * 1.9, px * 0.6);
-  const band = (dx, dy, col, w) => {
-    g.beginPath();
-    for (const pts of lines) pts.forEach(([x, y], k) => (k ? g.lineTo(x + dx, y + dy) : g.moveTo(x + dx, y + dy)));
-    g.strokeStyle = col;
-    g.lineWidth = w;
-    g.stroke();
-  };
-  band(cr * 0.9, cr * 0.6, pal.shadow, lw * 1.25);
-  band(0, -cr * 0.5, pal.base, lw);
-  if (cr / px >= 0.4) band(0, -cr * 0.7, pal.crown, cr * 1.4);
-}
-
 function paintField(g, r, x, y, fw, fh, px, furrows) {
   const c = CROPS[pickWeighted(r, CROP_W)][0];
   g.fillStyle = css(c);
@@ -1137,55 +1129,10 @@ function paintField(g, r, x, y, fw, fh, px, furrows) {
   g.stroke();
 }
 
-// A tree line's colours: its shadow, its dark mass, the crowns, their lit sides and glints. Under snow the trees are
+// A tree line's colours under snow (stamps.js treeLine and treeBands; GREEN_TREES are the plain ones): the trees are
 // darker and the light on them is snow.
-const GREEN_TREES = { shadow: "rgba(20,30,10,.25)", base: "#2b4520", crown: "#3a5e27", lit: "#6a9440", glint: "rgba(176,206,112,.7)" };
 const SNOW_TREES = { shadow: "rgba(30,45,70,.3)", base: "#18241d", crown: "#203227", lit: "rgba(236,242,247,.85)", glint: "rgba(255,255,255,.9)" };
 const SNOW_WHITE = C("#e7edf0");
-
-/**
- * A soft, continuous line of tree crowns along a polyline (hedgerow / windbreak), lit from the upper left.
- * cr = crown radius (in the caller's units); the line casts a shadow down-right. pal: GREEN_TREES or SNOW_TREES.
- */
-function treeLine(g, pts, cr, px, r, pal = GREEN_TREES) {
-  const stroke = (dx, dy, col, lw) => {
-    g.beginPath();
-    pts.forEach(([x, y], k) => (k ? g.lineTo(x + dx, y + dy) : g.moveTo(x + dx, y + dy)));
-    g.strokeStyle = col;
-    g.lineWidth = lw;
-    g.stroke();
-  };
-  stroke(cr * 0.9, cr * 0.6, pal.shadow, cr * 2.4);
-  stroke(0, -cr * 0.5, pal.base, cr * 1.9);
-  // Overlapping crowns (spacing < radius) so the line reads as one soft mass with a bumpy top.
-  const crowns = [];
-  let acc = 0;
-  for (let k = 1; k < pts.length; k++) {
-    const [x0, y0] = pts[k - 1], [x1, y1] = pts[k];
-    const d = Math.hypot(x1 - x0, y1 - y0);
-    for (; acc < d; acc += cr * (0.55 + r() * 0.35)) {
-      const t = acc / d;
-      crowns.push([x0 + (x1 - x0) * t + (r() - 0.5) * cr * 0.3, y0 + (y1 - y0) * t + (r() - 0.5) * cr * 0.3, cr * (0.8 + r() * 0.4)]);
-    }
-    acc -= d;
-  }
-  // Each pass fills all its crowns as one path: they share one colour, so this paints the pixels crown-by-crown fills
-  // would (but for anti-aliasing where crowns overlap), at a fraction of the cost of a hedgerow on every lane.
-  const pass = (fill, ox, oy, f) => {
-    g.fillStyle = fill;
-    g.beginPath();
-    for (const [x, y, rr] of crowns) {
-      g.moveTo(x + rr * (ox + f), y + rr * oy);
-      g.arc(x + rr * ox, y + rr * oy, rr * f, 0, TAU);
-    }
-    g.fill();
-  };
-  pass(pal.crown, 0, -0.7, 1);
-  if (cr / px < 1.5) return;
-  pass(pal.lit, -0.28, -1.0, 0.6);
-  if (cr / px < 3) return;
-  pass(pal.glint, -0.42, -1.15, 0.26);
-}
 
 // --- 3. stamp planning ---------------------------------------------------------------------------------------------
 
@@ -1254,6 +1201,11 @@ function planCell(env, i) {
 
   // The dark woods' mist: pale, low wisps on the floor of about 30% of their forest cells, up close (under the trees).
   if (close && mood === "darkwood" && isForest && forestPct >= 20 && !city && h(360) < 0.3) flat("mist", "", vary(361, 6));
+  // The Shire's farm-woods: a forest cell whose fields (crop and pasture) are 20% or more of it lies in small hedged
+  // plots from the mid tier, flat or hilly, never under a city; its flat woods stand one clump thinner (see below).
+  const farm = w.pct ? (w.pct.crop?.[i] || 0) + (w.pct.pasture?.[i] || 0) : 0;
+  const farmWoods = mood === "shire" && mid && isForest && rel <= 1 && !city && farm >= 20;
+  if (farmWoods) flat("hedges", "", vary(500, 6));
 
   // Basin and range: in the Great Basin about a third of the "mountain" hexes are drawn as the basin between two
   // ranges (sage flats and a dry lake), so the ranges read as separate north–south ridges, not a carpet of peaks.
@@ -1274,8 +1226,9 @@ function planCell(env, i) {
     const t = tops[k % tops.length];
     return [t[0] + (h(salt + k) - 0.5) * t[3], t[1] + (h(salt + 20 + k) - 0.5) * 0.05, t[2] + 0.001 * (k + 1)];
   };
+  let bareTops = false; // a monument on the downs keeps the hill's tops to itself
   const onTops = (n, salt, fn) => {
-    if (tops?.length) for (let k = 0; k < n; k++) fn(...hillSpot(k, salt), k);
+    if (tops?.length && !bareTops) for (let k = 0; k < n; k++) fn(...hillSpot(k, salt), k);
   };
 
   const spots = (n, salt, start = 0) => {
@@ -1285,12 +1238,14 @@ function planCell(env, i) {
   };
 
   // Forests on flat ground: clumps of trees, more and smaller as the zoom grows. The dark woods stand denser (one more
-  // clump from the mid tier) and the ash-lands' dead woods sparser (half the clumps, at least one).
+  // clump from the mid tier) and the ash-lands' dead woods sparser (half the clumps, at least one); the Shire's
+  // farm-woods have one clump fewer (at least one), so their hedged fields show.
   if (isForest && forestPct >= 20 && !onHill) {
     const d = forestPct / 100;
     let n = lod === "far" ? (d >= 0.45 ? 1 : 0) : lod === "mid" ? (d >= 0.6 ? 3 : 2) : lod === "near" ? (d >= 0.6 ? 4 : d >= 0.4 ? 3 : 2) : d >= 0.6 ? 5 : 3;
     if (mood === "darkwood" && mid) n = Math.min(5, n + 1);
     if (mood === "ash" && n) n = Math.max(1, Math.floor(n / 2));
+    if (farmWoods) n = Math.max(1, n - 1);
     const kind = cv === COVER.DECIDUOUS ? "decid" : cv === COVER.EVERGREEN ? (elev > 2200 ? "conifsnow" : "conif") : "mixed";
     const L = CLUMPS[n] || [];
     const f = lod === "far" ? 1.3 : 1;
@@ -1303,6 +1258,32 @@ function planCell(env, i) {
   }
 
   if (!mid) return; // far: texture, fields, relief and forests only
+
+  // The Mark's horses graze its grassland and pasture flats: one herd on about 45% of them at near; up close, herds on
+  // about 70% (the same herd where there was one), with a smaller second herd in front on two in five of those.
+  const herds = () => {
+    if (!near || h(520) >= (close ? 0.7 : 0.45)) return;
+    const hx = (h(521) - 0.5) * 0.4, hy = -0.12 + (h(522) - 0.5) * 0.24, v = vary(523, 6);
+    up("herd", "", v, hx, hy, 0.9 + h(524) * 0.15);
+    // The second herd: another variant, toward the other side and nearer the viewer.
+    if (close && h(525) < 0.4) up("herd", "", (v + 1 + vary(526, 5)) % 6, (hx > 0 ? -1 : 1) * (0.1 + h(527) * 0.15), hy + 0.38, 0.75 + h(528) * 0.1);
+  };
+
+  // The downs: standing stones on the top of about 20% of their hills from the near tier, and a barrow on the top of
+  // about 12% more up close (never both on one hill, and never among a suburb's houses). A hill with either keeps its
+  // tops bare of everything else, tufts, bushes and barns, so the monument stands alone.
+  if (onHill && mood === "downs" && near && cv !== COVER.URBAN) {
+    const t = h(560);
+    if (t < 0.2) {
+      const [px, py, z] = hillSpot(0, 561);
+      up("stones", "", vary(562, 6), px, py, 1 + h(563) * 0.2, z);
+      bareTops = true;
+    } else if (close && t < 0.32) {
+      const [px, py, z] = hillSpot(0, 564);
+      up("barrow", "", vary(565, 4), px, py + 0.02, 0.9 + h(566) * 0.2, z);
+      bareTops = true;
+    }
+  }
 
   // Ground cover.
   switch (cv) {
@@ -1321,8 +1302,11 @@ function planCell(env, i) {
     }
     case COVER.PASTURE:
       if (onHill) break;
-      flat("pasture", "", vary(110, 8));
+      // The Shire's pastures are hedged plots, as its farm-woods are.
+      if (mood === "shire") flat("hedges", "", vary(110, 6));
+      else flat("pasture", "", vary(110, 8));
       if (near && h(111) < 0.22) up("barn", "", vary(112, 4), (h(113) - 0.5) * 0.7, 0.1 + (h(114) - 0.5) * 0.5, 0.9);
+      if (mood === "mark") herds();
       break;
     case COVER.WETLAND:
       if (!onHill) flat("marsh", "", vary(120, 8));
@@ -1360,31 +1344,51 @@ function planCell(env, i) {
       break;
     }
     case COVER.GRASS: {
+      // The Mark's grass is a sea of tall blades and the Wild's is tussocked: each grows its own in place of the tufts,
+      // with no meadow underlay and no flowers. The Wild's untilled ground also has boulders on about 30% of its cells
+      // and a dark thicket on about 25%, from the near tier.
+      const tuft = mood === "mark" ? "seagrass" : mood === "wild" ? "tussock" : "tuft";
+      const bloom = tuft === "tuft";
+      const rough = mood === "wild" && near ? [h(540) < 0.3, h(543) < 0.25] : [false, false];
       if (onHill) {
-        if (near) onTops(close ? 3 : 2, 280, (px, py, z, k) => up("tuft", close && k === 0 ? "flowers" : "", vary(290 + k, 6), px, py, 0.85 + h(300 + k) * 0.2, z));
+        if (near) onTops(close ? 3 : 2, 280, (px, py, z, k) => up(tuft, bloom && close && k === 0 ? "flowers" : "", vary(290 + k, 6), px, py, 0.85 + h(300 + k) * 0.2, z));
+        if (rough[0]) {
+          const [px, py, z] = hillSpot(3, 546);
+          up("rocks", "", vary(541, 6), px, py, 0.8 + h(542) * 0.3, z);
+        }
+        if (rough[1]) {
+          const [px, py, z] = hillSpot(4, 546);
+          up("thicket", "", vary(544, 6), px, py, 0.75 + h(545) * 0.2, z);
+        }
         break;
       }
       // A meadow underlay (grass strokes, wildflower patches, a few stones), then tufts in little groups.
-      if (near) flat("meadow", close ? "c" : "n", vary(270, 6));
+      if (near && bloom) flat("meadow", close ? "c" : "n", vary(270, 6));
       const groups = lod === "mid" ? 2 : lod === "near" ? 3 : 5;
-      spots(groups, 280).forEach(([px, py], k) => {
+      // The tufts' spots (the first `groups` of seven), then the Wild's boulders and thicket, on the same spots at every
+      // tier: spots() keeps its order whatever the count.
+      const at = spots(7, 280);
+      at.slice(0, groups).forEach(([px, py], k) => {
         const m = lod === "mid" ? 1 : 1 + (h(310 + k) < 0.6) + (close && h(312 + k) < 0.5);
         for (let q = 0; q < m; q++) {
           const ox = q ? (h(320 + k * 3 + q) - 0.5) * 0.2 : 0, oy = q ? (h(340 + k * 3 + q) - 0.3) * 0.1 : 0;
-          up("tuft", close && (k + q) % 3 === 0 ? "flowers" : "", vary(290 + k * 3 + q, 6), px + ox, py + oy, (q ? 0.72 : 0.92) + h(300 + k) * 0.2);
+          up(tuft, bloom && close && (k + q) % 3 === 0 ? "flowers" : "", vary(290 + k * 3 + q, 6), px + ox, py + oy, (q ? 0.72 : 0.92) + h(300 + k) * 0.2);
         }
       });
+      if (rough[0]) up("rocks", "", vary(541, 6), ...at[5], 0.9 + h(542) * 0.3);
+      if (rough[1]) up("thicket", "", vary(544, 6), ...at[6], 0.85 + h(545) * 0.3);
+      if (mood === "mark") herds();
       break;
     }
     default:
       break;
   }
 
-  // Scattered trees in non-forest cells (woodlots, hedgerows, riparian strips).
+  // Scattered trees in non-forest cells (woodlots, hedgerows, riparian strips). The downs keep their hill tops bare.
   if (forestPct >= 20) {
     const kind = cv === COVER.SCRUB || elev > 1500 ? "conif" : "decid";
     if (onHill) {
-      onTops(near && forestPct >= 30 ? 2 : 1, 410, (px, py, z, k) => up("clump", `${kind === "conif" ? "conif" : "mixed"}@${set}`, vary(410 + k, 8), px, py + 0.04, 0.55 + h(430 + k) * 0.12, z));
+      if (mood !== "downs") onTops(near && forestPct >= 30 ? 2 : 1, 410, (px, py, z, k) => up("clump", `${kind === "conif" ? "conif" : "mixed"}@${set}`, vary(410 + k, 8), px, py + 0.04, 0.55 + h(430 + k) * 0.12, z));
     } else {
       const n = near ? Math.min(3, Math.round(forestPct / 18)) : 1;
       spots(n, 400, 7).forEach(([px, py], k) => up("tree", `${kind}@${set}`, vary(420 + k, 6), px, py, 0.8 + h(440 + k) * 0.25));
@@ -1613,6 +1617,7 @@ const SPRITES = {
   ice: { box: HEX_BOX, paint: paintIce },
   cracks: { box: HEX_BOX, paint: paintCracks },
   mist: { box: HEX_BOX, paint: paintMist },
+  ...STAMPS, // the open lands' stamps (stamps.js): hedges, herd, seagrass, stones, barrow, tussock, thicket
 };
 
 function sprite(env, name, arg, v) {
@@ -1626,57 +1631,7 @@ function sprite(env, name, arg, v) {
   return spr;
 }
 
-// --- painting helpers (all in R units; px = one device pixel) -------------------------------------------------------
-
-
-function softShadow(g, x, y, rx, ry, a) {
-  g.save();
-  g.translate(x, y);
-  g.scale(1, ry / rx);
-  const gr = g.createRadialGradient(0, 0, 0, 0, 0, rx);
-  gr.addColorStop(0, `rgba(12,16,6,${a})`);
-  gr.addColorStop(0.55, `rgba(12,16,6,${a * 0.55})`);
-  gr.addColorStop(1, "rgba(12,16,6,0)");
-  g.fillStyle = gr;
-  g.beginPath();
-  g.arc(0, 0, rx, 0, TAU);
-  g.fill();
-  g.restore();
-}
-
-function hexClip(g, f) {
-  g.beginPath();
-  for (let k = 0; k < 6; k++) {
-    const a = ((60 * k - 30) * Math.PI) / 180;
-    k ? g.lineTo(Math.cos(a) * f, Math.sin(a) * f) : g.moveTo(Math.cos(a) * f, Math.sin(a) * f);
-  }
-  g.closePath();
-  g.clip();
-}
-
-function poly(g, pts) {
-  g.beginPath();
-  pts.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y)));
-  g.closePath();
-}
-
-/** A smooth irregular closed blob (quadratic curves through edge midpoints). */
-function blobPath(g, x, y, rx, ry, r, n = 9, wob = 0.3) {
-  const pts = [];
-  for (let k = 0; k < n; k++) {
-    const a = (k / n) * TAU, f = 1 - wob / 2 + r() * wob;
-    pts.push([x + Math.cos(a) * rx * f, y + Math.sin(a) * ry * f]);
-  }
-  g.beginPath();
-  const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
-  const m0 = mid(pts[n - 1], pts[0]);
-  g.moveTo(m0[0], m0[1]);
-  for (let k = 0; k < n; k++) {
-    const p = pts[k], m = mid(p, pts[(k + 1) % n]);
-    g.quadraticCurveTo(p[0], p[1], m[0], m[1]);
-  }
-  g.closePath();
-}
+// The painting helpers (all in R units; px = one device pixel) are stamps.js's: softShadow, hexClip, poly, blobPath.
 
 // --- trees -------------------------------------------------------------------------------------------------------
 
@@ -3151,12 +3106,6 @@ function paintBarn(g, upx, v) {
 }
 
 // --- ground sprites (whole hex) -------------------------------------------------------------------------------------
-
-function pickWeighted(r, weights) {
-  let t = r() * weights.reduce((p, q) => p + q, 0);
-  for (let k = 0; k < weights.length; k++) if ((t -= weights[k]) <= 0) return k;
-  return weights.length - 1;
-}
 
 /** A centre-pivot circle (High Plains irrigation) laid over the field patchwork: a green or ripening disc with
  *  wheel tracks and the sprinkler arm, a soft dark rim where it meets the surrounding dry corners. */

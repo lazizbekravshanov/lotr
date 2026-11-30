@@ -1,5 +1,6 @@
 // Self-test cases for the land's moods (web/js/lore.js, render/art/moods.js, and the stamp plans, woods, ground
-// textures and field groups of render/art/terrain.js) and the sea's colours (terrain.js, world.js and render/art/water.js).
+// textures, field groups and open lands' stamps of render/art/terrain.js) and the sea's colours (terrain.js, world.js
+// and render/art/water.js).
 // Pure logic: no DOM, so the same cases run in a browser (dev/selftest.html) and under node (node web/dev/selftest.mjs).
 // Each case is [name, fn(assert)]; assert(cond, msg) and assert.equal(a, b, msg) (deep, by JSON).
 import {
@@ -452,7 +453,9 @@ export const cases = [
         }
       }
       assert.equal(wrong.slice(0, 5), [], `${id}: ${wrong.length} wrong`);
-      const places = ["clump 0", "tree 0", "tree 1", "clump 1", "tree 2", "green 3", "clump 3", "greensnow 4", "clump 4", "rocksnow 4", "clump 5", "tree 6"];
+      // Row 1's clumps stand on hill tops, which the downs keep bare (Task 8).
+      const places = ["clump 0", "tree 0", "tree 1", "clump 1", "tree 2", "green 3", "clump 3", "greensnow 4", "clump 4", "rocksnow 4", "clump 5", "tree 6"]
+        .filter((p) => !(id === "downs" && p === "clump 1"));
       assert.equal(places.filter((p) => !seen.has(p)), [], `${id}: the fixture plans trees in every place`);
     }
     // The home view stays cheap (ruling 8): the far tier keeps 3 variants of each clump and of each tree.
@@ -465,9 +468,11 @@ export const cases = [
     assert.equal(far.filter((st) => st.v >= 3).map((st) => `${st.name} ${st.arg} ${st.v}`), []);
   }],
 
-  ["woods: a mood moves no tree but the dark woods' and the ash-lands' clumps", (assert) => {
+  ["woods: a mood moves no tree but the dark woods', the ash-lands' and the downs' clumps", (assert) => {
     // Tree stamps keep their kind, place and size in every mood; only the flat forests' clump count changes, in the
-    // dark woods (one more from the mid tier, at most 5) and the ash-lands (half, at least one).
+    // dark woods (one more from the mid tier, at most 5) and the ash-lands (half, at least one), and the downs keep
+    // their hill tops bare (Task 8). The Shire's farm-woods lose a clump too, where they have fields: woodsWorld has
+    // none (its cells have no crop or pasture), so the Shire is unchanged here ("the Shire hedges its farm-woods").
     const flatForest = (w, i) => w.relief[i] === 0 && w.cover[i] >= 1 && w.cover[i] <= 3;
     const clumpsIn = (list, i) => list.filter((st) => st[0] === i && st[1] === "clump").length;
     const bare = woodsWorld();
@@ -475,6 +480,14 @@ export const cases = [
       const want = treeStamps(bare, Rpx);
       for (const id of MOOD_IDS) {
         const got = treeStamps(woodsWorld(id), Rpx);
+        if (id === "downs") {
+          // On hills (relief 1) every clump stands on a hill top: wooded hills grow single trees.
+          const hillTop = (st) => st[1] === "clump" && bare.relief[st[0]] === 1;
+          assert(Rpx < 10 || want.some(hillTop), `R ${Rpx}px: the fixture has hill-top clumps`);
+          assert.equal(got.filter(hillTop).length, 0, `downs at R ${Rpx}px: clumps on hill tops`);
+          assert.equal(got, want.filter((st) => !hillTop(st)), `downs at R ${Rpx}px: every tree but the hill-top clumps`);
+          continue;
+        }
         if (id !== "darkwood" && id !== "ash") {
           assert.equal(got, want, `${id} at R ${Rpx}px`);
           continue;
@@ -488,6 +501,123 @@ export const cases = [
           assert.equal(clumpsIn(got, i), expect, `${id} cell ${i} at R ${Rpx}px (${n} clumps in common)`);
         }
       }
+    }
+  }],
+
+  // --- Task 8: the open lands ----------------------------------------------------------------------------------------
+
+  ["horses graze in the Mark, near and close only", (assert) => {
+    const mark = openWorld("mark"), n = mark.grid.size; // flat grassland
+    const [mid, near, close] = [14, 28, 60].map((Rpx) => tally(mark, Rpx, "herd"));
+    assert(n >= 40, `${n} grassland cells`);
+    assert(near.total >= 10, `${near.total} herds over ${n} grassland cells at the near tier`);
+    assert.equal(mid.total, 0, "no herd at the mid tier");
+    assert.equal(tally(openWorld("common"), 28, "herd").total, 0, "no herd in common");
+    // One herd on about 45% of the cells at near; one or two on about 70% at close, where the herds seen at near stay.
+    assert(near.cells.length >= 0.3 * n && near.cells.length <= 0.6 * n, `a herd on ${near.cells.length} of ${n} cells at near`);
+    assert(close.cells.length >= 0.55 * n && close.cells.length <= 0.85 * n, `herds on ${close.cells.length} of ${n} cells at close`);
+    assert.equal(near.cells.filter((i) => !close.cells.includes(i)), [], "the herds seen at near stay at close");
+    assert.equal([near.most, close.most], [1, 2], "one herd a cell at near, up to two at close");
+    assert(tally(openWorld("mark", { cover: 6 }), 28, "herd").total >= 10, "herds on the Mark's pastures too");
+  }],
+
+  ["sea-grass, not meadow, in the Mark", (assert) => {
+    // Tufts grow on flat grassland from the mid tier and on its hill tops from the near tier.
+    for (const [relief, tiers] of [[0, [14, 28, 60]], [1, [28, 60]]]) {
+      for (const Rpx of tiers) {
+        const names = new Set(allStamps(openWorld("mark", { relief }), Rpx).map((st) => st.name));
+        const where = `${relief ? "hills" : "flat"} at R ${Rpx}px`;
+        assert(names.has("seagrass"), `sea-grass on ${where}`);
+        assert(!names.has("tuft") && !names.has("meadow"), `no tuft or meadow on ${where}`);
+      }
+    }
+    const common = new Set(allStamps(openWorld("common"), 28).map((st) => st.name));
+    assert(common.has("tuft") && common.has("meadow") && !common.has("seagrass"), "common grassland keeps its tufts and meadow");
+  }],
+
+  ["the Shire hedges its farm-woods", (assert) => {
+    // farmWoods: deciduous forest, 60% forest, with crop% cropland (cell 0 flat, cell 1 a wooded hill).
+    const plan = (mood, crop, Rpx, i = 0) => planStamps(farmWoods(mood, crop), i, { Rpx });
+    const has = (list, name) => list.some((st) => st.name === name);
+    const clumps = (list) => list.filter((st) => st.name === "clump").length;
+    assert(has(plan("shire", 25, 14), "hedges"), "a Shire farm-wood plans hedges at the mid tier");
+    assert(!has(plan("shire", 5, 14), "hedges"), "not with 5% cropland");
+    assert(!has(plan("common", 25, 14), "hedges"), "not in common");
+    assert(!has(plan("shire", 25, 8), "hedges"), "not at the far tier");
+    assert(has(plan("shire", 25, 28, 1), "hedges"), "under a wooded hill too");
+    assert.equal(plan("shire", 25, 14).filter((st) => st.name === "hedges").map((st) => st.layer), ["ground"], "one hedges stamp, on the ground");
+    // The forest clumps there drop by one (at least one), so the fields show; the far tier keeps its clump.
+    for (const Rpx of [8, 14, 28, 60]) {
+      const [shire, common] = [clumps(plan("shire", 25, Rpx)), clumps(plan("common", 25, Rpx))];
+      assert.equal(shire, Rpx >= 10 ? Math.max(1, common - 1) : common, `R ${Rpx}px: ${shire} clumps in the Shire, ${common} in common`);
+    }
+    // Pasture counts with the crops; on the Shire's pastures the hedges replace the pasture.
+    assert(has(planStamps(farmWoods("shire", 10, 10), 0, { Rpx: 14 }), "hedges"), "10% crop and 10% pasture");
+    const pasture = new Set(allStamps(openWorld("shire", { cover: 6 }), 28).map((st) => st.name));
+    assert(pasture.has("hedges") && !pasture.has("pasture"), `the Shire's pastures: ${[...pasture].join(", ")}`);
+  }],
+
+  ["standing stones on the downs, near and close", (assert) => {
+    const downs = openWorld("downs", { relief: 1 }), n = downs.grid.size; // grassland hills
+    const [mid, near, close] = [14, 28, 60].map((Rpx) => tally(downs, Rpx, "stones"));
+    assert(near.total >= 4, `${near.total} rows or rings of stones over ${n} hill cells at the near tier`);
+    assert.equal(mid.total, 0, "no stones at the mid tier");
+    assert(near.cells.length <= 0.35 * n, `stones on ${near.cells.length} of ${n} hill cells (about 20%)`);
+    assert.equal(close.cells, near.cells, "the same stones up close");
+    assert.equal(tally(openWorld("common", { relief: 1 }), 28, "stones").total, 0, "no stones in common");
+    // A hill with stones keeps its tops to them: no tufts beside them.
+    const crowded = near.cells.filter((i) => planStamps(downs, i, { Rpx: 28 }).some((st) => st.name !== "hill" && st.name !== "stones"));
+    assert.equal(crowded, [], "hills with stones and something else on their tops");
+    // Barrows: about 12% of the hill cells, at the close tier only.
+    const barrows = tally(downs, 60, "barrow");
+    assert(barrows.cells.length >= 2 && barrows.cells.length <= 0.25 * n, `barrows on ${barrows.cells.length} of ${n} hill cells at close`);
+    assert.equal(tally(downs, 28, "barrow").total, 0, "no barrow at the near tier");
+    // The downs' hill tops are bare of woods: no forest clumps on them where common grows some.
+    const wooded = (mood) => tally(openWorld(mood, { relief: 1, pct: { forest: 35 } }), 28, "clump").total;
+    assert(wooded("common") > 0 && wooded("downs") === 0, `hill-top clumps: ${wooded("common")} in common, ${wooded("downs")} on the downs`);
+  }],
+
+  ["the Wild has no wildflowers", (assert) => {
+    for (const relief of [0, 1]) {
+      const st = allStamps(openWorld("wild", { relief }), 60);
+      const where = relief ? "hills" : "flat";
+      assert.equal(st.filter((s) => s.arg === "flowers").length, 0, `no flowers on the Wild's ${where} at the close tier`);
+      assert(st.some((s) => s.name === "tussock"), `tussocks on the Wild's ${where}`);
+      assert(!st.some((s) => s.name === "tuft" || s.name === "meadow"), `no tuft or meadow on the Wild's ${where}`);
+    }
+    assert(allStamps(openWorld("common"), 60).some((s) => s.arg === "flowers"), "common grassland does flower up close");
+    // Boulders on about 30% of the cells and a thicket on about 25%, from the near tier.
+    const wild = openWorld("wild"), n = wild.grid.size;
+    const [rocks, thickets] = [tally(wild, 28, "rocks"), tally(wild, 28, "thicket")];
+    assert(rocks.cells.length >= 0.15 * n && rocks.cells.length <= 0.45 * n, `boulders on ${rocks.cells.length} of ${n} cells`);
+    assert(thickets.cells.length >= 0.12 * n && thickets.cells.length <= 0.4 * n, `thickets on ${thickets.cells.length} of ${n} cells`);
+    assert.equal([tally(wild, 14, "rocks").total, tally(wild, 14, "thicket").total], [0, 0], "neither at the mid tier");
+    assert.equal([tally(openWorld("common"), 28, "rocks").total, tally(openWorld("common"), 28, "thicket").total], [0, 0], "neither on common grassland");
+    // Zooming in from near to close, they stay where they stand.
+    const where = (Rpx, name) => allStamps(wild, Rpx).filter((s) => s.name === name).map((s) => [s.x, s.y, s.k].map((u) => Math.round(u * 1e6)));
+    for (const name of ["rocks", "thicket"]) assert.equal(where(60, name), where(28, name), `the ${name} stay put from near to close`);
+  }],
+
+  ["a city keeps its hex in every mood", (assert) => {
+    // cityWorld: every cover, flat and on hills, each cell holding a city of 5 million (a full tile from R 9px).
+    for (const id of [null, ...MOOD_IDS]) {
+      const w = cityWorld(id);
+      const wrong = [];
+      for (const Rpx of [14, 28, 60]) {
+        for (let i = 0; i < w.grid.size; i++) {
+          const names = planStamps(w, i, { Rpx }).map((st) => st.name);
+          if (names.length > 1 || names.some((nm) => nm !== "suburbGround")) wrong.push(`cell ${i} at R ${Rpx}px: ${names.join(", ")}`);
+        }
+      }
+      assert.equal(wrong.slice(0, 3), [], `${id}: ${wrong.length} city cells plan more than a suburban lawn`);
+      // A town drawn as a dot (50,000 people at the mid tier) keeps only its relief: hills, and a wooded hill's trees.
+      const town = cityWorld(id, 5e4), keep = new Set([...RELIEF_KINDS, "tree"]);
+      const extra = [];
+      for (let i = 0; i < town.grid.size; i++) {
+        const names = planStamps(town, i, { Rpx: 14 }).map((st) => st.name).filter((nm) => !keep.has(nm));
+        if (names.length) extra.push(`cell ${i}: ${names.join(", ")}`);
+      }
+      assert.equal(extra.slice(0, 3), [], `${id}: ${extra.length} town cells plan more than their relief`);
     }
   }],
 ];
@@ -625,4 +755,46 @@ function reliefStamps(w, Rpx) {
     }
   }
   return out;
+}
+
+// 48 cells (8 x 6) of one cover on one relief (0 at 250 m, 1 at 650 m), each with the shares in `pct` (by world.json
+// pct key) or none. With `mood`, every cell is in that mood.
+function openWorld(mood, { cover = 5, relief = 0, pct = null } = {}) {
+  const world = landWorld(8, 6, () => ({ cover, relief, elev: relief ? 650 : 250 }));
+  if (pct) world.pct = Object.fromEntries(Object.entries(pct).map(([key, v]) => [key, new Array(48).fill(v)]));
+  return prepareWorld(world, [], mood ? { mood: new Uint8Array(48).fill(MOOD_IDS.indexOf(mood)) } : {});
+}
+
+// Deciduous forest, 60% forest, with `crop`% cropland and `pasture`% pasture: cell 0 flat at 250 m, cell 1 a wooded
+// hill at 650 m, cell 2 flat. With `mood`, every cell is in that mood.
+function farmWoods(mood, crop, pasture = 0) {
+  const world = landWorld(3, 1, (c) => ({ cover: 1, relief: c === 1 ? 1 : 0, elev: c === 1 ? 650 : 250 }));
+  world.pct = { forest: [60, 60, 60], crop: [crop, crop, crop], pasture: [pasture, pasture, pasture] };
+  return prepareWorld(world, [], mood ? { mood: new Uint8Array(3).fill(MOOD_IDS.indexOf(mood)) } : {});
+}
+
+// Covers 1-11, flat (row 0) and on hills (row 1), every cell holding a city of `population` (5 million: a full tile
+// from R 9px); the forests are farm-woods (60% forest, 25% crop), the other covers 35% forest. With `mood`, every cell
+// is in that mood.
+function cityWorld(mood, population = 5e6) {
+  const world = landWorld(11, 2, (c, r) => ({ cover: c + 1, relief: r, elev: r ? 650 : 250 }));
+  world.pct = { forest: world.cover.map((cv) => (cv <= 3 ? 60 : 35)), crop: new Array(22).fill(25) };
+  const cities = world.cover.map((_, i) => ({ id: `t${i}`, name: `Town ${i}`, cell: i, population }));
+  return prepareWorld(world, cities, mood ? { mood: new Uint8Array(22).fill(MOOD_IDS.indexOf(mood)) } : {});
+}
+
+// Every stamp of every cell at R `Rpx`.
+const allStamps = (w, Rpx) => Array.from({ length: w.grid.size }, (_, i) => planStamps(w, i, { Rpx })).flat();
+
+// The stamps named `name` at R `Rpx`: the cells that plan any (cells), how many in all (total) and the most in a cell.
+function tally(w, Rpx, name) {
+  const cells = [];
+  let total = 0, most = 0;
+  for (let i = 0; i < w.grid.size; i++) {
+    const k = planStamps(w, i, { Rpx }).filter((st) => st.name === name).length;
+    if (k) cells.push(i);
+    total += k;
+    most = Math.max(most, k);
+  }
+  return { cells, total, most };
 }

@@ -3,14 +3,18 @@
 // foreign land are always `common`) and is the same in both tongues and every Age. A mood is a palette for the tiles
 // (MOOD_TINT); for six moods, a rock for the mountains (rockPalette); a ground texture from the mid tier up
 // (moodTexture: terrain.js paints one of its base families, grass, canopy, sand, rock, snowrock, marsh and snow, as
-// the mood's own); for two moods, a field style for the cropland at every tier (fieldStyle); and, for nine moods, its
-// woods (treeSet: the tree set terrain.js paints every tree of the mood in, from forest clumps to the trees on wooded
-// hills and massifs; the rest grow plain woods). Later tasks add stamps.
+// the mood's own); for two moods, a field style for the cropland at every tier (fieldStyle); for nine moods, its woods
+// (treeSet: the tree set terrain.js paints every tree of the mood in, from forest clumps to the trees on wooded hills
+// and massifs; the rest grow plain woods); and, for the four moods of the open lands, stamps of their own (terrain.js
+// plans them, render/art/stamps.js paints them; never on a city's cell). Later tasks add the hard lands' stamps.
 //
 //   common      the old-map warmth of plain country: a light sepia wash, nothing more.
 //   shire       the Shire: bright turf green, rounded and kept. Ground: turf. Fields: small, every lane a hedgerow.
-//               Woods: bright, rounder crowns in warm, light greens.
+//               Woods: bright, rounder crowns in warm, light greens. Stamps: its farm-woods and its pastures lie in
+//               small hedged plots, the fields' own countryside, the farm-woods one clump thinner.
 //   mark        Rohan: pale straw-gold grass seas. Ground: long grass combed toward the north-east, gold-lit.
+//               Stamps: sea-grass, tall golden blades bowed by the wind, in place of tufts and meadow; herds of horses
+//               (bay, chestnut, grey, dun; no riders) on its grassland and pasture.
 //   darkwood    Mirkwood's cousins: deep, cold green, near black under the canopy. Ground: near-black dapples.
 //               Woods: dark, blue-black and deep in shade, the conifers taller; one more clump from the mid tier,
 //               and low mist on some of the forest floor up close.
@@ -28,13 +32,15 @@
 //   sun         Harondor: sun-baked orange earth. Rock: sun-baked sandstone. Ground: warm rippled sand.
 //               Woods: dry, dusty olive crowns.
 //   downs       the Barrow-downs and Arnor's hills: bright green sward, short grass; chalk scars on the hills.
-//               Ground: turf. Woods: bright, as the Shire's.
+//               Ground: turf. Woods: bright, as the Shire's. Stamps: standing stones in rows and rings and, up close,
+//               barrows (grassy domes with a capstone; no doors) on the hill tops, which grow no woods.
 //   whitestone  Gondor's hills: pale limestone, white as bone. Rock: limestone with white cliffs. Ground: limestone.
 //   wizard      Nan Curunir: cold slate-grey vale. Rock: slate. Ground: slate on rock and sand. Woods: slate, dark
 //               slate-green junipers.
 //   haven       Lindon: silver-green, sea-washed. Ground: silver-lit canopy. Woods: silver, pale trunks and
 //               silver-green crowns, like beech and birch.
-//   wild        the Wilderland: tussocked, tawny, unkept plains. Ground: tussocks and bare patches.
+//   wild        the Wilderland: tussocked, tawny, unkept plains. Ground: tussocks and bare patches. Stamps: coarse
+//               tussocks in place of tufts and meadow, so no wildflowers; boulders and dark thickets.
 import { MOOD_IDS } from "../../lore.js";
 import { mix, shade, desaturate, parseHex } from "../../color.js";
 
