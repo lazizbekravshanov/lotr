@@ -1,7 +1,8 @@
-// Stamps of the open lands (the Shire, the Mark, the downs and the Wild), and the painting helpers they share with
-// terrain.js. terrain.js registers STAMPS in its SPRITES and plans where each stamp goes (planCell); this module only
-// paints. It is pure: it imports theme.js, color.js and sprites.js's rng and touches no DOM at module level, so node
-// can import it.
+// Stamps of the open lands (the Shire, the Mark, the downs and the Wild) and of the hard lands (the ash-lands, the salt
+// marsh, the snow, the stone, the white stone and the Wizard's Vale), and the painting helpers they share with
+// terrain.js. terrain.js registers STAMPS in its SPRITES and plans where each stamp goes (planCell and its helpers); this
+// module only paints. It is pure: it imports theme.js, color.js and sprites.js's rng and touches no DOM at module level,
+// so node can import it.
 //
 // A painter has terrain.js's sprite signature paint(g, upx, v, arg): g is set to R units (1 unit = the hex radius; the
 // anchor (0, 0) is the base line of an upright stamp, the hex centre of a ground one), px = 1 / upx is one device
@@ -21,6 +22,19 @@
 //     barrow    upright  a grassy dome with a capstone on its crown, inked like the hills; landscape, no door
 //     tussock   upright  a coarse clump of tawny grass, its outer blades arching over
 //     thicket   upright  3-5 dark, low, lumpy bushes run together
+//     ashscrub  upright  a dead, leafless bush of charcoal stems, about 0.24 R across, its twig tips bleached
+//     slag      upright  a heap of dark clinker, 0.26 R across, with a smaller one beside it, a few lumps dull rust
+//     ashpan    ground   a pale grey playa of ash crazed into polygons, cinders strewn on it; feathered at the rim
+//     cinder    upright  a small black cinder cone, 0.45 R across and 0.14 R high, inked, its crater rimmed in rust;
+//                        no fire, glow or smoke
+//     saltpan   ground   a white crust of salt polygons over the hex, dried stains and a dark brine pool
+//     reeds     upright  2-4 tufts of bleached dead reeds, 0.3 R across, some snapped, a few seed heads
+//     drift     upright  a wind drift 0.45 R long, its long back white, its short lee in blue shade, often a second
+//     frozen    ground   the snow's marsh: drifted snow, pools of pale ice with snow rims, dead reeds by them
+//     tor       upright  2-3 side-by-side stacks of jointed granite slabs, about 0.32 R across
+//     outcrop   upright  a white limestone crag 0.32 R across, ragged and fissured, with white scree below
+//     cairns    upright  a low ring of 6-9 piles of dark slate stones, about 0.3 R across
+//   The hard lands' rust (RUST) is a dull brown, never an ember's orange, and their snow's shadow is blue (SNOW_SHADE).
 //
 //   Shared with terrain.js: softShadow, hexClip, poly, blobPath, pickWeighted, treeLine and treeBands (tree lines),
 //   GREEN_TREES (a tree line's colours), and HEDGED_CROPS and HEDGED_W (the Shire's crops and their weights).
@@ -708,6 +722,744 @@ function paintThicket(g, upx, v) {
   }
 }
 
+// --- the hard lands: shared --------------------------------------------------------------------------------------
+
+/** Feather a ground stamp toward the rim (from radius r0 to r1), so its hex blends into its neighbours. */
+function featherRim(g, r0, r1) {
+  g.globalCompositeOperation = "destination-in";
+  const fe = g.createRadialGradient(0, 0, r0, 0, 0, r1);
+  fe.addColorStop(0, "rgba(0,0,0,1)");
+  fe.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = fe;
+  g.fillRect(-1, -1.1, 2, 2.2);
+  g.globalCompositeOperation = "source-over";
+}
+
+/** Stroke the edges of a jittered lattice, one pass per [colour, dx, dy, width in px] (dx, dy in device px). */
+function strokeEdges(g, edges, px, passes) {
+  for (const [col, dx, dy, wd] of passes) {
+    g.beginPath();
+    for (const [x0, y0, x1, y1] of edges) {
+      g.moveTo(x0 + dx * px, y0 + dy * px);
+      g.lineTo(x1 + dx * px, y1 + dy * px);
+    }
+    g.strokeStyle = col;
+    g.lineWidth = px * wd;
+    g.stroke();
+  }
+}
+
+// --- the ash-lands: ash scrub, slag, ash pans and cinder cones -----------------------------------------------------
+
+// The ash-lands' rust: a dull brown red on slag and scoria, dark enough never to read as a glowing ember.
+const RUST = "#7a4a34", RUST_DARK = "#64402f";
+
+/**
+ * Ash scrub (upright): a dead, leafless bush, in place of sage and of grass tufts, about 0.24 R across and 0.15 R tall:
+ * 5-7 charcoal stems fanning up from a dark root crown inside a dim haze of the twigs too fine to draw; from 5 device px
+ * tall each stem forks into two or three twigs bleached pale at their tips. No leaf and no green.
+ */
+function paintAshscrub(g, upx, v) {
+  const r = rng(v * 739 + 61);
+  const px = 1 / upx;
+  const H = 0.1 + r() * 0.04, W = 0.08 + r() * 0.03;
+  const n = 5 + Math.floor(r() * 3);
+  const stems = [];
+  for (let k = 0; k < n; k++) {
+    const t = (k + 0.5) / n - 0.5, a = -Math.PI / 2 + t * 1.8 + (r() - 0.5) * 0.3, len = H * (0.8 + r() * 0.3) * (1 - Math.abs(t) * 0.45);
+    stems.push({ x: t * 0.05, a, len, ex: t * 0.05 + Math.cos(a) * len, ey: Math.sin(a) * len, twigs: [r(), r(), r(), r()] });
+  }
+  softShadow(g, 0.05, 0.004, W * 1.3, 0.03, 0.32);
+  // The haze of twigs: the bush's mass while its twigs are too fine to draw.
+  g.save();
+  g.translate(0, -H * 0.6);
+  g.scale(W, H * 0.55);
+  const haze = g.createRadialGradient(-0.3, -0.35, 0, 0, 0, 1);
+  haze.addColorStop(0, "rgba(120,114,108,.42)");
+  haze.addColorStop(0.65, "rgba(70,65,61,.36)");
+  haze.addColorStop(1, "rgba(60,56,52,0)");
+  g.fillStyle = haze;
+  g.beginPath();
+  g.arc(0, 0, 1, 0, TAU);
+  g.fill();
+  g.restore();
+  g.fillStyle = "#2b2725";
+  g.beginPath();
+  g.ellipse(0, -0.006, 0.028, 0.012, 0, 0, TAU);
+  g.fill();
+  g.lineWidth = Math.max(px * 1.1, 0.01);
+  for (const { x, a, len, ex, ey } of stems) {
+    g.strokeStyle = ex < 0 ? "#5a534d" : "#35302c";
+    g.beginPath();
+    g.moveTo(x, 0);
+    g.quadraticCurveTo(x + Math.cos(a) * len * 0.15, ey * 0.6, ex, ey);
+    g.stroke();
+  }
+  if (H * upx < 5) return;
+  g.strokeStyle = "#a39b91";
+  g.lineWidth = Math.max(px * 0.7, 0.005);
+  g.beginPath();
+  for (const { a, ex, ey, twigs } of stems) {
+    for (let j = 0, m = twigs[0] < 0.5 ? 3 : 2; j < m; j++) {
+      const b = a + (j - (m - 1) / 2) * 0.65 + (twigs[j + 1] - 0.5) * 0.3, l = H * (0.18 + twigs[j + 1] * 0.14);
+      g.moveTo(ex, ey);
+      g.lineTo(ex + Math.cos(b) * l, ey + Math.sin(b) * l);
+    }
+  }
+  g.stroke();
+}
+
+/**
+ * Slag (upright): a heap of dark clinker, in place of boulders, about 0.26 R across and 0.1 R high, often with a smaller
+ * heap beside it: a jagged black mound, its lit (left) flank dark grey, broken into angular lumps, a few of them a dull
+ * brown rust (never an ember's orange: nothing glows), inside an ink outline; loose lumps at its foot.
+ */
+function paintSlag(g, upx, v) {
+  const r = rng(v * 743 + 67);
+  const px = 1 / upx;
+  const heaps = [];
+  for (let k = 0, n = r() < 0.6 ? 2 : 1; k < n; k++) {
+    const w = (k ? 0.07 : 0.12) + r() * 0.03, h = (k ? 0.05 : 0.075) + r() * 0.03;
+    const x = k ? (r() < 0.5 ? -1 : 1) * (0.11 + r() * 0.04) : (r() - 0.5) * 0.04, y = k ? 0.01 + r() * 0.01 : 0;
+    const top = [];
+    for (let j = 1; j < 8; j++) {
+      const t = j / 8;
+      top.push([x - w + t * 2 * w + (r() - 0.5) * w * 0.12, y - h * Math.sin(t * Math.PI) ** 0.7 * (0.82 + r() * 0.3)]);
+    }
+    const lumps = [];
+    for (let j = 0; j < 6; j++) lumps.push([x - w * 0.75 + r() * w * 1.5, y - h * (0.12 + r() * 0.55), w * (0.12 + r() * 0.1), r()]);
+    heaps.push({ x, y, w, h, top, lumps });
+  }
+  const loose = Array.from({ length: 4 }, () => [(r() - 0.5) * 0.34, 0.004 + r() * 0.014, 0.009 + r() * 0.008, r()]);
+  heaps.sort((p, q) => p.y - q.y);
+  for (const hp of heaps) softShadow(g, hp.x + hp.w * 0.45, hp.y + 0.006, hp.w * 1.35, hp.w * 0.32, 0.42);
+  for (const { x, y, w, h, top, lumps } of heaps) {
+    const body = new Path2D();
+    body.moveTo(x - w, y);
+    for (const [tx, ty] of top) body.lineTo(tx, ty);
+    body.lineTo(x + w, y);
+    body.quadraticCurveTo(x, y + h * 0.14, x - w, y);
+    g.fillStyle = "#24201e";
+    g.fill(body);
+    g.save();
+    g.clip(body);
+    const peak = top.reduce((p, q) => (q[1] < p[1] ? q : p));
+    poly(g, [[x - w - 0.01, y + 0.02], [x - w - 0.01, y - h * 1.3], [peak[0] + w * 0.05, y - h * 1.3], [peak[0] - w * 0.2, y + 0.02]]);
+    g.fillStyle = "#4a4440";
+    g.fill();
+    for (const [lx, ly, ls, t] of lumps) {
+      poly(g, [[lx - ls, ly + ls * 0.25], [lx - ls * 0.25, ly - ls * 0.6], [lx + ls * 0.75, ly - ls * 0.25], [lx + ls * 0.45, ly + ls * 0.5]]);
+      g.fillStyle = t < 0.3 ? RUST : lx < peak[0] ? "#635b55" : "#38322f";
+      g.fill();
+    }
+    g.restore();
+    g.strokeStyle = css(INK, 0.82);
+    g.lineWidth = Math.max(px, 0.008);
+    g.stroke(body);
+  }
+  for (const [lx, ly, lr, t] of loose) {
+    g.fillStyle = t < 0.3 ? RUST_DARK : "#2e2a27";
+    g.beginPath();
+    g.ellipse(lx, ly - lr * 0.4, Math.max(lr, px * 0.8), Math.max(lr * 0.7, px * 0.6), 0, 0, TAU);
+    g.fill();
+  }
+}
+
+/**
+ * The edges of a crust of polygons over [-1.15, 1.15]²: rows of bricks, each touching six others (as the salt ground's
+ * tile lays them), m rows of n bricks, their corners jittered by j (a fraction of a half brick across, of a row down).
+ * An edge with its draw below `gap` is left out, so the net breaks here and there. Every draw comes from r.
+ */
+function crustEdges(r, m, n, j, gap = 0) {
+  const hw = 2.3 / (2 * n), rh = 2.3 / m;
+  const jit = Array.from({ length: (m + 1) * (2 * n + 1) }, () => [(r() - 0.5) * hw * j, (r() - 0.5) * rh * j * 0.6]);
+  const V = (row, c) => [-1.15 + c * hw + jit[row * (2 * n + 1) + c][0], -1.15 + row * rh + jit[row * (2 * n + 1) + c][1]];
+  const edges = [];
+  for (let row = 0; row <= m; row++) {
+    for (let c = 0; c < 2 * n; c++) if (r() >= gap) edges.push([...V(row, c), ...V(row, c + 1)]);
+    if (row < m) for (let c = row % 2; c <= 2 * n; c += 2) if (r() >= gap) edges.push([...V(row, c), ...V(row + 1, c)]);
+  }
+  return { edges, cell: Math.min(2 * hw, rh) };
+}
+
+/**
+ * An ash pan (ground; anchor the hex centre), in place of the plain dry pan: a pale grey playa of settled ash, soft at
+ * its edge, crazed into polygons by dark hairline cracks with pale lips that come in from 4 device px a polygon, a
+ * darker damp stain at one side, and black and rust cinders strewn over it; hex-clipped, and feathered toward the rim.
+ */
+function paintAshpan(g, upx, v) {
+  const r = rng(v * 751 + 71);
+  const px = 1 / upx;
+  const pan = [(r() - 0.5) * 0.24, (r() - 0.5) * 0.24, 0.58 + r() * 0.14, 0.46 + r() * 0.12, Math.floor(r() * 1e6)];
+  const stain = [pan[0] + (r() - 0.5) * 0.5, pan[1] + (r() - 0.5) * 0.4, 0.16 + r() * 0.12, 0.08 + r() * 0.06, Math.floor(r() * 1e6)];
+  const { edges, cell } = crustEdges(r, 11, 7, 1.1, 0.1);
+  const cinders = Array.from({ length: 26 }, () => [(r() - 0.5) * 1.5, (r() - 0.5) * 1.5, r()]);
+  hexClip(g, 0.94);
+  const outline = (f = 1) => blobPath(g, pan[0], pan[1], pan[2] * f, pan[3] * f, rng(pan[4]), 11, 0.24);
+  // The pan, soft at its edge: a wider faint blob under the pan itself.
+  outline(1.12);
+  g.fillStyle = "rgba(196,192,186,.2)";
+  g.fill();
+  outline();
+  g.fillStyle = "rgba(202,198,191,.42)";
+  g.fill();
+  blobPath(g, stain[0], stain[1], stain[2], stain[3], rng(stain[4]));
+  g.fillStyle = "rgba(78,74,70,.2)";
+  g.fill();
+  const crack = cell * upx;
+  if (crack >= 4) {
+    g.save();
+    outline();
+    g.clip();
+    const a = Math.min(1, (crack - 4) / 6); // the net fades in as its polygons grow
+    strokeEdges(g, edges, px, [[`rgba(246,244,240,${0.4 * a})`, 0.7, 0.7, 0.9], [`rgba(52,48,45,${0.5 * a})`, 0, 0, 0.8]]);
+    g.restore();
+  }
+  for (const [cx, cy, t] of cinders) {
+    g.fillStyle = t < 0.2 ? RUST_DARK : "#1d1a18";
+    g.beginPath();
+    g.arc(cx, cy, Math.max(px * 0.7, 0.005 + t * 0.006), 0, TAU);
+    g.fill();
+  }
+  featherRim(g, 0.55, 0.97);
+}
+
+/**
+ * A cinder cone (upright; anchor the middle of its foot), about 0.45 R across and 0.14 R high: a low, steep cone of
+ * black cinders cut off at the top by its crater, inked in the relief's book-map hand: a flat dark wash on the lit
+ * (left) flank and a black one on the shade flank, a few hatch strokes down the shade side (from 6 device px high),
+ * gullies of rusty scoria down the lit side, and the crater's rim in dull rust round a dark throat; cinders strewn about
+ * its foot. Landscape only: no fire, no glow and no smoke.
+ */
+function paintCinder(g, upx, v) {
+  const r = rng(v * 757 + 73);
+  const px = 1 / upx;
+  const w = 0.2 + r() * 0.05, h = 0.12 + r() * 0.04, cw = w * (0.3 + r() * 0.08), cx = (r() - 0.5) * 0.03, tilt = (r() - 0.5) * 0.01;
+  const gullies = Array.from({ length: 4 }, () => [r(), r()]);
+  const strewn = Array.from({ length: 9 }, () => [r(), r(), r()]);
+  const L = [cx - cw, -h + tilt], Rt = [cx + cw, -h - tilt];
+  softShadow(g, w * 0.4, 0.016, w * 1.3, 0.055, 0.42);
+  const body = new Path2D();
+  body.moveTo(-w, 0);
+  body.quadraticCurveTo(-w * 0.45, -h * 0.18, L[0], L[1]);
+  body.lineTo(Rt[0], Rt[1]);
+  body.quadraticCurveTo(w * 0.45, -h * 0.18, w, 0);
+  body.quadraticCurveTo(0, h * 0.14, -w, 0);
+  body.closePath();
+  g.fillStyle = "#4b4541";
+  g.fill(body);
+  g.save();
+  g.clip(body);
+  // The shade flank: right of a line from the crater's middle down to the right of the foot.
+  poly(g, [[cx + cw * 0.2, -h - 0.05], [w + 0.05, -h - 0.05], [w + 0.05, 0.05], [w * 0.28, 0.05]]);
+  g.fillStyle = "#1e1b19";
+  g.fill();
+  // Gullies of rust scoria down the lit flank, from the rim.
+  g.strokeStyle = css(C(RUST), 0.85);
+  g.lineWidth = Math.max(px, 0.009);
+  g.beginPath();
+  for (const [a, b] of gullies) {
+    const x0 = L[0] + (cx + cw * 0.1 - L[0]) * a, f = 0.35 + b * 0.5, dx = (w - cw) * f;
+    g.moveTo(x0, -h + 0.004);
+    g.quadraticCurveTo(x0 - dx * 0.4, -h + h * f * 0.55, x0 - dx * 0.75, -h + h * f);
+  }
+  g.stroke();
+  if (h * upx > 6) {
+    // Hatching down the shade flank, as on the relief.
+    const m = Math.max(2, Math.min(5, Math.round((h * upx) / 5)));
+    g.beginPath();
+    for (let k = 0; k < m; k++) {
+      const t = (k + 0.6) / (m + 0.4), hx = Rt[0] + (w - Rt[0]) * t * 0.7, hy = Rt[1] + -Rt[1] * t * 0.7, len = h * (0.3 + 0.2 * (1 - t));
+      g.moveTo(hx - 0.006, hy + 0.004);
+      g.lineTo(hx - 0.006 - len * 0.3, hy + 0.004 + len);
+    }
+    g.strokeStyle = css(INK, 0.6);
+    g.lineWidth = px;
+    g.stroke();
+  }
+  g.restore();
+  // The crater: its rim in rust round a dark throat, inked.
+  const ry = Math.max(cw * 0.3, px * 1.5);
+  g.beginPath();
+  g.ellipse(cx, -h + 0.002, cw * 1.04, ry, -tilt * 2, 0, TAU);
+  g.fillStyle = RUST;
+  g.fill();
+  g.strokeStyle = css(INK, 0.8);
+  g.lineWidth = Math.max(px * 0.8, 0.006);
+  g.stroke();
+  g.beginPath();
+  g.ellipse(cx + cw * 0.08, -h + 0.004, cw * 0.7, Math.max(cw * 0.17, px), -tilt * 2, 0, TAU);
+  g.fillStyle = "#1d1916";
+  g.fill();
+  g.strokeStyle = css(INK, 0.9);
+  g.lineWidth = Math.max(px * 1.1, 0.01);
+  g.stroke(body);
+  for (const [a, b, t] of strewn) {
+    g.fillStyle = t < 0.25 ? RUST_DARK : "#1c1917";
+    g.beginPath();
+    g.arc((a - 0.5) * w * 2.6, 0.004 + b * 0.03, Math.max(px * 0.7, 0.007 + t * 0.006), 0, TAU);
+    g.fill();
+  }
+}
+
+// --- the salt marsh: salt pans and dead reeds ------------------------------------------------------------------------
+
+/**
+ * A salt pan (ground; anchor the hex centre), in place of the plain dry pan and of the marsh: a crust of white salt over
+ * most of the hex, cracked into polygons (rows of bricks, each touching six others, as the salt ground's tile lays them)
+ * whose raised white edges cast thin grey seams, from 3 device px a polygon; pale ochre stains where brine has dried;
+ * and a dark brine pool with a white salt rim and a glint of sky. Hex-clipped, and feathered toward the rim.
+ */
+function paintSaltpan(g, upx, v) {
+  const r = rng(v * 761 + 79);
+  const px = 1 / upx;
+  const crust = [(r() - 0.5) * 0.16, (r() - 0.5) * 0.16, 0.66 + r() * 0.12, 0.6 + r() * 0.1, Math.floor(r() * 1e6)];
+  const pool = [(r() - 0.5) * 0.6, (r() - 0.5) * 0.5, 0.15 + r() * 0.1, 0.07 + r() * 0.05, Math.floor(r() * 1e6)];
+  const stains = Array.from({ length: 4 }, () => [(r() - 0.5) * 1.1, (r() - 0.5) * 1.1, 0.08 + r() * 0.12, 0.05 + r() * 0.06, Math.floor(r() * 1e6)]);
+  const { edges, cell } = crustEdges(r, 10, 9, 1.05);
+  hexClip(g, 0.94);
+  const crustPath = () => blobPath(g, crust[0], crust[1], crust[2], crust[3], rng(crust[4]), 11, 0.2);
+  crustPath();
+  g.fillStyle = "rgba(252,251,246,.72)";
+  g.fill();
+  for (const [x, y, rx, ry, seed] of stains) {
+    blobPath(g, x, y, rx, ry, rng(seed));
+    g.fillStyle = "rgba(212,190,140,.2)";
+    g.fill();
+  }
+  if (cell * upx >= 3) {
+    g.save();
+    crustPath();
+    g.clip();
+    strokeEdges(g, edges, px, [["rgba(255,255,255,.9)", 0, 0, 1.3], ["rgba(118,114,102,.42)", 0.6, 0.9, 0.7]]);
+    g.restore();
+  }
+  // The brine pool: dark water inside a white rim of salt, a glint of sky.
+  const poolPath = () => blobPath(g, pool[0], pool[1], pool[2], pool[3], rng(pool[4]), 10, 0.35);
+  poolPath();
+  g.strokeStyle = "rgba(255,255,255,.95)";
+  g.lineWidth = Math.max(px * 3, 0.03);
+  g.stroke();
+  const gr = g.createLinearGradient(0, pool[1] - pool[3], 0, pool[1] + pool[3]);
+  gr.addColorStop(0, "#1f2e34");
+  gr.addColorStop(1, "#3b575e");
+  g.fillStyle = gr;
+  g.fill();
+  g.strokeStyle = "rgba(38,50,54,.6)";
+  g.lineWidth = Math.max(px, 0.008);
+  g.stroke();
+  g.strokeStyle = "rgba(230,244,250,.7)";
+  g.lineWidth = Math.max(px * 1.1, 0.01);
+  g.beginPath();
+  g.moveTo(pool[0] - pool[2] * 0.5, pool[1] - pool[3] * 0.2);
+  g.lineTo(pool[0] - pool[2] * 0.1, pool[1] - pool[3] * 0.2);
+  g.stroke();
+  featherRim(g, 0.6, 0.98);
+}
+
+/**
+ * Dead reeds (upright; anchor the middle of their footing): 2-4 tufts of bleached stems in a loose row about 0.3 R
+ * across, the tallest about 0.22 R: straw and grey-brown, some snapped part-way up and bent over, a few still holding a
+ * dark seed head. Nothing green.
+ */
+function paintReeds(g, upx, v) {
+  const r = rng(v * 769 + 83);
+  const px = 1 / upx;
+  const n = 2 + Math.floor(r() * 3);
+  const tufts = [];
+  for (let k = 0; k < n; k++) {
+    const x = ((k + 0.5) / n - 0.5) * 0.24 + (r() - 0.5) * 0.04, y = (r() - 0.5) * 0.03, stems = [];
+    for (let j = 0, m = 6 + Math.floor(r() * 4); j < m; j++) {
+      stems.push({ bx: x + (r() - 0.5) * 0.05, hh: 0.1 + r() * 0.12, lean: (r() - 0.5) * 0.07, snap: r() < 0.25 ? 0.45 + r() * 0.3 : 0, fall: r() < 0.5 ? -1 : 1, head: r() < 0.3, tone: r() });
+    }
+    tufts.push({ x, y, stems });
+  }
+  tufts.sort((p, q) => p.y - q.y);
+  for (const { x, y } of tufts) softShadow(g, x + 0.03, y + 0.004, 0.06, 0.016, 0.3);
+  const lw = Math.max(px * 0.9, 0.007);
+  for (const { y, stems } of tufts) {
+    for (const { bx, hh, lean, snap, fall, head, tone } of stems) {
+      g.strokeStyle = tone < 0.35 ? "#76694f" : tone < 0.75 ? "#a6977a" : "#d2c6a8";
+      g.lineWidth = lw;
+      g.beginPath();
+      g.moveTo(bx, y);
+      if (snap) {
+        // Snapped part-way up: the top bent over and hanging.
+        const kx = bx + lean * snap, ky = y - hh * snap;
+        g.quadraticCurveTo(bx + lean * snap * 0.3, y - hh * snap * 0.6, kx, ky);
+        g.lineTo(kx + fall * hh * (1 - snap) * 0.75, ky + hh * (1 - snap) * 0.5);
+      } else g.quadraticCurveTo(bx + lean * 0.3, y - hh * 0.6, bx + lean, y - hh);
+      g.stroke();
+      if (head && !snap) {
+        g.fillStyle = "#4f3c2b";
+        g.beginPath();
+        g.ellipse(bx + lean * 0.95, y - hh * 0.9, Math.max(lw * 1.1, 0.01), Math.max(0.02, px * 2.2), lean * 2, 0, TAU);
+        g.fill();
+      }
+    }
+  }
+}
+
+// --- the snow: wind drifts and the frozen marsh ----------------------------------------------------------------------
+
+const SNOW_SHADE = "100,124,168"; // the snow's shadow blue (an rgb triple for rgba())
+
+/**
+ * A wind drift (upright; anchor the middle of its foot): a long ridge of wind-packed snow about 0.45 R long and 0.07 R
+ * high, often with a smaller one behind, built like a wave: a long white back rising from the left to a crisp, wind-cut
+ * crest, and a short, steep lee slope in blue shade falling away to the right; a thin blue line at its foot and a soft
+ * blue shadow on the snow in front. From 40 device px per R a few pale, dry grass stalks poke through. Nothing green.
+ */
+function paintDrift(g, upx, v) {
+  const r = rng(v * 773 + 89);
+  const px = 1 / upx;
+  const ridges = [];
+  if (r() < 0.7) ridges.push({ x: (r() < 0.5 ? -1 : 1) * (0.07 + r() * 0.06), y: -0.04 - r() * 0.02, w: 0.12 + r() * 0.04, h: 0.04 + r() * 0.015, c: 0.55 + r() * 0.15 });
+  ridges.push({ x: 0, y: 0, w: 0.19 + r() * 0.05, h: 0.06 + r() * 0.025, c: 0.55 + r() * 0.15 });
+  const stalks = Array.from({ length: 4 }, () => [r(), r(), r()]);
+  const main = ridges[ridges.length - 1];
+  // The shadow on the snow in front: blue, not the dark ground shadow.
+  g.save();
+  g.translate(0.03, 0.012);
+  g.scale(1, 0.026 / (main.w * 1.05));
+  const sh = g.createRadialGradient(0, 0, 0, 0, 0, main.w * 1.05);
+  sh.addColorStop(0, `rgba(${SNOW_SHADE},.34)`);
+  sh.addColorStop(1, `rgba(${SNOW_SHADE},0)`);
+  g.fillStyle = sh;
+  g.beginPath();
+  g.arc(0, 0, main.w * 1.05, 0, TAU);
+  g.fill();
+  g.restore();
+  for (const { x, y, w, h, c } of ridges) {
+    const top = x - w + 2 * w * c; // the crest, past the middle: a long back, a short lee
+    const body = new Path2D();
+    body.moveTo(x - w, y);
+    body.bezierCurveTo(x - w * 0.55, y - h * 0.25, top - w * 0.45, y - h, top, y - h);
+    body.bezierCurveTo(top + w * 0.12, y - h * 0.98, x + w * 0.72, y - h * 0.3, x + w, y);
+    body.quadraticCurveTo(x, y + h * 0.2, x - w, y);
+    const gr = g.createLinearGradient(x - w * 0.6, y - h, x + w * 0.2, y + h * 0.3);
+    gr.addColorStop(0, "#ffffff");
+    gr.addColorStop(1, "#dde6f2");
+    g.fillStyle = gr;
+    g.fill(body);
+    // The lee slope, in blue shade: right of a soft terminator falling from the crest to the foot.
+    g.save();
+    g.clip(body);
+    const lee = new Path2D();
+    lee.moveTo(top - w * 0.02, y - h * 1.2);
+    lee.bezierCurveTo(top + w * 0.02, y - h * 0.6, top + w * 0.06, y - h * 0.2, top + w * 0.14, y + h * 0.3);
+    lee.lineTo(x + w * 1.1, y + h * 0.5);
+    lee.lineTo(x + w * 1.1, y - h * 1.2);
+    lee.closePath();
+    const sg = g.createLinearGradient(top, y - h, x + w, y);
+    sg.addColorStop(0, `rgba(${SNOW_SHADE},.55)`);
+    sg.addColorStop(1, `rgba(${SNOW_SHADE},.32)`);
+    g.fillStyle = sg;
+    g.fill(lee);
+    g.restore();
+    // The crest: a white edge the light catches, along the back to the top.
+    g.strokeStyle = "#ffffff";
+    g.lineWidth = Math.max(px * 1.3, h * 0.22);
+    g.beginPath();
+    g.moveTo(x - w * 0.8, y - h * 0.14);
+    g.bezierCurveTo(x - w * 0.45, y - h * 0.4, top - w * 0.4, y - h, top, y - h);
+    g.stroke();
+    g.strokeStyle = `rgba(${SNOW_SHADE},.65)`;
+    g.lineWidth = Math.max(px * 0.8, 0.005);
+    g.beginPath();
+    g.moveTo(top + w * 0.02, y - h * 0.96);
+    g.bezierCurveTo(top + w * 0.12, y - h * 0.98, x + w * 0.72, y - h * 0.3, x + w, y);
+    g.quadraticCurveTo(x, y + h * 0.2, x - w, y);
+    g.stroke();
+  }
+  if (upx < 40) return;
+  // A few pale, dry grass stalks through the back of the main drift.
+  g.strokeStyle = "#a49a86";
+  g.lineWidth = Math.max(px * 0.7, 0.003);
+  g.beginPath();
+  for (const [a, b, d] of stalks) {
+    const sx = main.x - main.w * 0.7 + a * main.w * 0.8, sy = main.y - main.h * (0.35 + b * 0.3), len = 0.025 + d * 0.03;
+    g.moveTo(sx, sy);
+    g.quadraticCurveTo(sx + (d - 0.5) * 0.01, sy - len * 0.6, sx + (d - 0.5) * 0.025, sy - len);
+  }
+  g.stroke();
+}
+
+/**
+ * A frozen marsh (ground; anchor the hex centre), the snow's marsh: snow drifted over the bog in white and blue-grey
+ * blotches, 3-5 pools frozen to pale blue ice inside a white rim of snow, a crack across the larger ones and a glint;
+ * thin clumps of dead reeds, pale straw and grey-brown, fanning up along their edges, snow banked at their feet. Nothing
+ * green.
+ */
+function paintFrozen(g, upx, v) {
+  const r = rng(v * 787 + 97);
+  const px = 1 / upx;
+  const blots = Array.from({ length: 7 }, () => [(r() - 0.5) * 1.3, (r() - 0.5) * 1.4, 0.16 + r() * 0.12, 0.1 + r() * 0.08, Math.floor(r() * 1e6)]);
+  const pools = [];
+  for (let k = 0, n = 3 + Math.floor(r() * 3); k < n; k++) pools.push({ x: (r() - 0.5) * 1.0, y: (r() - 0.5) * 1.05, rx: 0.13 + r() * 0.12, ry: 0.065 + r() * 0.055, seed: Math.floor(r() * 1e6), crack: [r(), r(), r()] });
+  const clumps = pools.flatMap(({ x, y, rx, ry }) => [[x - rx * 0.9, y + ry * 0.6], [x + rx * 0.8, y + ry * 0.9]])
+    .map(([cx, cy]) => ({ cx, cy, stems: Array.from({ length: 4 + Math.floor(r() * 3) }, () => [r(), r(), r(), r()]) }));
+  hexClip(g, 0.94);
+  blots.forEach(([x, y, rx, ry, seed], k) => {
+    blobPath(g, x, y, rx, ry, rng(seed));
+    g.fillStyle = k % 2 ? "rgba(255,255,255,.32)" : `rgba(${SNOW_SHADE},.14)`;
+    g.fill();
+  });
+  for (const { x, y, rx, ry, seed, crack } of pools) {
+    const shape = () => blobPath(g, x, y, rx, ry, rng(seed), 10, 0.35);
+    shape();
+    g.strokeStyle = "rgba(255,255,255,.92)"; // the rim of snow
+    g.lineWidth = Math.max(px * 2.5, 0.025);
+    g.stroke();
+    const gr = g.createLinearGradient(x - rx, y - ry, x + rx, y + ry);
+    gr.addColorStop(0, "#d6e4f0");
+    gr.addColorStop(1, "#8aa6c3");
+    g.fillStyle = gr;
+    g.fill();
+    g.strokeStyle = "rgba(66,90,126,.45)";
+    g.lineWidth = Math.max(px, 0.008);
+    g.stroke();
+    if (upx * rx > 6) {
+      g.strokeStyle = "rgba(70,98,136,.55)";
+      g.lineWidth = Math.max(px * 0.8, 0.005);
+      g.beginPath();
+      g.moveTo(x - rx * 0.7, y + ry * (crack[0] - 0.5));
+      g.lineTo(x + rx * (crack[1] - 0.5) * 0.6, y + ry * (crack[2] - 0.5) * 0.5);
+      g.lineTo(x + rx * 0.6, y - ry * (crack[0] - 0.5));
+      g.stroke();
+    }
+    g.strokeStyle = "rgba(255,255,255,.95)";
+    g.lineWidth = Math.max(px * 1.1, 0.01);
+    g.beginPath();
+    g.moveTo(x - rx * 0.5, y - ry * 0.3);
+    g.lineTo(x - rx * 0.15, y - ry * 0.3);
+    g.stroke();
+  }
+  clumps.sort((p, q) => p.cy - q.cy);
+  const lw = Math.max(px * 0.8, 0.006);
+  for (const { cx, cy, stems } of clumps) {
+    for (const [a, b, c, d] of stems) {
+      const bx = cx + (a - 0.5) * 0.05, hh = 0.07 + b * 0.07, lean = (a - 0.5) * 0.08 + (c - 0.5) * 0.04; // fanning out
+      g.strokeStyle = d < 0.4 ? "#8c7f66" : "#b9ad92";
+      g.lineWidth = lw;
+      g.beginPath();
+      g.moveTo(bx, cy);
+      g.quadraticCurveTo(bx + lean * 0.3, cy - hh * 0.6, bx + lean, cy - hh);
+      g.stroke();
+      if (upx > 40 && d > 0.85) {
+        g.fillStyle = "#5a4634";
+        g.beginPath();
+        g.ellipse(bx + lean * 0.9, cy - hh * 0.92, lw * 1.2, Math.max(0.016, px * 2), 0, 0, TAU);
+        g.fill();
+      }
+    }
+    g.fillStyle = "rgba(255,255,255,.88)";
+    g.beginPath();
+    g.ellipse(cx, cy + 0.004, 0.05, 0.012, 0, 0, TAU);
+    g.fill();
+  }
+}
+
+// --- the stone, the white stone and the Wizard's Vale: tors, scars and rings of cairns ------------------------------
+
+/**
+ * A tor (upright; anchor the middle of its footing) on a hill top: weathered granite in 2-3 stacks side by side, one of
+ * them the tallest: each stack 1-3 rounded slabs a little askew, some split by a joint (from 6 device px across), each
+ * slab with a pale lit top, a grey face and a dark shaded end inside an ink outline; loose boulders (clitter) about its
+ * foot. About 0.32 R across and 0.1-0.24 R tall.
+ */
+function paintTor(g, upx, v) {
+  const r = rng(v * 797 + 101);
+  const px = 1 / upx;
+  const slabs = [];
+  const stacks = 2 + (r() < 0.55 ? 1 : 0), main = Math.floor(r() * stacks);
+  for (let k = 0; k < stacks; k++) {
+    const sx = ((k + 0.5) / stacks - 0.5) * 0.22 + (r() - 0.5) * 0.03, tall = k === main;
+    let y = (r() - 0.5) * 0.01, w = 0.055 + r() * 0.03, x = sx;
+    for (let t = 0, n = tall ? 2 + Math.floor(r() * 2) : 1 + Math.floor(r() * 2); t < n; t++) {
+      const h = 0.045 + r() * 0.025;
+      slabs.push({ x, y, w, h, tilt: (r() - 0.5) * 0.1, round: 0.3 + r() * 0.2, joint: r() < 0.4 ? 0.3 + r() * 0.4 : 0, bulge: r() * h * 0.14 });
+      y -= h * 0.95;
+      x += (r() - 0.5) * w * 0.4;
+      w *= 0.8 + r() * 0.2;
+    }
+  }
+  slabs.sort((p, q) => q.y - p.y || p.x - q.x); // the lowest slabs first, so those above sit on them
+  const clitter = Array.from({ length: 4 }, () => [(r() - 0.5) * 0.4, 0.004 + r() * 0.016, 0.012 + r() * 0.012]);
+  softShadow(g, 0.07, 0.01, 0.2, 0.045, 0.42);
+  for (const [cx, cy, cr] of clitter) softShadow(g, cx + cr * 0.6, cy + 0.003, cr * 1.4, cr * 0.4, 0.3);
+  const ink = Math.max(px, 0.008);
+  for (const [cx, cy, cr] of clitter) {
+    g.beginPath();
+    g.ellipse(cx, cy - cr * 0.45, cr, cr * 0.6, 0, 0, TAU);
+    g.fillStyle = "#97958e";
+    g.fill();
+    g.strokeStyle = css(INK, 0.7);
+    g.lineWidth = ink * 0.8;
+    g.stroke();
+  }
+  // A slab: a pillow with rounded ends and a top that bulges a little, built round its base's middle.
+  const slab = ({ w: sw, h: sh, round, bulge }) => {
+    const rr = sh * round;
+    g.beginPath();
+    g.moveTo(-sw + rr, 0);
+    g.lineTo(sw - rr, 0);
+    g.quadraticCurveTo(sw, 0, sw, -rr);
+    g.lineTo(sw, -sh + rr);
+    g.quadraticCurveTo(sw, -sh, sw - rr, -sh);
+    g.quadraticCurveTo(0, -sh - bulge, -sw + rr, -sh);
+    g.quadraticCurveTo(-sw, -sh, -sw, -sh + rr);
+    g.lineTo(-sw, -rr);
+    g.quadraticCurveTo(-sw, 0, -sw + rr, 0);
+    g.closePath();
+  };
+  for (const s of slabs) {
+    g.save();
+    g.translate(s.x, s.y);
+    g.rotate(s.tilt);
+    slab(s);
+    g.fillStyle = "#a19f98";
+    g.fill();
+    g.save();
+    g.clip();
+    g.fillStyle = "#d4d2ca"; // the lit top
+    g.fillRect(-s.w - 0.01, -s.h - 0.03, s.w * 2 + 0.02, s.h * 0.42 + 0.03);
+    g.fillStyle = "#63625e"; // the shaded end
+    g.fillRect(s.w * 0.56, -s.h - 0.03, s.w * 0.5, s.h + 0.05);
+    if (s.joint && s.w * upx > 6) {
+      // A joint splitting the slab, dark below its lit lip.
+      const jx = -s.w + 2 * s.w * s.joint;
+      g.beginPath();
+      g.moveTo(jx, 0.002);
+      g.lineTo(jx + s.h * 0.12, -s.h - 0.01);
+      g.strokeStyle = css(INK, 0.6);
+      g.lineWidth = px;
+      g.stroke();
+    }
+    g.restore();
+    slab(s); // the path keeps the slab's turn after the restore below; its ink is drawn untransformed
+    g.restore();
+    g.strokeStyle = css(INK, 0.85);
+    g.lineWidth = ink;
+    g.stroke();
+  }
+}
+
+/**
+ * A limestone scar (upright; anchor the foot of its scree): a white crag broken out of a hill's face, about 0.32 R
+ * across and 0.08 R high: a ragged top edge, deeply notched, inked where the turf breaks off; a pale lit face, its right
+ * end in grey shade; two or three fissures down it from its notches (from 8 device px across); and a fan of white scree
+ * below. Gondor's hills, scarred white: no walls and no ruins.
+ */
+function paintOutcrop(g, upx, v) {
+  const r = rng(v * 809 + 103);
+  const px = 1 / upx;
+  const w = 0.13 + r() * 0.06, h = 0.062 + r() * 0.03, base = -0.032 - r() * 0.012; // base: the crag's foot
+  const top = [], foot = [];
+  for (let k = 0; k <= 10; k++) {
+    const t = k / 10, end = Math.min(1, Math.sin(t * Math.PI) * 1.8), notch = r() < 0.3 ? 0.45 : 1; // ragged, notched
+    top.push([-w + t * 2 * w + (r() - 0.5) * w * 0.06, base - h * end * notch * (0.75 + r() * 0.45)]);
+    foot.push([-w * 0.92 + t * 1.84 * w, base + (r() - 0.35) * 0.008]);
+  }
+  const fissures = Array.from({ length: 3 }, () => [r(), r()]);
+  const scree = Array.from({ length: 14 }, () => [r(), r(), r()]);
+  softShadow(g, 0.04, 0.004, w * 1.2, 0.028, 0.2);
+  // The scree: a pale fan from the cliff's foot down to the anchor, strewn with stones.
+  poly(g, [[-w * 0.6, base + 0.003], [w * 0.55, base + 0.003], [w * 0.8, 0.004], [-w * 0.75, 0.004]]);
+  g.fillStyle = "rgba(236,232,220,.8)";
+  g.fill();
+  const face = () => {
+    g.beginPath();
+    top.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y)));
+    for (let k = foot.length - 1; k >= 0; k--) g.lineTo(...foot[k]);
+    g.closePath();
+  };
+  face();
+  g.fillStyle = "#f4f1e8";
+  g.fill();
+  g.save();
+  g.clip();
+  g.fillStyle = "#c2bcad"; // the shaded end
+  g.fillRect(w * 0.4, base - h * 1.8, w, h * 2.2);
+  if (w * upx > 8) {
+    // Fissures down the face, each from a point on the top edge, lit on their left lip.
+    g.lineWidth = px;
+    fissures.forEach(([a, b]) => {
+      const [fx, fy] = top[1 + Math.floor(a * 9)], len = (base - fy) * (0.5 + b * 0.5);
+      for (const [col, dx] of [["rgba(255,255,250,.7)", -px], [css(INK, 0.5), 0]]) {
+        g.strokeStyle = col;
+        g.beginPath();
+        g.moveTo(fx + dx, fy);
+        g.lineTo(fx + dx + (b - 0.5) * 0.012, fy + len);
+        g.stroke();
+      }
+    });
+  }
+  g.restore();
+  for (const [a, b, c] of scree) {
+    const sx = -w * (0.6 + b * 0.15) + a * w * (1.15 + b * 0.4), sy = base + 0.006 + b * (-base - 0.006);
+    g.fillStyle = c < 0.5 ? "#cbc5b6" : "#9e988b";
+    g.beginPath();
+    g.arc(sx, sy, Math.max(px * 0.6, 0.004 + c * 0.004), 0, TAU);
+    g.fill();
+  }
+  // Ink: the broken turf along the top, darker, and the rest of the outline lighter.
+  g.strokeStyle = css(INK, 0.85);
+  g.lineWidth = Math.max(px * 1.2, 0.01);
+  g.beginPath();
+  top.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y)));
+  g.stroke();
+  face();
+  g.strokeStyle = css(INK, 0.45);
+  g.lineWidth = Math.max(px * 0.8, 0.006);
+  g.stroke();
+}
+
+/**
+ * A ring of cairns (upright; anchor the ring's middle): 6-9 low piles of dark slate stones round an ellipse about 0.3 R
+ * across (0.11 R deep, as the ground is seen), the far ones drawn first; each pile two or three stones, lit on the upper
+ * left and inked, its capstone paler; the ground inside a little paler, trodden. A stone is never narrower than about
+ * two device pixels, and its ink is lighter while it is that small. Landscape: no fire and no figure.
+ */
+function paintCairns(g, upx, v) {
+  const r = rng(v * 821 + 107);
+  const px = 1 / upx;
+  const n = 6 + Math.floor(r() * 4), a0 = r() * TAU;
+  const piles = [];
+  for (let k = 0; k < n; k++) {
+    const a = a0 + (k / n) * TAU + (r() - 0.5) * 0.3;
+    piles.push({ x: Math.cos(a) * 0.15, y: Math.sin(a) * 0.055, s: 0.02 + r() * 0.01, stones: 2 + (r() < 0.4 ? 1 : 0), j: [r(), r(), r()] });
+  }
+  piles.sort((p, q) => p.y - q.y);
+  for (const p of piles) p.s = Math.max(p.s, px * 1.1);
+  const small = upx * piles[0].s < 2;
+  g.fillStyle = "rgba(226,222,210,.2)"; // the trodden ground inside the ring
+  g.beginPath();
+  g.ellipse(0, 0, 0.13, 0.045, 0, 0, TAU);
+  g.fill();
+  for (const p of piles) softShadow(g, p.x + p.s, p.y + 0.003, p.s * 1.8, p.s * 0.5, 0.36);
+  for (const { x, y, s, stones, j } of piles) {
+    let yy = y;
+    for (let k = 0; k < stones; k++) {
+      const sw = s * (1 - k * 0.22), sh = sw * 0.62, sx = x + (j[k] - 0.5) * s * 0.3, cap = k === stones - 1;
+      g.beginPath();
+      g.ellipse(sx, yy - sh, sw, sh, 0, 0, TAU);
+      g.fillStyle = cap ? "#6c717c" : "#393c43";
+      g.fill();
+      g.strokeStyle = css(INK, small ? 0.45 : 0.8);
+      g.lineWidth = Math.max(px * (small ? 0.7 : 0.9), 0.004);
+      g.stroke();
+      if (!small) {
+        g.fillStyle = cap ? "#a7adb6" : "#666a73";
+        g.beginPath();
+        g.ellipse(sx - sw * 0.35, yy - sh * 1.35, sw * 0.42, sh * 0.35, 0, 0, TAU);
+        g.fill();
+      }
+      yy -= sh * 1.45;
+    }
+  }
+}
+
 // --- the table terrain.js registers ---------------------------------------------------------------------------------
 
 const HEX_BOX = { x0: -0.92, y0: -1.02, x1: 0.92, y1: 1.02 };
@@ -720,4 +1472,15 @@ export const STAMPS = {
   barrow: { box: { x0: -0.34, y0: -0.22, x1: 0.42, y1: 0.08 }, paint: paintBarrow },
   tussock: { box: { x0: -0.27, y0: -0.25, x1: 0.29, y1: 0.07 }, paint: paintTussock },
   thicket: { box: { x0: -0.3, y0: -0.25, x1: 0.36, y1: 0.08 }, paint: paintThicket },
+  ashscrub: { box: { x0: -0.16, y0: -0.21, x1: 0.21, y1: 0.05 }, paint: paintAshscrub },
+  slag: { box: { x0: -0.27, y0: -0.14, x1: 0.3, y1: 0.06 }, paint: paintSlag },
+  ashpan: { box: HEX_BOX, paint: paintAshpan },
+  cinder: { box: { x0: -0.38, y0: -0.26, x1: 0.42, y1: 0.09 }, paint: paintCinder },
+  saltpan: { box: HEX_BOX, paint: paintSaltpan },
+  reeds: { box: { x0: -0.22, y0: -0.31, x1: 0.25, y1: 0.05 }, paint: paintReeds },
+  drift: { box: { x0: -0.31, y0: -0.17, x1: 0.29, y1: 0.07 }, paint: paintDrift },
+  frozen: { box: HEX_BOX, paint: paintFrozen },
+  tor: { box: { x0: -0.24, y0: -0.27, x1: 0.28, y1: 0.07 }, paint: paintTor },
+  outcrop: { box: { x0: -0.22, y0: -0.17, x1: 0.25, y1: 0.04 }, paint: paintOutcrop },
+  cairns: { box: { x0: -0.2, y0: -0.16, x1: 0.24, y1: 0.08 }, paint: paintCairns },
 };

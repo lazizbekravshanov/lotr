@@ -91,12 +91,35 @@
 //       more up close, a hill with either keeping nothing else on its tops; no woods on their hill tops;
 //     - the Wild: tussocks in place of tufts and meadow, so no flowers; boulders on about 30% of its grassland cells and
 //       a dark thicket on about 25% from the near tier.
+//   The hard lands' moods have theirs too (stamps.js paints them; planCell, planMountains and planWoodedHills plan them;
+//   never on a city's cell): what a mood plants in place of the plain sage, rocks, dry pan and marsh (HARD_STAMPS), and
+//   landmarks of its own. A landmark on an open flat (scrub, grass, pasture, barren) takes the middle of the cell, the
+//   small stamps keeping to the spots around it; a monument on a hill goes through atTop (a butte has no tops) and keeps
+//   the tops from the small stamps, as the downs' do, but not from the woods.
+//     - the ash-lands: leafless ash scrub in place of sage and of grass tufts (and of the tufts under their dead woods),
+//       slag in place of boulders, an ash pan in place of the dry pan, in the Great Basin's basins too (whose layout
+//       stays), ash dunes; no meadow, no cactus; a cinder cone on about 25% of their open flats and basins from the near
+//       tier; their barns' yard tree is dead;
+//     - the salt marsh: a salt pan (white crust, a dark brine pool) in place of the dry pan and of the marsh, with dead
+//       reeds by it from the near tier, a clump of 2-4 tufts, two up close;
+//     - the sun-lands: olive sage and red rocks; below 1,200 m about 55% of the scrub's small stamps are saguaros, on its
+//       hill tops too (elsewhere about 30%, on flats below 800 m);
+//     - the snow: wind drifts on its grassland and pasture flats from the mid tier, in place of tufts, meadow, flowers and
+//       the green pasture; a frozen marsh; frosted sage and no saguaros; no tufts on its hills or under its bare
+//       broadleaves, whose ground is the snowfield (textureOf); no centre pivots; snowy roofs and bare yard trees;
+//     - the stone: granite boulders; a tor on the top of about 40% of its hills from the near tier, and up close on
+//       about 60%, half of those with a second on a second top;
+//     - the white stone: a limestone scar on about 35% of its hills from the near tier, and up close two on about 55%;
+//       on a wooded hill the scar is on a mound's flank, drawn after the mound's trees so it shows through them;
+//     - the Wizard's Vale: silver sage; a ring of cairns on about 15% of its open flats and hills, up close only.
+//   The hill sprites' and arid massifs' scrub dots follow the mood too: grey in the ash-lands (basalt), silver in the
+//   Wizard's Vale (slate).
 //   Sprites are never mirrored: the light always comes from the upper left, so variety comes from variants,
 //   jitter, scale and composition instead.
 //   LOD: far = texture, fields, mountains, hills and one clump per forest; mid = + marsh, suburbs, sparse scrub, the
-//   Shire's hedges; near = full composition, meadows, herds, standing stones, the Wild's boulders and thickets; close =
-//   denser clusters, farmsteads, flowers, the dark woods' mist, barrows. Sprite detail (furrows, windows, cattails)
-//   also scales with the sprite's pixel size.
+//   Shire's hedges, the snow's drifts; near = full composition, meadows, herds, standing stones, the Wild's boulders and
+//   thickets, cinder cones, tors, scars, dead reeds; close = denser clusters, farmsteads, flowers, the dark woods' mist,
+//   barrows, rings of cairns. Sprite detail (furrows, windows, cattails) also scales with the sprite's pixel size.
 //   Everything is deterministic per cell (hash01(cell, salt)), so tiles never shimmer between renders.
 //
 // Geography: lon/lat come from the world projection (world.json `projection` {min_x, max_y, margin} when present,
@@ -225,10 +248,16 @@ const TEX_ALPHA = { far: 0.55, mid: 0.8, near: 1, close: 1 };
 /** The texture families of plain country (texFamily's results); the far tier keeps them in every mood. */
 export const BASE_FAMILIES = ["grass", "canopy", "sand", "rock", "snowrock", "marsh", "snow"];
 
-/** The texture family drawTextures paints cell i with at tier `lod`: its base family at far, its mood's from mid up. */
+/**
+ * The texture family drawTextures paints cell i with at tier `lod`: its base family at far, its mood's from mid up. The
+ * snow's broadleaf woods stand bare, so their ground is the snowfield, not the snowy crowns of its evergreen woods.
+ */
 export function textureOf(w, i, lod) {
   const base = texFamily(w, i);
-  return atLeast(lod, "mid") ? moodTexture(base, moodOf(w, i)) : base;
+  if (!atLeast(lod, "mid")) return base;
+  const mood = moodOf(w, i);
+  if (mood === "snow" && base === "canopy" && w.cover[i] === COVER.DECIDUOUS) return "snowfield";
+  return moodTexture(base, mood);
 }
 
 function texFamily(w, i) {
@@ -1160,6 +1189,25 @@ const NV_MTN = 12, NV_HILL = 12, NV_RIDGE = 4, NV_MESA = 6;
 const RIDGE_ANG = [-0.9, -0.72, -0.54, -0.37, -0.2, -0.04, 0.12];
 const RIDGE_BIAS = -0.45; // SW–NE, the trend of the Appalachians, used where the terrain gives no clear direction
 
+// The hard lands' small stamps: what a mood plants in place of the plain sage, rocks, cracks (a dry pan) and marsh, as
+// [name, arg]. Every other mood, and a kind a mood does not list, keeps the plain stamp.
+const HARD_STAMPS = {
+  ash: { sage: ["ashscrub", ""], rocks: ["slag", ""], cracks: ["ashpan", ""] },
+  saltmarsh: { cracks: ["saltpan", ""], marsh: ["saltpan", ""] },
+  snow: { sage: ["sage", "snow"], marsh: ["frozen", ""] },
+  sun: { sage: ["sage", "olive"], rocks: ["rocks", "red"] },
+  stone: { rocks: ["rocks", "granite"] },
+  wizard: { sage: ["sage", "silver"] },
+};
+
+/** The stamp [name, arg] `mood` plants for the plain small stamp `kind` (sage, rocks, cracks or marsh). */
+function hardStamp(mood, kind) {
+  return (Object.hasOwn(HARD_STAMPS, mood) && HARD_STAMPS[mood][kind]) || [kind, ""];
+}
+
+// The covers of open ground, where a flat may hold a landmark (the ash-lands' cinder cones, the wizard's cairns).
+const OPEN_COVERS = new Set([COVER.SCRUB, COVER.GRASS, COVER.PASTURE, COVER.BARREN]);
+
 function planCell(env, i) {
   const { w, R, lod } = env;
   if (w.water[i]) return;
@@ -1197,6 +1245,7 @@ function planCell(env, i) {
   const near = atLeast(lod, "near"), mid = atLeast(lod, "mid"), close = lod === "close";
   const mood = moodOf(w, i); // art only: it may change a relief stamp's arg, never where the relief stands
   const set = treeSet(mood); // the mood's woods: every tree stamp's arg is `${kind}@${set}`
+  const stamp = (kind) => hardStamp(mood, kind); // the mood's [name, arg] for a plain small stamp
   const c = { w, i, h, vary, variant, up, rel, cv, elev, alpine, isForest, forestPct, desert, snowy, near, lod, city, mood, set, bridges: env.bridges };
 
   // The dark woods' mist: pale, low wisps on the floor of about 30% of their forest cells, up close (under the trees).
@@ -1208,13 +1257,16 @@ function planCell(env, i) {
   if (farmWoods) flat("hedges", "", vary(500, 6));
 
   // Basin and range: in the Great Basin about a third of the "mountain" hexes are drawn as the basin between two
-  // ranges (sage flats and a dry lake), so the ranges read as separate north–south ridges, not a carpet of peaks.
+  // ranges (sage flats and a dry lake), so the ranges read as separate north–south ridges, not a carpet of peaks. A mood
+  // keeps the layout and repaints the ground: in the ash-lands an ash pan, ash scrub and slag, and from the near tier a
+  // cinder cone in about 25% of the basins.
   if (rel >= 2 && desert && !snowy && !city && inGreatBasin(w, i) && h(61) < 0.32) {
-    flat("cracks", "", vary(62, 6), (h(63) - 0.5) * 0.3, (h(64) - 0.5) * 0.3, 0.7 + h(65) * 0.3);
+    flat(...stamp("cracks"), vary(62, 6), (h(63) - 0.5) * 0.3, (h(64) - 0.5) * 0.3, 0.7 + h(65) * 0.3);
     if (mid) {
       const n = lod === "mid" ? 2 : lod === "near" ? 4 : 6;
-      for (let k = 0; k < n; k++) up(h(66 + k) < 0.8 ? "sage" : "rocks", "", vary(70 + k, 6), (h(80 + k) - 0.5) * 1.1, (h(90 + k) - 0.5) * 1.0, 0.8 + h(100 + k) * 0.3);
+      for (let k = 0; k < n; k++) up(...stamp(h(66 + k) < 0.8 ? "sage" : "rocks"), vary(70 + k, 6), (h(80 + k) - 0.5) * 1.1, (h(90 + k) - 0.5) * 1.0, 0.8 + h(100 + k) * 0.3);
     }
+    if (mood === "ash" && near && h(600) < 0.25) up("cinder", "", vary(601, 6), (h(602) - 0.5) * 0.7, -0.1 + (h(603) - 0.5) * 0.4, 0.85 + h(604) * 0.3);
     return;
   }
   if (rel >= 2) return planMountains(c);
@@ -1262,7 +1314,8 @@ function planCell(env, i) {
     if (close) {
       spots(3, 300, 7).forEach(([px, py], k) => up("tree", `${kind === "decid" || (kind === "mixed" && k % 2) ? "decid" : "conif"}@${set}`, vary(60 + k, 6), px, py, 0.8 + h(70 + k) * 0.2));
     }
-    if (cv === COVER.DECIDUOUS && close) spots(2, 320).forEach(([px, py], k) => up("tuft", "", vary(80 + k, 6), px, py, 0.9));
+    // Tufts on the broadleaf woods' floor; ash scrub under the ash-lands' dead woods, and nothing green under the snow's.
+    if (cv === COVER.DECIDUOUS && close && mood !== "snow") spots(2, 320).forEach(([px, py], k) => up(mood === "ash" ? "ashscrub" : "tuft", "", vary(80 + k, 6), px, py, 0.9));
     return;
   }
 
@@ -1287,31 +1340,84 @@ function planCell(env, i) {
     else if (close && t < 0.32) bareTops = atTop(0, 564, (px, py, z) => up("barrow", "", vary(565, 4), px, py + 0.02, 0.9 + h(566) * 0.2, z));
   }
 
+  // The hard lands' monuments on their hill tops, from the near tier (never among a suburb's houses; through atTop, so a
+  // hill drawn as a butte, which has no tops, raises none): the stone's tors on about 40% of its hills, and up close on
+  // about 60%, half of those with a second on a second top; the white stone's limestone scars on about 35%, and up
+  // close two on about 55% (the second on a second top, or on the other flank of a lone one); the Wizard's Vale's rings
+  // of cairns on about 15%, up close only. Like the downs' monuments, each keeps the hill's tops from the cover's small
+  // stamps; the woods still grow there.
+  if (onHill && near && cv !== COVER.URBAN) {
+    if (mood === "stone" && h(650) < (close ? 0.6 : 0.4)) {
+      const v = vary(655, 6);
+      bareTops = atTop(0, 651, (px, py, z) => up("tor", "", v, px, py + 0.01, 0.9 + h(656) * 0.25, z));
+      if (close && tops.length > 1 && h(657) < 0.5) atTop(1, 651, (px, py, z) => up("tor", "", (v + 1 + vary(658, 5)) % 6, px, py + 0.01, 0.7 + h(659) * 0.2, z));
+    } else if (mood === "whitestone" && h(700) < (close ? 0.55 : 0.35)) {
+      const lone = tops.length < 2;
+      const scar = (k, top, dx, f) => atTop(top, 701, (px, py, z) => up("outcrop", "", vary(705 + k, 6), px + dx, py + 0.04, f, z));
+      bareTops = scar(0, 0, lone ? -0.08 : 0, 0.9 + h(707) * 0.2);
+      if (close) scar(1, lone ? 0 : 1, lone ? 0.1 : 0, 0.7 + h(708) * 0.2);
+    } else if (mood === "wizard" && close && h(750) < 0.15) {
+      bareTops = atTop(0, 752, (px, py, z) => up("cairns", "", vary(751, 6), px, py + 0.02, 0.9 + h(756) * 0.2, z));
+    }
+  }
+
+  // A landmark on an open flat (scrub, grass, pasture or barren ground) takes the middle of the cell, and the cover's
+  // small stamps keep to the spots around it: a cinder cone on about 25% of the ash-lands' flats from the near tier, a
+  // ring of cairns on about 15% of the Wizard's Vale's, up close only.
+  let first = 0; // the first of SPOTS the small stamps may take (1 keeps the middle free)
+  if (!onHill && near && OPEN_COVERS.has(cv)) {
+    const jx = (h(602) - 0.5) * 0.16, jy = 0.04 + (h(603) - 0.5) * 0.08;
+    if (mood === "ash" && h(600) < 0.25) {
+      up("cinder", "", vary(601, 6), jx, jy, 0.85 + h(604) * 0.3);
+      first = 1;
+    } else if (mood === "wizard" && close && h(750) < 0.15) {
+      up("cairns", "", vary(751, 6), jx, jy, 0.9 + h(756) * 0.2);
+      first = 1;
+    }
+  }
+
+  // The snow's grassland and pasture flats lie under wind drifts from the mid tier, on the tufts' spots (2, 3, then 4
+  // up close), in place of the tufts, meadow and flowers, or of the green pasture.
+  const drifts = () => spots(lod === "mid" ? 2 : lod === "near" ? 3 : 4, 280).forEach(([px, py], k) => up("drift", "", vary(880 + k, 6), px, py, 0.85 + h(890 + k) * 0.3));
+  // The salt marsh's dead reeds by its pans, from the near tier: a clump of 2-4 tufts, and up close a second, on the
+  // last of the spots `at` (the cover's small stamps take the first ones).
+  const reeds = (at) => {
+    if (near) for (let k = 0; k < (close ? 2 : 1); k++) up("reeds", "", vary(830 + k, 6), ...at[at.length - 1 - k], 0.85 + h(840 + k) * 0.3);
+  };
+  const barn = mood === "snow" || mood === "ash" ? mood : ""; // a snowy roof and a bare yard tree, or a dead tree
+
   // Ground cover.
   switch (cv) {
     case COVER.CROP: {
-      // The fields themselves are the world-anchored patchwork (drawFields); here: pivots and farmsteads.
-      if (!onHill && pivotCountry(w, i) && h(105) < (elev > 700 ? 0.5 : 0.3)) {
+      // The fields themselves are the world-anchored patchwork (drawFields); here: pivots (none under the snow) and
+      // farmsteads.
+      if (!onHill && mood !== "snow" && pivotCountry(w, i) && h(105) < (elev > 700 ? 0.5 : 0.3)) {
         const two = h(106) < 0.35;
         const P = two ? [[-0.3, -0.16], [0.3, 0.24]] : [[0, 0.04]];
         P.forEach(([px, py], k) => flat("pivot", "", vary(107 + k, 6), px + (h(109 + k) - 0.5) * 0.3, py + (h(111 + k) - 0.5) * 0.24, 0.85 + h(113 + k) * 0.3));
       }
       if (near && h(101) < 0.3) {
-        if (onHill) onTops(1, 115, (px, py, z) => up("barn", "", vary(102, 4), px, py, 0.8, z));
-        else up("barn", "", vary(102, 4), (h(103) - 0.5) * 0.7, 0.1 + (h(104) - 0.5) * 0.5, 1);
+        if (onHill) onTops(1, 115, (px, py, z) => up("barn", barn, vary(102, 4), px, py, 0.8, z));
+        else up("barn", barn, vary(102, 4), (h(103) - 0.5) * 0.7, 0.1 + (h(104) - 0.5) * 0.5, 1);
       }
       break;
     }
     case COVER.PASTURE:
       if (onHill) break;
-      // The Shire's pastures are hedged plots, as its farm-woods are.
+      // The Shire's pastures are hedged plots, as its farm-woods are; the snow's lie under drifts.
       if (mood === "shire") flat("hedges", "", vary(110, 6));
+      else if (mood === "snow") drifts();
       else flat("pasture", "", vary(110, 8));
-      if (near && h(111) < 0.22) up("barn", "", vary(112, 4), (h(113) - 0.5) * 0.7, 0.1 + (h(114) - 0.5) * 0.5, 0.9);
+      if (near && h(111) < 0.22) up("barn", barn, vary(112, 4), (h(113) - 0.5) * 0.7, 0.1 + (h(114) - 0.5) * 0.5, 0.9);
       if (mood === "mark") herds();
       break;
     case COVER.WETLAND:
-      if (!onHill) flat("marsh", "", vary(120, 8));
+      // A marsh: frozen under the snow, a salt pan with dead reeds in the salt marsh.
+      if (!onHill) {
+        const [name, arg] = stamp("marsh");
+        flat(name, arg, vary(120, name === "marsh" ? 8 : 6));
+        if (mood === "saltmarsh") reeds(spots(13, 940));
+      }
       break;
     case COVER.URBAN:
       // Suburbs (render/art/city.js SUBURB_ART): lawn, winding roads and cul-de-sacs, houses and tree clumps.
@@ -1325,31 +1431,38 @@ function planCell(env, i) {
       break;
     case COVER.BARREN:
       if (!onHill) {
-        flat("cracks", "", vary(150, 6));
-        spots(near ? (close ? 4 : 3) : 1, 160).forEach(([px, py], k) => up("rocks", "", vary(170 + k, 6), px, py, 0.9 + h(180 + k) * 0.3));
-      } else onTops(near ? 2 : 1, 160, (px, py, z, k) => up("rocks", "", vary(170 + k, 6), px, py, 0.8 + h(180 + k) * 0.3, z));
+        // A dry pan (of ash in the ash-lands, of salt in the salt marsh) and boulders; the salt marsh's reeds after them.
+        flat(...stamp("cracks"), vary(150, 6));
+        const at = spots(13, 160, first);
+        at.slice(0, near ? (close ? 4 : 3) : 1).forEach(([px, py], k) => up(...stamp("rocks"), vary(170 + k, 6), px, py, 0.9 + h(180 + k) * 0.3));
+        if (mood === "saltmarsh") reeds(at);
+      } else onTops(near ? 2 : 1, 160, (px, py, z, k) => up(...stamp("rocks"), vary(170 + k, 6), px, py, 0.8 + h(180 + k) * 0.3, z));
       break;
     case COVER.SCRUB: {
+      // Saguaros belong to the low desert: about 30% of the small stamps on the flats below 800 m, and in the sun-lands
+      // about 55% below 1,200 m, on the hill tops too. None in the ash-lands or under the snow.
+      const cacti = mood === "sun" ? (elev < 1200 ? 0.55 : 0) : mood === "ash" || mood === "snow" || elev >= 800 ? 0 : 0.3;
+      const pick = (t, share, sage) => (t < share ? ["cactus", ""] : stamp(t < sage ? "sage" : "rocks"));
       if (onHill) {
         // The hill sprite already carries sage; add a bush or a boulder up close.
-        if (near) onTops(close ? 3 : 2, 200, (px, py, z, k) => up(h(220 + k) < 0.75 ? "sage" : "rocks", "", vary(240 + k, 6), px, py, 0.8 + h(260 + k) * 0.3, z));
+        if (near) onTops(close ? 3 : 2, 200, (px, py, z, k) => up(...pick(h(220 + k), mood === "sun" ? cacti : 0, 0.75), vary(240 + k, 6), px, py, 0.8 + h(260 + k) * 0.3, z));
         break;
       }
-      const low = elev < 800;
       const n = lod === "mid" ? 3 : lod === "near" ? 5 : 8;
-      if (low && h(190) < 0.35) up("dune", "", vary(191, 6), (h(192) - 0.5) * 0.3, 0.3 + (h(193) - 0.5) * 0.3, 1);
-      spots(n, 200).forEach(([px, py], k) => {
-        const t = h(220 + k);
-        const kind = low && t < 0.3 ? "cactus" : t < 0.82 ? "sage" : "rocks";
-        up(kind, "", vary(240 + k, 6), px, py, 0.85 + h(260 + k) * 0.3);
-      });
+      if (elev < 800 && h(190) < 0.35) up("dune", mood === "ash" ? "ash" : "", vary(191, 6), (h(192) - 0.5) * 0.3, 0.3 + (h(193) - 0.5) * 0.3, 1);
+      spots(n, 200, first).forEach(([px, py], k) => up(...pick(h(220 + k), cacti, 0.82), vary(240 + k, 6), px, py, 0.85 + h(260 + k) * 0.3));
       break;
     }
     case COVER.GRASS: {
-      // The Mark's grass is a sea of tall blades and the Wild's is tussocked: each grows its own in place of the tufts,
-      // with no meadow underlay and no flowers. The Wild's untilled ground also has boulders on about 30% of its cells
-      // and a dark thicket on about 25%, from the near tier.
-      const tuft = mood === "mark" ? "seagrass" : mood === "wild" ? "tussock" : "tuft";
+      // The snow's grassland lies under wind drifts (its hills bare): no tufts, meadow or flowers.
+      if (mood === "snow") {
+        if (!onHill) drifts();
+        break;
+      }
+      // The Mark's grass is a sea of tall blades, the Wild's is tussocked and the ash-lands' is leafless ash scrub: each
+      // grows its own in place of the tufts, with no meadow underlay and no flowers. The Wild's untilled ground also has
+      // boulders on about 30% of its cells and a dark thicket on about 25%, from the near tier.
+      const tuft = mood === "mark" ? "seagrass" : mood === "wild" ? "tussock" : mood === "ash" ? "ashscrub" : "tuft";
       const bloom = tuft === "tuft";
       const rough = mood === "wild" && near ? [h(540) < 0.3, h(543) < 0.25] : [false, false];
       if (onHill) {
@@ -1363,7 +1476,7 @@ function planCell(env, i) {
       const groups = lod === "mid" ? 2 : lod === "near" ? 3 : 5;
       // The tufts' spots (the first `groups` of seven), then the Wild's boulders and thicket, on the same spots at every
       // tier: spots() keeps its order whatever the count.
-      const at = spots(7, 280);
+      const at = spots(7, 280, first);
       at.slice(0, groups).forEach(([px, py], k) => {
         const m = lod === "mid" ? 1 : 1 + (h(310 + k) < 0.6) + (close && h(312 + k) < 0.5);
         for (let q = 0; q < m; q++) {
@@ -1380,11 +1493,12 @@ function planCell(env, i) {
       break;
   }
 
-  // Scattered trees in non-forest cells (woodlots, hedgerows, riparian strips). The downs keep their hill tops bare.
+  // Scattered trees in non-forest cells (woodlots, hedgerows, riparian strips). The downs keep their hill tops bare;
+  // elsewhere the woods still grow on the tops beside a monument (atTop, which bareTops does not stop).
   if (forestPct >= 20) {
     const kind = cv === COVER.SCRUB || elev > 1500 ? "conif" : "decid";
     if (onHill) {
-      if (mood !== "downs") onTops(near && forestPct >= 30 ? 2 : 1, 410, (px, py, z, k) => up("clump", `${kind === "conif" ? "conif" : "mixed"}@${set}`, vary(410 + k, 8), px, py + 0.04, 0.55 + h(430 + k) * 0.12, z));
+      if (mood !== "downs") for (let k = 0, n = near && forestPct >= 30 ? 2 : 1; k < n; k++) atTop(k, 410, (px, py, z) => up("clump", `${kind === "conif" ? "conif" : "mixed"}@${set}`, vary(410 + k, 8), px, py + 0.04, 0.55 + h(430 + k) * 0.12, z));
     } else {
       const n = near ? Math.min(3, Math.round(forestPct / 18)) : 1;
       spots(n, 400, 7).forEach(([px, py], k) => up("tree", `${kind}@${set}`, vary(420 + k, 6), px, py, 0.8 + h(440 + k) * 0.25));
@@ -1432,14 +1546,14 @@ function planMountains(c) {
     }
   }
   if (!near || city) return;
-  // Foothills: a stand of trees or some sage and boulders at the foot of the range.
+  // Foothills: a stand of trees or some sage and boulders (as the mood plants them) at the foot of the range.
   const foot = (k) => [(h(40 + k) - 0.5) * 1.2, 0.6 + h(42 + k) * 0.14];
   if (isForest) {
     const kind = snowy ? "conifsnow" : cv === COVER.DECIDUOUS ? "mixed" : "conif";
     for (let k = 0, n = 1 + (h(44) < 0.5); k < n; k++) up("clump", `${kind}@${set}`, vary(45 + k, 8), ...foot(k), 0.5 + h(47 + k) * 0.15);
   } else if (desert) {
-    up("sage", "", vary(45, 6), ...foot(0), 0.9);
-    if (h(46) < 0.6) up("rocks", "", vary(47, 6), ...foot(1), 0.85);
+    up(...hardStamp(mood, "sage"), vary(45, 6), ...foot(0), 0.9);
+    if (h(46) < 0.6) up(...hardStamp(mood, "rocks"), vary(47, 6), ...foot(1), 0.85);
   }
 }
 
@@ -1492,7 +1606,7 @@ function planHills(c) {
  * cell varies the count, size, spacing and tilt, so ranges never look stamped.
  */
 function planWoodedHills(c) {
-  const { w, i, h, vary, variant, up, cv, elev, isForest, forestPct, lod, mood, set, bridges } = c;
+  const { w, i, h, vary, variant, up, cv, elev, isForest, forestPct, lod, near, city, mood, set, bridges } = c;
   const conif = cv === COVER.EVERGREEN || (!isForest && (cv === COVER.SCRUB || elev > 1500));
   const mixed = cv === COVER.MIXED;
   const base = (w.coverRGB && w.coverRGB[cv]) || [96, 120, 64];
@@ -1528,6 +1642,20 @@ function planWoodedHills(c) {
     const kind = conif || (mixed && h(140 + k) < 0.5) ? "conif" : "decid";
     const ts = (0.46 + h(160 + k) * 0.16) * (0.7 + 0.3 * f);
     up("tree", `${kind}@${set}`, variant(180 + k, 6, 3), tx, ty, ts, my + 0.001 + (ty - my + 0.3) * 0.01);
+  }
+  // Gondor's white scars: a limestone outcrop on the flank of a mound on about 35% of the white stone's wooded hills
+  // from the near tier (never under a city's dot), and up close two on about 55%, the second on the next mound or on
+  // the other flank of a lone one. A scar is drawn after the trees on its mound (their z is at most my + 0.004), so it
+  // shows white through the woods; the mounds and trees in front still cover it.
+  if (mood === "whitestone" && near && !city && h(700) < (lod === "close" ? 0.55 : 0.35)) {
+    for (let k = 0; k < (lod === "close" ? 2 : 1); k++) {
+      const [mx, my, f] = mounds[k % n];
+      const side = n > 1 ? (h(730 + k) < 0.5 ? -1 : 1) : k ? 1 : -1;
+      const u = side * (0.2 + h(732 + k) * 0.3); // across the mound, as the trees' u
+      const hh = 0.26 * f * (1 - u * u * 0.95);
+      const ox = mx + u * 0.46 * f - 0.03 * f, oy = my - hh * (0.15 + h(734 + k) * 0.3);
+      up("outcrop", "", vary(736 + k, 6), ox, oy, (1.1 + h(738 + k) * 0.25) * Math.min(1.1, 0.6 + f * 0.45), my + 0.0045 + k * 0.0001);
+    }
   }
   // A few trees on the flat around the foot, so the hill stands in woods rather than on a lawn.
   if (lod !== "far") {
@@ -2193,7 +2321,8 @@ function paintMountain(g, upx, v, arg) {
   softShadow(g, 0.28, 0.04, 0.82, 0.17, 0.38);
   for (const p of peaks) drawPeak(g, p, S, r, px, upx);
   if (S.sage && upx > 24) {
-    // Sparse sagebrush and juniper dots on the lower slopes.
+    // Sparse sagebrush and juniper dots on the lower slopes: grey ash scrub on basalt, silver sage on slate.
+    const dots = palette === "basalt" ? SCRUB_DOTS.ash : palette === "slate" ? SCRUB_DOTS.wizard : ["#7d8656", "#5f6b45"];
     for (let k = 0, n = 7 + Math.floor(r() * 6); k < n; k++) {
       const x = (r() - 0.5) * 1.05, y = -0.02 - r() * 0.16 * (1 - Math.abs(x));
       const br = Math.max(px * 1.4, 0.014 + r() * 0.01);
@@ -2201,7 +2330,7 @@ function paintMountain(g, upx, v, arg) {
       g.beginPath();
       g.arc(x + br * 0.4, y + br * 0.3, br, 0, TAU);
       g.fill();
-      g.fillStyle = k % 3 ? "#7d8656" : "#5f6b45";
+      g.fillStyle = k % 3 ? dots[0] : dots[1];
       g.beginPath();
       g.arc(x, y, br, 0, TAU);
       g.fill();
@@ -2622,6 +2751,15 @@ function hillPalette(cv, c, mood) {
   return { lit: mix(shade(base, 0.1), WARM, 0.12), sh: mix(shade(base, -0.28), COOL, 0.14), dry, snow: false, mood };
 }
 
+// The scrub dots on dry hills and arid massifs, [lit, dark]: plain sage and juniper, the ash-lands' grey ash scrub, the
+// Wizard's Vale's silver sage (paintMound picks by mood, paintMountain by its rock: basalt is the ash-lands', slate the
+// Wizard's Vale's).
+const SCRUB_DOTS = {
+  plain: ["#7a8352", "#5d6942"],
+  ash: ["#79746d", "#4b4743"],
+  wizard: ["#bcc3c9", "#8b939c"],
+};
+
 /** One hill (base centre at 0, 0): a main mound, sometimes a shoulder behind and a knoll in front. */
 function paintHill(g, upx, v, tone) {
   const [cvStr, red, green, blue, mood] = tone.split("."); // `${cover}.${r}.${g}.${b}.${mood}`
@@ -2666,8 +2804,10 @@ function paintMound(g, { x, y, w, h }, T, r, px, upx) {
   const rise = (xx) => (xx < top ? Math.sin(((xx - x + w) / (top - x + w)) * Math.PI * 0.5) : Math.max(0, Math.cos(((xx - top) / (x + w - top)) * Math.PI * 0.5)) ** 1.3);
   const big = upx * w;
   if (big > 20 && !T.snow) {
-    // Surface: sage and juniper dots on dry hills, grass strokes on green ones.
+    // Surface: sage and juniper dots on dry hills (grey ash scrub in the ash-lands, silver sage in the Wizard's Vale),
+    // grass strokes on green ones.
     if (T.dry) {
+      const dots = SCRUB_DOTS[T.mood] || SCRUB_DOTS.plain;
       for (let k = 0, n = 6 + Math.floor(r() * 6); k < n; k++) {
         const gx = x - w * 0.8 + r() * w * 1.6, gy = y - h * (0.15 + r() * 0.6) * rise(gx);
         const br = Math.max(px * 1.3, 0.016 + r() * 0.012);
@@ -2675,7 +2815,7 @@ function paintMound(g, { x, y, w, h }, T, r, px, upx) {
         g.beginPath();
         g.arc(gx + br * 0.5, gy + br * 0.35, br, 0, TAU);
         g.fill();
-        g.fillStyle = k % 3 ? "#7a8352" : "#5d6942";
+        g.fillStyle = k % 3 ? dots[0] : dots[1];
         g.beginPath();
         g.arc(gx, gy, br, 0, TAU);
         g.fill();
@@ -2914,9 +3054,19 @@ function paintTuft(g, upx, v, kind) {
   }
 }
 
-function paintSage(g, upx, v) {
+// Sage by its arg: plain grey-green, the sun-lands' dusty olive, the Wizard's Vale's silver-grey, and under the snow a
+// grey bush with snow lying on its upper side. [rim, lit, mid, shade].
+const SAGE = {
+  "": ["rgba(48,52,28,.75)", "#d2d6a4", "#97a06d", "#5c6743"],
+  olive: ["rgba(56,50,18,.75)", "#ddd391", "#a39a4f", "#655d2a"],
+  silver: ["rgba(62,68,76,.5)", "#e2e6e7", "#aab2b5", "#69727a"],
+  snow: ["rgba(46,50,46,.7)", "#b3b7aa", "#83897a", "#53584c"],
+};
+
+function paintSage(g, upx, v, arg = "") {
   const r = rng(v * 151 + 9);
   const px = 1 / upx;
+  const [rim, lit, mid, dark] = SAGE[arg] || SAGE[""];
   const blobs = [];
   const n = 3 + Math.floor(r() * 2);
   for (let k = 0; k < n; k++) blobs.push([(r() - 0.5) * 0.18, -(r() * 0.04), 0.035 + r() * 0.025]);
@@ -2926,16 +3076,27 @@ function paintSage(g, upx, v) {
     const cy = by - br * 0.8;
     g.beginPath();
     g.arc(bx, cy, br + px * 1.1, 0, TAU);
-    g.fillStyle = "rgba(48,52,28,.75)";
+    g.fillStyle = rim;
     g.fill();
     const gr = g.createRadialGradient(bx - br * 0.4, cy - br * 0.45, br * 0.05, bx, cy, br);
-    gr.addColorStop(0, "#d2d6a4");
-    gr.addColorStop(0.45, "#97a06d");
-    gr.addColorStop(1, "#5c6743");
+    gr.addColorStop(0, lit);
+    gr.addColorStop(0.45, mid);
+    gr.addColorStop(1, dark);
     g.fillStyle = gr;
     g.beginPath();
     g.arc(bx, cy, br, 0, TAU);
     g.fill();
+    if (arg === "snow") {
+      // Snow lying on the bush: a white cap over its upper side, blue where it overhangs.
+      g.fillStyle = "rgba(120,146,186,.55)";
+      g.beginPath();
+      g.ellipse(bx - br * 0.05, cy - br * 0.22, br * 0.95, br * 0.5, 0, Math.PI, TAU);
+      g.fill();
+      g.fillStyle = "#fbfdff";
+      g.beginPath();
+      g.ellipse(bx - br * 0.1, cy - br * 0.32, br * 0.9, br * 0.55, 0, Math.PI, TAU);
+      g.fill();
+    }
   }
 }
 
@@ -2970,9 +3131,18 @@ function paintCactus(g, upx, v) {
   g.restore();
 }
 
-function paintRocks(g, upx, v) {
+// Boulders by their arg: plain brown-grey, the sun-lands' red sandstone, the stone's granite (grey, flecked up close).
+// [rim, body, lit facet].
+const BOULDERS = {
+  "": ["rgba(35,28,22,.8)", "#71675a", "#b9ad99"],
+  red: ["rgba(56,22,10,.82)", "#8d4a2c", "#d48a5c"],
+  granite: ["rgba(28,29,33,.82)", "#76777a", "#cbcac4"],
+};
+
+function paintRocks(g, upx, v, arg = "") {
   const r = rng(v * 199 + 31);
   const px = 1 / upx;
+  const [rim, body, lit] = BOULDERS[arg] || BOULDERS[""];
   const n = 2 + Math.floor(r() * 2);
   const rocks = [];
   for (let k = 0; k < n; k++) rocks.push([(r() - 0.5) * 0.2, -r() * 0.04, 0.04 + r() * 0.04]);
@@ -2986,23 +3156,39 @@ function paintRocks(g, upx, v) {
       pts.push([bx + Math.cos(a) * br * f, by + Math.min(0, Math.sin(a) * br * 1.1 * f)]);
     }
     poly(g, pts);
-    g.strokeStyle = "rgba(35,28,22,.8)";
+    g.strokeStyle = rim;
     g.lineWidth = px * 2;
     g.stroke();
-    g.fillStyle = "#71675a";
+    g.fillStyle = body;
     g.fill();
     g.save();
     g.clip();
     poly(g, [[bx - br * 1.2, by - br * 1.3], [bx + br * 0.25, by - br * 1.3], [bx - br * 0.1, by - br * 0.3], [bx - br * 1.2, by - br * 0.1]]);
-    g.fillStyle = "#b9ad99";
+    g.fillStyle = lit;
     g.fill();
+    if (arg === "granite" && upx * br > 3) {
+      // The granite's dark mica flecks, from 3 device px across.
+      g.fillStyle = "rgba(30,30,34,.55)";
+      for (let k = 0; k < 5; k++) {
+        const a = Math.PI * (1.1 + (((v + k) * 0.37) % 0.8)), d = br * (0.25 + ((k * 0.53) % 0.6));
+        g.fillRect(bx + Math.cos(a) * d, by + Math.sin(a) * d * 0.8, px, px);
+      }
+    }
     g.restore();
   }
 }
 
-function paintDune(g, upx, v) {
+// Dunes by their arg: sand, or the ash-lands' grey ash. [back lit, back shade, slip face top, slip face foot, crest,
+// ripples].
+const DUNES = {
+  "": ["#f2e1b0", "#d3b37a", "#a27c4a", "#c29d66", "rgba(255,250,228,.8)", "rgba(160,120,70,.35)"],
+  ash: ["#cfcbc4", "#98938c", "#4a4642", "#6b6661", "rgba(240,238,234,.8)", "rgba(58,54,50,.35)"],
+};
+
+function paintDune(g, upx, v, arg = "") {
   const r = rng(v * 223 + 7);
   const px = 1 / upx;
+  const [lit, back, slipTop, slipFoot, crest, ripple] = DUNES[arg] || DUNES[""];
   const w = 0.32 + r() * 0.08, h = 0.1 + r() * 0.04, cx = (r() - 0.5) * 0.08;
   softShadow(g, 0.1, 0.03, w * 1.1, 0.05, 0.18);
   const body = new Path2D();
@@ -3011,8 +3197,8 @@ function paintDune(g, upx, v) {
   body.quadraticCurveTo(cx + w * 0.5, -h * 0.6, w, 0.03);
   body.quadraticCurveTo(0, 0.07, -w, 0.02);
   let gr = g.createLinearGradient(-w, -h, w * 0.3, 0.05);
-  gr.addColorStop(0, "#f2e1b0");
-  gr.addColorStop(1, "#d3b37a");
+  gr.addColorStop(0, lit);
+  gr.addColorStop(1, back);
   g.fillStyle = gr;
   g.fill(body);
   // Slip face in shade.
@@ -3022,19 +3208,19 @@ function paintDune(g, upx, v) {
   slip.quadraticCurveTo(cx + w * 0.35, 0.02, cx + 0.1, -h * 0.25);
   slip.closePath();
   gr = g.createLinearGradient(cx, -h, w, 0);
-  gr.addColorStop(0, "#a27c4a");
-  gr.addColorStop(1, "#c29d66");
+  gr.addColorStop(0, slipTop);
+  gr.addColorStop(1, slipFoot);
   g.fillStyle = gr;
   g.fill(slip);
   g.beginPath();
   g.moveTo(-w * 0.6, -h * 0.55);
   g.quadraticCurveTo(cx - w * 0.3, -h * 1.05, cx + 0.04, -h);
   g.quadraticCurveTo(cx + w * 0.5, -h * 0.6, w * 0.9, 0.02);
-  g.strokeStyle = "rgba(255,250,228,.8)";
+  g.strokeStyle = crest;
   g.lineWidth = Math.max(px * 1.2, 0.01);
   g.stroke();
   if (upx > 40) {
-    g.strokeStyle = "rgba(160,120,70,.35)";
+    g.strokeStyle = ripple;
     g.lineWidth = px;
     for (let k = 1; k <= 3; k++) {
       g.beginPath();
@@ -3047,8 +3233,13 @@ function paintDune(g, upx, v) {
 
 // --- farm buildings ------------------------------------------------------------------------------------------------
 
-function paintBarn(g, upx, v) {
+/**
+ * A farmstead: a silo, a red barn with its gable to the viewer, and a yard tree. arg "snow": snow on the roofs and the
+ * silo's dome, the yard tree bare; "ash": the yard tree a dead snag; otherwise a leafy one.
+ */
+function paintBarn(g, upx, v, arg = "") {
   const px = 1 / upx;
+  const snow = arg === "snow";
   const roofs = ["#4b4a4f", "#5a3b2e", "#3f4b57", "#6b6a66"];
   softShadow(g, 0.1, 0.01, 0.28, 0.07, 0.34);
   // Silo behind.
@@ -3061,7 +3252,7 @@ function paintBarn(g, upx, v) {
   g.fillRect(sx - sw, -0.02 - sh, sw * 2, sh);
   g.beginPath();
   g.ellipse(sx, -0.02 - sh, sw, sw * 0.9, 0, Math.PI, 0);
-  g.fillStyle = "#9aa7b3";
+  g.fillStyle = snow ? "#f6f9fc" : "#9aa7b3";
   g.fill();
   g.strokeStyle = "rgba(40,40,40,.6)";
   g.lineWidth = px;
@@ -3080,7 +3271,13 @@ function paintBarn(g, upx, v) {
   g.fillStyle = "#7e2a1f";
   g.fill();
   outline([Cc, P, add(P), add(Cc)]);
-  g.fillStyle = roofs[v % roofs.length];
+  if (snow) {
+    // Snow on the roof: white, a little blue toward the eaves, which it overhangs.
+    gr = g.createLinearGradient(P[0], P[1], Cc[0] + d[0], Cc[1] + d[1]);
+    gr.addColorStop(0, "#ffffff");
+    gr.addColorStop(1, "#cbd7e6");
+    g.fillStyle = gr;
+  } else g.fillStyle = roofs[v % roofs.length];
   g.fill();
   gr = g.createLinearGradient(-0.13, -0.2, 0.03, 0);
   gr.addColorStop(0, "#d0563c");
@@ -3098,7 +3295,24 @@ function paintBarn(g, upx, v) {
     g.moveTo(D[0], D[1]); g.lineTo(P[0], P[1]); g.lineTo(Cc[0], Cc[1]);
     g.stroke();
   }
-  decidTree(g, 0.22, 0.03, 0.2, DECID[v % 3], px);
+  if (snow) {
+    // The snow's edge along the gable, and a drift banked at the barn's foot.
+    g.strokeStyle = "#f8fbfe";
+    g.lineWidth = Math.max(px * 1.4, 0.012);
+    g.beginPath();
+    g.moveTo(D[0] - 0.004, D[1] + 0.004);
+    g.lineTo(P[0], P[1] - 0.004);
+    g.lineTo(Cc[0] + 0.004, Cc[1] + 0.004);
+    g.stroke();
+    g.fillStyle = "rgba(244,248,252,.9)";
+    g.beginPath();
+    g.ellipse(-0.05, 0.004, 0.11, 0.018, 0, Math.PI, 0);
+    g.fill();
+  }
+  const r = rng(v * 59 + 13); // the yard tree's own draws (bare and dead trees take theirs from it)
+  if (snow) bareTree(g, 0.22, 0.03, 0.2, r, px);
+  else if (arg === "ash") snagTree(g, 0.22, 0.03, 0.2, false, r, px);
+  else decidTree(g, 0.22, 0.03, 0.2, DECID[v % 3], px);
 }
 
 // --- ground sprites (whole hex) -------------------------------------------------------------------------------------

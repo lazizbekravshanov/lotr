@@ -5,8 +5,8 @@
 // (moodTexture: terrain.js paints one of its base families, grass, canopy, sand, rock, snowrock, marsh and snow, as
 // the mood's own); for two moods, a field style for the cropland at every tier (fieldStyle); for nine moods, its woods
 // (treeSet: the tree set terrain.js paints every tree of the mood in, from forest clumps to the trees on wooded hills
-// and massifs; the rest grow plain woods); and, for the four moods of the open lands, stamps of their own (terrain.js
-// plans them, render/art/stamps.js paints them; never on a city's cell). Later tasks add the hard lands' stamps.
+// and massifs; the rest grow plain woods); and, for the four moods of the open lands and the six of the hard lands,
+// stamps of their own (terrain.js plans them, render/art/stamps.js paints them; never on a city's cell).
 //
 //   common      the old-map warmth of plain country: a light sepia wash, nothing more.
 //   shire       the Shire: bright turf green, rounded and kept. Ground: turf. Fields: small, every lane a hedgerow.
@@ -23,20 +23,25 @@
 //               its conifers, gold-green, with a few mallorns among them.
 //   ash         Mordor: charcoal, slag and ash; the one mood that drains the land of colour. Rock: basalt, rust-lit.
 //               Ground: ash drifts and cinders over everything but snowy rock. Woods: grey dead snags, half as many.
+//               Stamps: dead ash scrub for sage and tufts, slag for boulders, crazed ash pans (in the Great Basin's
+//               basins too), ash dunes; small cinder cones on some flats and basins (no fire, no glow).
 //   stone       the Dwarf-realms: cool grey granite country. Rock: granite, blocky; hills with grey rocky facets.
-//               Ground: granite on bare rock.
+//               Ground: granite on bare rock. Stamps: granite boulders; tors on the hill tops.
 //   snow        Forochel and the high peaks: white drifts, a blue shadow. Rock: heavier snow; white hills.
-//               Ground: snowfields, snow on the canopy. Fields: white, the furrows showing through. Woods: snow on
-//               the conifers' tiers; the broadleaves bare, grey-brown branches.
-//   saltmarsh   the salt flats: bleached pale, glaring. Ground: salt crust.
+//               Ground: snowfields, snow on the canopy (the bare broadleaves' ground is snowfield). Fields: white, the
+//               furrows showing through. Woods: snow on the conifers' tiers; the broadleaves bare, grey-brown branches.
+//               Stamps: wind drifts on the grass and pasture, a frozen marsh, frosted sage, snowy barns; nothing green.
+//   saltmarsh   the salt flats: bleached pale, glaring. Ground: salt crust. Stamps: salt pans with a dark brine pool
+//               for the dry pans and the marsh, and dead reeds by them.
 //   sun         Harondor: sun-baked orange earth. Rock: sun-baked sandstone. Ground: warm rippled sand.
-//               Woods: dry, dusty olive crowns.
+//               Woods: dry, dusty olive crowns. Stamps: olive sage, red rocks, saguaros crowding the low desert.
 //   downs       the Barrow-downs and Arnor's hills: bright green sward, short grass; chalk scars on the hills.
 //               Ground: turf. Woods: bright, as the Shire's. Stamps: standing stones in rows and rings and, up close,
 //               barrows (grassy domes with a capstone; no doors) on the hill tops, which grow no woods.
 //   whitestone  Gondor's hills: pale limestone, white as bone. Rock: limestone with white cliffs. Ground: limestone.
+//               Stamps: white limestone scars on the hills, among the trees of the wooded ones.
 //   wizard      Nan Curunir: cold slate-grey vale. Rock: slate. Ground: slate on rock and sand. Woods: slate, dark
-//               slate-green junipers.
+//               slate-green junipers. Stamps: silver sage; rings of dark cairns, up close.
 //   haven       Lindon: silver-green, sea-washed. Ground: silver-lit canopy. Woods: silver, pale trunks and
 //               silver-green crowns, like beech and birch.
 //   wild        the Wilderland: tussocked, tawny, unkept plains. Ground: tussocks and bare patches. Stamps: coarse

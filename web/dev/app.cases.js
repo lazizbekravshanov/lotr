@@ -253,4 +253,25 @@ cases.push(
     assert.equal(moved, 0, "cells whose relief moves with the mood");
     assert(mesas > 0, "the Colorado Plateau plans mesas");
   }],
+
+  ["the ash-lands keep their basins", async (assert, { open }) => {
+    // Nevada is the ash-lands, and still basin and range: about a third of its high cells are drawn as the basin
+    // between two ranges, now with an ash pan where the dry lake was; no plain cracks are left anywhere in the state.
+    const { planStamps } = await import("../js/render/art/terrain.js");
+    const { app } = await open("");
+    const nv = stateIdx(app, "NV");
+    let high = 0, basins = 0;
+    const cracked = [];
+    for (let i = 0; i < app.w.grid.size; i++) {
+      if (app.w.water[i] || app.w.raw.owner[i] !== nv) continue;
+      const names = planStamps(app.w, i, { Rpx: 28 }).map((st) => st.name);
+      if (names.includes("cracks")) cracked.push(i);
+      if (app.w.relief[i] < 2) continue;
+      high++;
+      if (names.includes("ashpan") && !names.includes("mtn")) basins++;
+    }
+    assert(high >= 20, `${high} Nevada cells of relief 2 or more`);
+    assert(basins >= 5, `${basins} of them are basins with an ash pan`);
+    assert.equal(cracked, [], "Nevada cells with plain cracks");
+  }],
 );

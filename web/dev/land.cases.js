@@ -1,6 +1,6 @@
 // Self-test cases for the land's moods (web/js/lore.js, render/art/moods.js, and the stamp plans, woods, ground
-// textures, field groups and open lands' stamps of render/art/terrain.js) and the sea's colours (terrain.js, world.js
-// and render/art/water.js).
+// textures, field groups and the open and hard lands' stamps of render/art/terrain.js) and the sea's colours
+// (terrain.js, world.js and render/art/water.js).
 // Pure logic: no DOM, so the same cases run in a browser (dev/selftest.html) and under node (node web/dev/selftest.mjs).
 // Each case is [name, fn(assert)]; assert(cond, msg) and assert.equal(a, b, msg) (deep, by JSON).
 import {
@@ -305,7 +305,8 @@ export const cases = [
     assert.equal(textureOf(reliefWorld("mark"), 4, "mid"), "grasssea");
     assert.equal(textureOf(reliefWorld("mark"), 4, "far"), "grass");
     assert.equal(textureOf(reliefWorld("ash"), 3, "near"), "ash");
-    // At the far tier every cell keeps its base family in every mood (ruling 8); from mid up it takes its mood's.
+    // At the far tier every cell keeps its base family in every mood (ruling 8); from mid up it takes its mood's, but
+    // for the snow's broadleaf woods (Task 9): they stand bare, so their ground is the snowfield, not snowy crowns.
     const bare = reliefWorld();
     const wrong = [];
     for (const id of MOOD_IDS) {
@@ -314,8 +315,9 @@ export const cases = [
         const base = textureOf(bare, i, "far");
         if (!BASE_FAMILIES.includes(base)) wrong.push(`cell ${i}: ${base} is not a base family`);
         if (textureOf(w, i, "far") !== base) wrong.push(`${id} cell ${i} far: ${textureOf(w, i, "far")}`);
+        const want = id === "snow" && base === "canopy" && w.cover[i] === 1 ? "snowfield" : moodTexture(base, id);
         for (const lod of ["mid", "near", "close"]) {
-          if (textureOf(w, i, lod) !== moodTexture(base, id)) wrong.push(`${id} cell ${i} ${lod}: ${textureOf(w, i, lod)}`);
+          if (textureOf(w, i, lod) !== want) wrong.push(`${id} cell ${i} ${lod}: ${textureOf(w, i, lod)}`);
         }
       }
     }
@@ -653,6 +655,200 @@ export const cases = [
       assert.equal(extra.slice(0, 3), [], `${id}: ${extra.length} town cells plan more than their relief`);
     }
   }],
+
+  // --- Task 9: the hard lands ----------------------------------------------------------------------------------------
+
+  ["the ash-lands bear no green", (assert) => {
+    // Scrub at 250 m (low enough for cacti and dunes in common), flat and on hills, at the near and close tiers: ash
+    // scrub in place of sage, slag in place of rocks, ash dunes, and no tuft, meadow or cactus.
+    const names = (list) => new Set(list.map((st) => st.name));
+    for (const Rpx of [28, 60]) {
+      for (const relief of [0, 1]) {
+        const where = `${relief ? "scrub hills" : "scrub flats"} at R ${Rpx}px`;
+        const ash = allStamps(openWorld("ash", { cover: 4, relief }), Rpx), common = names(allStamps(openWorld("common", { cover: 4, relief }), Rpx));
+        assert(common.has("sage") && common.has("rocks") && (relief || common.has("cactus")), `common ${where}: ${[...common].join(", ")}`);
+        const got = names(ash);
+        assert.equal(["sage", "tuft", "meadow", "cactus", "rocks"].filter((n) => got.has(n)), [], `ash ${where}`);
+        assert(got.has("ashscrub") && got.has("slag"), `ash ${where}: ${[...got].join(", ")}`);
+        if (!relief) {
+          const dunes = ash.filter((st) => st.name === "dune");
+          assert(dunes.length > 0 && dunes.every((st) => st.arg === "ash"), `ash ${where}: ${dunes.length} dunes, all of ash`);
+        }
+      }
+      // The ash-lands' grass is leafless scrub too, flat and on hills; no green tufts under the dead woods either.
+      for (const [cover, relief] of [[5, 0], [5, 1], [1, 0]]) {
+        const got = allStamps(openWorld("ash", { cover, relief }), Rpx);
+        assert.equal(got.filter((st) => ["tuft", "meadow", "sage", "cactus"].includes(st.name)).map((st) => st.name).slice(0, 3), [], `ash cover ${cover} relief ${relief} at R ${Rpx}px`);
+      }
+      assert(names(allStamps(openWorld("ash", { cover: 5 }), Rpx)).has("ashscrub"), `ash scrub on the ash-lands' grass at R ${Rpx}px`);
+    }
+    assert(tally(openWorld("common", { cover: 1 }), 60, "tuft").total > 0, "common broadleaf woods have tufts up close");
+    // Cinder cones on about a quarter of the open flats, from the near tier; none in common, at mid or on the hills.
+    for (const cover of [4, 5, 10]) {
+      const ash = openWorld("ash", { cover }), n = ash.grid.size;
+      const [mid, near, close] = [14, 28, 60].map((Rpx) => tally(ash, Rpx, "cinder"));
+      assert(near.cells.length >= 0.1 * n && near.cells.length <= 0.4 * n, `cover ${cover}: cinder cones on ${near.cells.length} of ${n} flats at near`);
+      assert.equal([mid.total, near.most], [0, 1], `cover ${cover}: none at mid, one a cell`);
+      assert.equal(close.cells, near.cells, `cover ${cover}: the same cones up close`);
+    }
+    assert.equal(tally(openWorld("common", { cover: 4 }), 28, "cinder").total + tally(openWorld("ash", { cover: 4, relief: 1 }), 60, "cinder").total, 0, "no cone in common or on a hill");
+  }],
+
+  ["salt pans only in the salt marsh", (assert) => {
+    // A barren flat's pan, from the mid tier: salt in the salt marsh, plain cracks in common, ash in the ash-lands. The
+    // salt marsh's wetland is a salt pan too, in place of the marsh.
+    const pans = (mood, cover, Rpx) => [...new Set(allStamps(openWorld(mood, { cover }), Rpx).map((st) => st.name)
+      .filter((nm) => ["cracks", "saltpan", "ashpan", "marsh", "frozen"].includes(nm)))];
+    for (const Rpx of [14, 28, 60]) {
+      for (const [mood, want] of [["saltmarsh", "saltpan"], ["common", "cracks"], ["ash", "ashpan"], ["snow", "cracks"]]) {
+        assert.equal(pans(mood, 10, Rpx), [want], `barren flats in ${mood} at R ${Rpx}px`);
+      }
+      assert.equal(pans("saltmarsh", 8, Rpx), ["saltpan"], `wetland in the salt marsh at R ${Rpx}px`);
+    }
+    assert(allStamps(openWorld("saltmarsh", { cover: 10 }), 28).filter((st) => st.name === "saltpan").every((st) => st.layer === "ground"), "a salt pan lies on the ground");
+    // Dead reeds from the near tier: one clump on every pan at near, two up close; none at mid, and none in common.
+    for (const cover of [8, 10]) {
+      const salt = openWorld("saltmarsh", { cover }), n = salt.grid.size;
+      const [mid, near, close] = [14, 28, 60].map((Rpx) => tally(salt, Rpx, "reeds"));
+      assert.equal([mid.total, near.cells.length, near.most, close.cells.length, close.most], [0, n, 1, n, 2], `cover ${cover}`);
+    }
+    assert.equal(tally(openWorld("common", { cover: 8 }), 28, "reeds").total, 0, "no reeds in a common marsh");
+  }],
+
+  ["saguaros crowd the low sun-lands", (assert) => {
+    // 64 scrub flats at 600 m, the low desert, at the near tier: cacti are about 55% of the small stamps in the sun-lands
+    // and about 30% in common.
+    const cacti = (mood, opts = {}) => tally(openWorld(mood, { cover: 4, rows: 8, elev: 600, ...opts }), 28, "cactus").total;
+    const [sun, common] = [cacti("sun"), cacti("common")];
+    assert(common > 0 && sun >= 1.5 * common, `${sun} cacti in the sun-lands, ${common} in common`);
+    // Below 1,200 m only, where saguaros grow: none at 1,300 m; and on the low hills' tops too, where common has none.
+    assert(cacti("sun", { elev: 1100 }) > 0 && cacti("common", { elev: 1100 }) === 0, "from 800 m to 1,200 m in the sun-lands only");
+    assert.equal(cacti("sun", { elev: 1300 }), 0, "no saguaros at 1,300 m");
+    assert(cacti("sun", { relief: 1 }) > 0 && cacti("common", { relief: 1 }) === 0, "on the low hills' tops in the sun-lands only");
+    // Red rocks and olive sage in the sun-lands; common's are plain.
+    const args = (mood, name) => [...new Set(allStamps(openWorld(mood, { cover: 4, rows: 8, elev: 600 }), 28).filter((st) => st.name === name).map((st) => st.arg))];
+    assert.equal([args("sun", "rocks"), args("sun", "sage"), args("common", "rocks"), args("common", "sage")], [["red"], ["olive"], [""], [""]]);
+  }],
+
+  ["tors stand on stone hills, near and close", (assert) => {
+    const stone = openWorld("stone", { cover: 4, relief: 1 }), n = stone.grid.size; // 48 scrub hills at 650 m
+    const [mid, near, close] = [14, 28, 60].map((Rpx) => tally(stone, Rpx, "tor"));
+    assert(n >= 40 && near.total >= 8, `${near.total} tors over ${n} hill cells at the near tier`);
+    assert.equal(mid.total, 0, "no tor at the mid tier");
+    assert.equal(tally(openWorld("common", { cover: 4, relief: 1 }), 28, "tor").total, 0, "no tor in common");
+    // One on about 40% of the hills at near; up close on about 60%, two on some, the tors seen at near staying.
+    assert(near.cells.length >= 0.25 * n && near.cells.length <= 0.55 * n, `a tor on ${near.cells.length} of ${n} hills at near`);
+    assert(close.cells.length >= 0.45 * n && close.cells.length <= 0.75 * n, `tors on ${close.cells.length} of ${n} hills at close`);
+    assert.equal(near.cells.filter((i) => !close.cells.includes(i)), [], "the tors seen at near stay at close");
+    assert.equal([near.most, close.most], [1, 2], "one a hill at near, up to two at close");
+    // A tor keeps the hill's tops to itself, as the downs' stones do: no sage or rocks beside it.
+    const crowded = close.cells.filter((i) => planStamps(stone, i, { Rpx: 60 }).some((st) => st.name !== "hill" && st.name !== "tor"));
+    assert.equal(crowded, [], "hills with a tor and something else on their tops");
+    // The stone's boulders are granite: on its scrub flats and hills alike.
+    for (const relief of [0, 1]) {
+      const rocks = allStamps(openWorld("stone", { cover: 4, relief }), 60).filter((st) => st.name === "rocks");
+      assert(rocks.length > 0 && rocks.every((st) => st.arg === "granite"), `${rocks.length} rocks, all granite (relief ${relief})`);
+    }
+  }],
+
+  ["white scars on Gondor's hills", (assert) => {
+    // Grassland hills, and wooded hills of broadleaf forest (a forest cover with no pct counts 70% forest): limestone
+    // scars on about 35% of the white stone's hills at near, two on about 55% up close; none at mid and none in common.
+    for (const cover of [5, 1]) {
+      const white = openWorld("whitestone", { cover, relief: 1 }), n = white.grid.size;
+      const [mid, near, close] = [14, 28, 60].map((Rpx) => tally(white, Rpx, "outcrop"));
+      const what = cover === 1 ? "wooded hills" : "grassland hills";
+      assert(near.cells.length >= 0.2 * n && near.cells.length <= 0.5 * n, `${what}: scars on ${near.cells.length} of ${n} at near`);
+      assert(close.cells.length >= 0.4 * n && close.cells.length <= 0.7 * n, `${what}: scars on ${close.cells.length} of ${n} at close`);
+      assert.equal([mid.total, near.most, close.most], [0, 1, 2], `${what}: none at mid, one a hill at near, two at close`);
+      assert.equal(near.cells.filter((i) => !close.cells.includes(i)), [], `${what}: the scars seen at near stay at close`);
+      assert.equal(tally(openWorld("common", { cover, relief: 1 }), 28, "outcrop").total, 0, `${what}: none in common`);
+    }
+    // On the wooded hills a scar stands among the trees, which stay where they stood.
+    const trees = (mood) => allStamps(openWorld(mood, { cover: 1, relief: 1 }), 60).filter((st) => st.name === "tree").map((st) => [st.x, st.y, st.k]);
+    assert.equal(trees("whitestone"), trees("common"), "the wooded hills' trees");
+  }],
+
+  ["a frozen marsh in the snow", (assert) => {
+    const names = (mood, Rpx) => new Set(allStamps(openWorld(mood, { cover: 8 }), Rpx).map((st) => st.name));
+    for (const Rpx of [14, 28, 60]) {
+      const snow = names("snow", Rpx);
+      assert(snow.has("frozen") && !snow.has("marsh"), `a wetland in the snow at R ${Rpx}px: ${[...snow].join(", ")}`);
+    }
+    assert(names("common", 14).has("marsh") && !names("common", 14).has("frozen"), "a common wetland keeps its marsh");
+  }],
+
+  ["nothing green on the snowfields", (assert) => {
+    // Grassland and pasture flats lie under wind drifts from the mid tier: no tuft, meadow, flower or green pasture.
+    for (const cover of [5, 6]) {
+      for (const Rpx of [14, 28, 60]) {
+        const st = allStamps(openWorld("snow", { cover }), Rpx);
+        assert(st.some((s) => s.name === "drift"), `drifts on cover ${cover} at R ${Rpx}px`);
+        assert.equal(st.filter((s) => ["tuft", "meadow", "pasture"].includes(s.name) || s.arg === "flowers").map((s) => s.name).slice(0, 3), [], `cover ${cover} at R ${Rpx}px`);
+      }
+    }
+    assert.equal(tally(openWorld("snow", { cover: 5 }), 8, "drift").total + tally(openWorld("common", { cover: 5 }), 28, "drift").total, 0, "no drift at the far tier or in common");
+    // Nor on the snow's hills, its scrub (frosted sage, no saguaros) or under its bare broadleaves.
+    assert.equal(tally(openWorld("snow", { cover: 5, relief: 1 }), 60, "tuft").total, 0, "tufts on snowy hill tops");
+    assert.equal(tally(openWorld("snow", { cover: 1 }), 60, "tuft").total, 0, "tufts under the bare broadleaves");
+    const scrub = allStamps(openWorld("snow", { cover: 4 }), 60);
+    assert(!scrub.some((s) => s.name === "cactus") && scrub.some((s) => s.name === "sage") && scrub.filter((s) => s.name === "sage").every((s) => s.arg === "snow"), "snowy scrub");
+    // No green centre pivots on its cropland (a world without a projection is pivot country).
+    assert(tally(openWorld("common", { cover: 7 }), 28, "pivot").total > 0, "common cropland has pivots");
+    assert.equal(tally(openWorld("snow", { cover: 7 }), 28, "pivot").total, 0, "pivots on the snow's cropland");
+    // Its farmsteads have snowy roofs and a bare yard tree; the ash-lands' a dead one.
+    const barns = (mood, cover) => [...new Set(allStamps(openWorld(mood, { cover }), 60).filter((s) => s.name === "barn").map((s) => s.arg))];
+    assert.equal([7, 6].map((cover) => [barns("snow", cover), barns("ash", cover), barns("common", cover)]), [[["snow"], ["ash"], [""]], [["snow"], ["ash"], [""]]], "barns");
+    // The ground under the bare broadleaves is the snowfield from the mid tier; the evergreen and mixed woods keep
+    // their snowy canopy.
+    assert.equal(["far", "mid", "near", "close"].map((lod) => textureOf(openWorld("snow", { cover: 1 }), 0, lod)), ["canopy", "snowfield", "snowfield", "snowfield"]);
+    assert.equal([2, 3].map((cover) => textureOf(openWorld("snow", { cover }), 0, "near")), ["snowcanopy", "snowcanopy"]);
+    assert.equal(textureOf(openWorld("common", { cover: 1 }), 0, "near"), "canopy", "common broadleaf woods");
+  }],
+
+  ["the wizard's rings are rare and close", (assert) => {
+    const wiz = openWorld("wizard", { cover: 4, rows: 8, elev: 1600 }), n = wiz.grid.size; // 64 scrub flats
+    const [near, close] = [28, 60].map((Rpx) => tally(wiz, Rpx, "cairns"));
+    assert(n > 60 && close.total >= 3 && close.total <= 20, `${close.total} rings of cairns over ${n} flats at the close tier`);
+    assert.equal([near.total, close.most], [0, 1], "none at near, one a cell up close");
+    assert.equal(tally(openWorld("common", { cover: 4, rows: 8, elev: 1600 }), 60, "cairns").total, 0, "none in common");
+    // On its hills too, alone on the top.
+    const hills = openWorld("wizard", { cover: 4, relief: 1, rows: 8 });
+    const ringed = tally(hills, 60, "cairns");
+    assert(ringed.cells.length >= 3 && ringed.cells.length <= 20, `rings on ${ringed.cells.length} hills`);
+    const crowded = ringed.cells.filter((i) => planStamps(hills, i, { Rpx: 60 }).some((st) => st.name !== "hill" && st.name !== "cairns"));
+    assert.equal(crowded, [], "hills with a ring and something else on their tops");
+    // Nan Curunír's sage is silver.
+    const sage = allStamps(wiz, 60).filter((st) => st.name === "sage");
+    assert(sage.length > 0 && sage.every((st) => st.arg === "silver"), `${sage.length} sage bushes, all silver`);
+  }],
+
+  ["a butte has no hill top for a tor, a scar or a ring of cairns", (assert) => {
+    // butteWorld (see "a butte has no hill top for the downs' stones"): in the stone, the white stone and the Wizard's
+    // Vale, every cell plans at the near and close tiers without throwing, and no tor, scar or ring stands on a butte,
+    // while the fixture's other hills raise them.
+    for (const [id, name] of [["stone", "tor"], ["whitestone", "outcrop"], ["wizard", "cairns"]]) {
+      const w = butteWorld(id), thrown = [], perched = [];
+      let raised = 0;
+      for (const Rpx of [28, 60]) {
+        for (let i = 0; i < w.grid.size; i++) {
+          let names;
+          try {
+            names = planStamps(w, i, { Rpx }).map((st) => st.name);
+          } catch (err) {
+            thrown.push(`cell ${i} at R ${Rpx}px: ${err.message}`);
+            continue;
+          }
+          if (!names.includes(name)) continue;
+          if (names.includes("mesa")) perched.push(`cell ${i} at R ${Rpx}px`);
+          else raised++;
+        }
+      }
+      assert.equal(thrown.slice(0, 3), [], `${id}: ${thrown.length} cells throw`);
+      assert.equal(perched.slice(0, 3), [], `${id}: a ${name} on a butte`);
+      assert(raised > 0, `${id}: the other hills raise ${raised}`);
+    }
+  }],
 ];
 
 const TREE_KINDS = ["decid", "conif", "mixed", "conifsnow"];
@@ -790,12 +986,13 @@ function reliefStamps(w, Rpx) {
   return out;
 }
 
-// 48 cells (8 x 6) of one cover on one relief (0 at 250 m, 1 at 650 m), each with the shares in `pct` (by world.json
-// pct key) or none. With `mood`, every cell is in that mood.
-function openWorld(mood, { cover = 5, relief = 0, pct = null } = {}) {
-  const world = landWorld(8, 6, () => ({ cover, relief, elev: relief ? 650 : 250 }));
-  if (pct) world.pct = Object.fromEntries(Object.entries(pct).map(([key, v]) => [key, new Array(48).fill(v)]));
-  return prepareWorld(world, [], mood ? { mood: new Uint8Array(48).fill(MOOD_IDS.indexOf(mood)) } : {});
+// 8 x `rows` cells (48 by default) of one cover on one relief, at `elev` (by default 250 m flat, 650 m on hills), each
+// with the shares in `pct` (by world.json pct key) or none. With `mood`, every cell is in that mood.
+function openWorld(mood, { cover = 5, relief = 0, pct = null, elev = relief ? 650 : 250, rows = 6 } = {}) {
+  const n = 8 * rows;
+  const world = landWorld(8, rows, () => ({ cover, relief, elev }));
+  if (pct) world.pct = Object.fromEntries(Object.entries(pct).map(([key, v]) => [key, new Array(n).fill(v)]));
+  return prepareWorld(world, [], mood ? { mood: new Uint8Array(n).fill(MOOD_IDS.indexOf(mood)) } : {});
 }
 
 // Deciduous forest, 60% forest, with `crop`% cropland and `pasture`% pasture: cell 0 flat at 250 m, cell 1 a wooded
