@@ -10,7 +10,7 @@
 //     w      prepared world (world.js prepareWorld) or anything with the same fields:
 //              grid {R, cols, rows, size, cx(i), cy(i), corners, neighbour(i, d)}, cover[], relief[], water[],
 //              pct? {forest[], ...}, raw.elev[], raw.owner[], raw.margin, raw.projection?, cityByCell: Map<cell, city>,
-//              coverRGB? [id] → [r, g, b]
+//              coverRGB? [id] → [r, g, b], mood? (moods.js moodOf)
 //     Rpx    hex radius in css px (grid.R * s)
 //     s      css px per km
 //     lod    "far" | "mid" | "near" | "close" (render/art/lod.js lodFor(Rpx)); optional
@@ -18,6 +18,11 @@
 //
 //   Cells under a full city tile are skipped (render/art/city.js draws them); a city drawn as a dot keeps its
 //   relief. Foreign land (owner -2) is painted at 40% opacity ("fog of war").
+//
+//   planStamps(w, i, {Rpx = 28, lod, bridges = true}) → [{name, arg, v, x, y, k, z, layer}]
+//     what drawTerrainGlyphs would draw for cell i, planned without painting a sprite (tests and tools)
+//   RELIEF_KINDS   the sprites that draw relief ("mtn", "mesa", "hill")
+//   ROCK_STYLES    the massif styles; a massif's arg is `${style}|${rock palette}` (moods.js rockPalette)
 //
 // How it is drawn (fast enough to re-render the static layer on every zoom settle):
 //   1. Texture: one world-anchored repeating pattern per texture family (grass strokes, canopy dapples, sand
@@ -36,6 +41,16 @@
 //   their crests and flanks; desert ranges are grey-brown fault-block mountains, lined up north–south and broken
 //   by sage basins in the Great Basin; snow follows the highest sample (elev_max); mesas and buttes only appear on
 //   the Colorado Plateau between 1,400 and 2,400 m.
+//   Relief is drawn in a book-map hand; trees stay painted. A massif is an inked profile: an iron-gall outline
+//   (theme.js COLOR.ironGall) that wobbles a little by hand, a flat wash on the lit face (left of the ridge line)
+//   and another on the shade face, 4-12 ink hatch strokes running down the shade face (none under ~14 device px),
+//   snow above a thin broken ink snow line; no gradient but the soft ground shadow. Hills: two flat tones split
+//   along a soft terminator, a thinner ink crest, a few hatch strokes. Mesas keep their red strata, inked round.
+//   The land's mood (moods.js) never moves the relief; it only repaints it. A massif takes the mood's rock
+//   (rockPalette: granite, limestone, basalt, sunrock, slate or heavier snow; never on the plateau's red rock,
+//   which is real); a hill takes its cover colour as the mood tints it (downs show chalk scars, stone hills grey
+//   rocky facets, snow hills are white). The far tier keeps 4 variants of each relief sprite, so the first draw of
+//   the whole map paints few of them.
 //   Sprites are never mirrored: the light always comes from the upper left, so variety comes from variants,
 //   jitter, scale and composition instead.
 //   LOD: far = texture, fields, mountains, hills and one clump per forest; mid = + marsh, suburbs, sparse scrub;
@@ -48,13 +63,18 @@
 import { hash01 } from "../../hex.js";
 import { COVER } from "../../terrain.js";
 import { FOREIGN } from "../../world.js";
+import { COLOR } from "../../theme.js";
 import { css, mix, shade, parseHex } from "../../color.js";
 import { cityIsDot, metroSpill, SUBURB_ART } from "./city.js";
 import { lodFor, atLeast } from "./lod.js";
+import { moodOf, moodRGB, rockPalette } from "./moods.js";
 import { bucketPx, deviceScale, getSprite, drawSprite, makePattern, wrapDraw, rng, spriteStats } from "./sprites.js";
 
 /** Below this hex radius (css px) no terrain art is drawn at all (map.js checks it too). */
 export const GLYPHS_MIN_RPX = 7;
+
+/** The sprites that draw relief: massifs, mesas and buttes, hills. A mood changes only their `arg`. */
+export const RELIEF_KINDS = ["mtn", "mesa", "hill"];
 
 /** Sprite cache counters, for profiling ({count, pixels, hits, misses, painted ms}). */
 export const terrainArtStats = spriteStats;
@@ -81,6 +101,7 @@ export function drawTerrainGlyphs(ctx, cells, w, { Rpx, s, lod, bridges } = {}) 
   // Bridges join relief across neighbouring hexes; a lone specimen hex (the dev gallery) is drawn without them.
   bridges = bridges ?? !(Array.isArray(cells) && cells.length === 1);
   const env = { w, R, Rpx, lod, upx, bridges, ground: null, upright: null, memo: new Map() };
+  env.resolve = (name, arg, v) => sprite(env, name, arg, v);
   const plans = planCache(w, `${lod}|${upx}|${Rpx}|${bridges}`);
   for (const i of cells) {
     let pl = plans.get(i);
@@ -107,6 +128,18 @@ export function drawTerrainGlyphs(ctx, cells, w, { Rpx, s, lod, bridges } = {}) 
     }
   }
   ctx.restore();
+}
+
+/**
+ * What drawTerrainGlyphs would draw for cell i, planned without painting a sprite (tests and tools; the plan cache is
+ * bypassed): [{name, arg, v, x, y, k, z, layer}], x and y in km, k = R × the stamp's size, layer "ground" or
+ * "upright", in drawing order.
+ */
+export function planStamps(w, i, { Rpx = 28, lod = lodFor(Rpx), bridges = true } = {}) {
+  const env = { w, R: w.grid.R, Rpx, lod, bridges, ground: [], upright: [], resolve: (name, arg, v) => ({ name, arg, v }) };
+  planCell(env, i);
+  const out = (list, layer) => list.map(({ spr, x, y, k, z }) => ({ ...spr, x, y, k, z, layer }));
+  return [...out(env.ground, "ground"), ...out(env.upright.sort((a, b) => a.z - b.z), "upright")];
 }
 
 // Per-cell stamp plans depend only on the world, the cell and the zoom (lod, sprite bucket, Rpx for city tiles),
@@ -659,8 +692,11 @@ function planCell(env, i) {
   const elev = w.raw.elev[i];
   const h = (salt) => hash01(i, salt);
   const vary = (salt, n) => Math.floor(h(salt) * n) % n;
+  // A relief sprite's variant: the far tier keeps 4 of each (its sprites are a few pixels tall), so the first draw of
+  // the whole map paints few of them. Only the variant changes; where the relief stands does not.
+  const variant = (salt, n) => vary(salt, n) % (lod === "far" ? 4 : n);
   const put = (list, name, arg, v, px, py, f = 1, z = py) =>
-    list.push({ spr: sprite(env, name, arg, v), x: x + px * R, y: y + py * R, k: R * f, a, z: y + z * R });
+    list.push({ spr: env.resolve(name, arg, v), x: x + px * R, y: y + py * R, k: R * f, a, z: y + z * R });
   const up = (name, arg, v, px, py, f, z) => put(env.upright, name, arg, v, px, py, f, z);
   const flat = (name, arg, v, px = 0, py = 0, f = 1) => put(env.ground, name, arg, v, px, py, f);
   if (tiled) {
@@ -678,7 +714,8 @@ function planCell(env, i) {
   const snowy = cv === COVER.ICE || rel === 3 || (desert ? elev > 3000 || emax > 3200 : elev > 2400 || emax > 3000);
   const alpine = rel === 3 || (rel === 2 && emax > 3500); // the tallest summits get the big snow-capped peak
   const near = atLeast(lod, "near"), mid = atLeast(lod, "mid"), close = lod === "close";
-  const c = { w, i, h, vary, up, rel, cv, elev, alpine, isForest, forestPct, desert, snowy, near, lod, city, bridges: env.bridges };
+  const mood = moodOf(w, i); // art only: it may change a relief stamp's arg, never where the relief stands
+  const c = { w, i, h, vary, variant, up, rel, cv, elev, alpine, isForest, forestPct, desert, snowy, near, lod, city, mood, bridges: env.bridges };
 
   // Basin and range: in the Great Basin about a third of the "mountain" hexes are drawn as the basin between two
   // ranges (sage flats and a dry lake), so the ranges read as separate north–south ridges, not a carpet of peaks.
@@ -814,23 +851,27 @@ function planCell(env, i) {
   }
 }
 
-/** Mountains and peaks: 1–3 massifs per cell (jittered, rescaled), bridges toward mountain neighbours, foothills. */
+/**
+ * Mountains and peaks: 1–3 massifs per cell (jittered, rescaled), bridges toward mountain neighbours, foothills.
+ * The massif's arg is `${style}|${rock palette}` (the mood's rock); the far tier keeps 4 variants per arg.
+ */
 function planMountains(c) {
-  const { w, i, h, vary, up, cv, elev, desert, isForest, snowy, near, city, lod, bridges } = c;
+  const { w, i, h, vary, variant, up, cv, elev, desert, isForest, snowy, near, city, lod, mood, bridges } = c;
   const plateau = desert && !snowy && onPlateau(w, i);
   const hf = Math.min(1.14, Math.max(0.82, 0.8 + (elev - 1200) / 6000)); // higher ground, taller peaks
   if (plateau && h(3) < 0.34) {
     // Canyon country: a table mesa, sometimes with a butte standing off it.
     const jx = (h(1) - 0.5) * 0.4, jy = (h(2) - 0.5) * 0.16;
-    up("mesa", "mesa", vary(4, NV_MESA), jx, 0.3 + jy, 0.9 + h(5) * 0.25);
-    if (h(6) < 0.5) up("mesa", "butte", vary(7, NV_MESA), jx + (h(8) < 0.5 ? -0.62 : 0.64), 0.52 + (h(9) - 0.5) * 0.1, 0.62 + h(10) * 0.2);
+    up("mesa", "mesa", variant(4, NV_MESA), jx, 0.3 + jy, 0.9 + h(5) * 0.25);
+    if (h(6) < 0.5) up("mesa", "butte", variant(7, NV_MESA), jx + (h(8) < 0.5 ? -0.62 : 0.64), 0.52 + (h(9) - 0.5) * 0.1, 0.62 + h(10) * 0.2);
   } else {
     const style = mtnStyle(c, plateau);
+    const arg = `${style}|${rockPalette(style, mood)}`;
     const basin = desert && !snowy && inGreatBasin(w, i);
     const jx = (h(1) - 0.5) * 0.5, jy = (h(2) - 0.5) * 0.22;
     // Great Basin ranges vary more in size and line up north–south; elsewhere massifs cluster side by side.
     const f0 = basin ? 0.6 + h(5) * 0.55 : 0.8 + h(5) * 0.3;
-    up("mtn", style, vary(4, NV_MTN), jx * (basin ? 0.5 : 1), (basin ? 0.02 : 0.26) + jy, f0 * hf);
+    up("mtn", arg, variant(4, NV_MTN), jx * (basin ? 0.5 : 1), (basin ? 0.02 : 0.26) + jy, f0 * hf);
     const extra = lod === "far" ? 0 : h(8) < 0.3 ? 0 : h(8) < 0.78 ? 1 : 2;
     const side = h(9) < 0.5 ? -1 : 1;
     for (let k = 0; k < extra; k++) {
@@ -838,13 +879,13 @@ function planMountains(c) {
       const ex = basin ? jx * 0.5 + (h(10 + k) - 0.5) * 0.3 : jx * 0.4 + sd * (0.45 + h(10 + k) * 0.2);
       const ey = basin ? (k ? -0.42 : 0.52) + (h(12 + k) - 0.5) * 0.1
         : k ? 0.5 + (h(12 + k) - 0.5) * 0.1 : 0.02 + (h(12 + k) - 0.5) * 0.14;
-      up("mtn", style, vary(16 + k, NV_MTN), ex, ey, (basin ? 0.4 + h(14 + k) * 0.35 : 0.5 + h(14 + k) * 0.22) * hf);
+      up("mtn", arg, variant(16 + k, NV_MTN), ex, ey, (basin ? 0.4 + h(14 + k) * 0.35 : 0.5 + h(14 + k) * 0.22) * hf);
     }
     for (let d = 0; d < (bridges ? 3 : 0); d++) {
       const j = w.grid.neighbour(i, d);
       if (j < 0 || w.water[j] || w.relief[j] < 2 || h(20 + d) > 0.8) continue;
       const [bx, by] = BRIDGE[d];
-      up("mtn", style, vary(24 + d, NV_MTN), bx + (h(27 + d) - 0.5) * 0.2, by + 0.2 + (h(30 + d) - 0.5) * 0.1, (0.55 + h(33 + d) * 0.2) * hf);
+      up("mtn", arg, variant(24 + d, NV_MTN), bx + (h(27 + d) - 0.5) * 0.2, by + 0.2 + (h(30 + d) - 0.5) * 0.1, (0.55 + h(33 + d) * 0.2) * hf);
     }
   }
   if (!near || city) return;
@@ -868,7 +909,7 @@ function mtnStyle({ alpine, cv, desert, snowy, isForest }, plateau) {
 
 /** Hills: forest ridges, plateau buttes, or 1–3 cover-tinted mounds plus bridges. Returns the spots on top. */
 function planHills(c) {
-  const { w, i, h, vary, up, cv, desert, isForest, forestPct, lod, bridges } = c;
+  const { w, i, h, variant, up, cv, desert, isForest, forestPct, lod, mood, bridges } = c;
   const tops = [];
   if (isForest ? forestPct >= 20 : forestPct >= 40) {
     planWoodedHills(c);
@@ -876,28 +917,28 @@ function planHills(c) {
     return tops;
   }
   if (desert && onPlateau(w, i) && h(3) < 0.34) {
-    up("mesa", "butte", vary(4, NV_MESA), (h(1) - 0.5) * 0.4, 0.3 + (h(2) - 0.5) * 0.16, 0.72 + h(5) * 0.25);
+    up("mesa", "butte", variant(4, NV_MESA), (h(1) - 0.5) * 0.4, 0.3 + (h(2) - 0.5) * 0.16, 0.72 + h(5) * 0.25);
     return tops;
   }
-  const tone = hillTone(w, cv);
+  const tone = hillTone(w, cv, mood);
   const mound = (v, px, py, f) => {
     up("hill", tone, v, px, py, f, py);
     tops.push([px - 0.04 * f, py - 0.17 * f, py, 0.34 * f]);
   };
   const jx = (h(1) - 0.5) * 0.5, jy = (h(2) - 0.5) * 0.22;
-  mound(vary(4, NV_HILL), jx, 0.22 + jy, 0.85 + h(5) * 0.3);
+  mound(variant(4, NV_HILL), jx, 0.22 + jy, 0.85 + h(5) * 0.3);
   const extra = lod === "far" ? 0 : h(8) < 0.35 ? 0 : h(8) < 0.8 ? 1 : 2;
   const side = h(9) < 0.5 ? -1 : 1;
   for (let k = 0; k < extra; k++) {
     const sd = k ? -side : side;
-    mound(vary(16 + k, NV_HILL), jx * 0.4 + sd * (0.46 + h(10 + k) * 0.16), k ? 0.5 + (h(12 + k) - 0.5) * 0.1 : -0.06 + (h(12 + k) - 0.5) * 0.12, 0.55 + h(14 + k) * 0.25);
+    mound(variant(16 + k, NV_HILL), jx * 0.4 + sd * (0.46 + h(10 + k) * 0.16), k ? 0.5 + (h(12 + k) - 0.5) * 0.1 : -0.06 + (h(12 + k) - 0.5) * 0.12, 0.55 + h(14 + k) * 0.25);
   }
   for (let d = 0; d < (bridges ? 3 : 0); d++) {
     const j = w.grid.neighbour(i, d);
     if (j < 0 || w.water[j] || w.relief[j] < 1 || h(20 + d) > 0.65) continue;
     const [bx, by] = BRIDGE[d];
     const py = by + 0.15 + (h(30 + d) - 0.5) * 0.1;
-    up("hill", tone, vary(24 + d, NV_HILL), bx + (h(27 + d) - 0.5) * 0.2, py, 0.5 + h(33 + d) * 0.2, py);
+    up("hill", tone, variant(24 + d, NV_HILL), bx + (h(27 + d) - 0.5) * 0.2, py, 0.5 + h(33 + d) * 0.2, py);
   }
   return tops;
 }
@@ -908,11 +949,11 @@ function planHills(c) {
  * cell varies the count, size, spacing and tilt, so ranges never look stamped.
  */
 function planWoodedHills(c) {
-  const { w, i, h, vary, up, cv, elev, isForest, forestPct, lod, bridges } = c;
+  const { w, i, h, vary, variant, up, cv, elev, isForest, forestPct, lod, mood, bridges } = c;
   const conif = cv === COVER.EVERGREEN || (!isForest && (cv === COVER.SCRUB || elev > 1500));
   const mixed = cv === COVER.MIXED;
   const base = (w.coverRGB && w.coverRGB[cv]) || [96, 120, 64];
-  const tone = `${cv}.${mix(base, [134, 124, 78], 0.5).map((q) => q | 0).join(".")}`;
+  const tone = toneKey(cv, moodRGB(mix(base, [134, 124, 78], 0.5), mood, cv), mood); // earthier than the cover
   const ang = RIDGE_ANG[ridgeAngle(w, i)] + (h(7) - 0.5) * 0.35; // ±10° of tilt per cell
   const ux = Math.cos(ang), uy = Math.sin(ang);
   const n = lod === "far" ? 1 : h(8) < 0.28 ? 1 : h(8) < 0.8 ? 2 : 3;
@@ -922,7 +963,7 @@ function planWoodedHills(c) {
     const t = n === 1 ? (h(11) - 0.5) * 0.2 : (k / (n - 1) - 0.5) * spread + (h(11 + k) - 0.5) * 0.12;
     const f = (n === 1 ? 1.15 : k === 1 || (n === 2 && k === 0) ? 1.0 : 0.8) + h(14 + k) * 0.22;
     const px = ux * t + (h(17 + k) - 0.5) * 0.1, py = 0.16 + uy * t * 0.7 + (h(20 + k) - 0.5) * 0.1;
-    up("hill", tone, vary(24 + k, NV_HILL), px, py, f, py);
+    up("hill", tone, variant(24 + k, NV_HILL), px, py, f, py);
     mounds.push([px, py, f]);
   }
   for (let d = 0; d < (bridges && lod !== "far" ? 3 : 0); d++) {
@@ -930,7 +971,7 @@ function planWoodedHills(c) {
     if (j < 0 || w.water[j] || w.relief[j] !== 1 || h(30 + d) > 0.55) continue;
     const [bx, by] = BRIDGE[d];
     const py = by + 0.15 + (h(33 + d) - 0.5) * 0.1, f = 0.48 + h(36 + d) * 0.18;
-    up("hill", tone, vary(39 + d, NV_HILL), bx + (h(42 + d) - 0.5) * 0.2, py, f, py);
+    up("hill", tone, variant(39 + d, NV_HILL), bx + (h(42 + d) - 0.5) * 0.2, py, f, py);
     mounds.push([bx, py, f]);
   }
   // Trees: more where the forest is denser and the zoom closer; each stands on a mound's profile.
@@ -994,11 +1035,14 @@ function ridgeAngle(w, i) {
   return best;
 }
 
-/** Hill tint key: the cover's own colour, so hills sit naturally on their tile. */
-function hillTone(w, cv) {
+/** Hill tint key: the cover's own colour as the mood tints it, so hills sit naturally on their tile. */
+function hillTone(w, cv, mood) {
   const c = (w.coverRGB && w.coverRGB[cv]) || (cv === COVER.NONE ? [138, 136, 110] : [150, 160, 100]);
-  return `${cv}.${c.map((v) => v | 0).join(".")}`;
+  return toneKey(cv, moodRGB(c, mood, cv), mood);
 }
+
+/** A hill sprite's arg: `${cover}.${r}.${g}.${b}.${mood}` (paintHill reads it back). */
+const toneKey = (cv, rgb, mood) => `${cv}.${rgb.map((v) => v | 0).join(".")}.${mood}`;
 
 // --- sprite registry ----------------------------------------------------------------------------------------------
 
@@ -1248,22 +1292,45 @@ function paintTree(g, upx, v, kind) {
 
 // --- mountains ---------------------------------------------------------------------------------------------------
 
-// Rock palettes. arid = Great Basin fault-block ranges (grey-brown, sage on the lower slopes, no snow);
-// desert = the red rock of the Colorado Plateau (faint bedding only, so nothing reads as a striped pyramid).
+// Relief is drawn in a book-map hand (massifs here, mesas and hills below): an iron-gall ink outline that wobbles a
+// little by hand, a flat wash on each face (lit left of the ridge line, shade right of it: the light comes from the
+// upper left), a few ink hatch strokes running down the shade face, and no gradient but the soft ground shadow.
+const INK = C(COLOR.ironGall);
+
+// Rock by style (mtnStyle): the lit and shade washes, the snow line (a fraction of the peak's height, from the
+// summit) and the peak's height (R units). arid = Great Basin fault-block ranges (grey-brown, sage on the lower
+// slopes, no snow); desert = the red rock of the Colorado Plateau (faint bedding only); green = wooded ranges.
 const MTN = {
-  rock: { lit: "#b9a990", lit2: "#8d7d68", sh: "#5f5246", sh2: "#43392f", line: "#2a2119", snow: 0, h: 0.95 },
-  rocksnow: { lit: "#aea89f", lit2: "#837c72", sh: "#5b5752", sh2: "#3d3a37", line: "#24211e", snow: 0.42, h: 1.02 },
-  peak: { lit: "#b3aea7", lit2: "#8a847c", sh: "#5c5956", sh2: "#3e3c3a", line: "#211f1d", snow: 0.6, h: 1.24 },
-  arid: { lit: "#c3b296", lit2: "#9a876b", sh: "#6b6052", sh2: "#4a4239", line: "#2b241c", snow: 0, h: 0.84, sage: true },
-  desert: { lit: "#cf9a6c", lit2: "#a8754e", sh: "#7b4c34", sh2: "#583626", line: "#361f13", snow: 0, h: 0.82, strata: true, sage: true },
-  green: { lit: "#a59b85", lit2: "#6c7a4a", sh: "#4f5442", sh2: "#2e3a25", line: "#1d2317", snow: 0, h: 0.9, trees: true },
-  greensnow: { lit: "#aaa49a", lit2: "#6f7b52", sh: "#55574d", sh2: "#30392a", line: "#1f2219", snow: 0.36, h: 1.02, trees: true },
+  rock: { lit: "#bead93", sh: "#7d6e5e", snow: 0, h: 0.95 },
+  rocksnow: { lit: "#b3ada4", sh: "#76716a", snow: 0.42, h: 1.02 },
+  peak: { lit: "#b8b3ac", sh: "#77736d", snow: 0.6, h: 1.24 },
+  arid: { lit: "#c6b598", sh: "#857868", snow: 0, h: 0.84, sage: true },
+  desert: { lit: "#d09c6e", sh: "#8f593d", snow: 0, h: 0.82, strata: true, sage: true },
+  green: { lit: "#aaa088", sh: "#686a54", snow: 0, h: 0.9, trees: true },
+  greensnow: { lit: "#aea89e", sh: "#6d6e64", snow: 0.36, h: 1.02, trees: true },
 };
 const HAZE = [150, 170, 190];
 
+/** The massif styles mtnStyle chooses from (the first part of a massif's arg). */
+export const ROCK_STYLES = Object.keys(MTN);
+
+// A mood's rock (moods.js rockPalette, the second part of a massif's arg) replaces the style's washes and adds its
+// marks: granite breaks in blockier, straighter facets; limestone shows white cliffs; basalt's lit edges glow rust.
+// Heavy snow lowers the snow line of a snowy style, but never brings snow to a style without any.
+const ROCK = {
+  granite: { lit: "#9a9a96", sh: "#5c5d5e", blocky: true },
+  limestone: { lit: "#dedad0", sh: "#9d9a90", cliffs: true },
+  basalt: { lit: "#6b625a", sh: "#2f2925", rust: "#8a4a2a" },
+  sunrock: { lit: "#d49a6a", sh: "#8e5236" },
+  slate: { lit: "#8d93a0", sh: "#484d5a" },
+  snowheavy: { snowMore: 0.15 },
+};
+
 /** One massif: a main peak, sometimes a hazy shoulder behind and a low spur in front. Base centre at (0, 0). */
-function paintMountain(g, upx, v, style) {
-  const S = MTN[style] || MTN.rock;
+function paintMountain(g, upx, v, arg) {
+  const [style, palette] = arg.split("|"); // `${style}|${rock palette}`; later parts are not about the rock
+  const base = MTN[style] || MTN.rock, rock = ROCK[palette] || {};
+  const S = { ...base, ...rock, snow: base.snow && base.snow + (rock.snowMore || 0) };
   const r = rng(v * 104729 + style.length * 977 + 3);
   const px = 1 / upx;
   const H = S.h * (0.9 + r() * 0.16);
@@ -1273,16 +1340,7 @@ function paintMountain(g, upx, v, style) {
   peaks.push({ x: (r() - 0.5) * 0.1, h: H, wl: 0.48 + r() * 0.14, wr: 0.46 + r() * 0.14, haze: 0, y: 0 });
   if (r() < 0.45) peaks.push({ x: -lean * (0.36 + r() * 0.1), h: H * (0.3 + r() * 0.12), wl: 0.26, wr: 0.3, haze: 0, y: 0.07, foot: true });
   softShadow(g, 0.28, 0.04, 0.82, 0.17, 0.38);
-  for (const p of peaks) drawPeak(g, p, S, r, px);
-  // Scree: darken the lower slopes into the ground.
-  g.save();
-  g.globalCompositeOperation = "source-atop";
-  const gr = g.createLinearGradient(0, -0.3, 0, 0.1);
-  gr.addColorStop(0, "rgba(30,22,14,0)");
-  gr.addColorStop(1, "rgba(30,22,14,.35)");
-  g.fillStyle = gr;
-  g.fillRect(-1.3, -0.3, 2.6, 0.6);
-  g.restore();
+  for (const p of peaks) drawPeak(g, p, S, r, px, upx);
   if (S.sage && upx > 24) {
     // Sparse sagebrush and juniper dots on the lower slopes.
     for (let k = 0, n = 7 + Math.floor(r() * 6); k < n; k++) {
@@ -1307,50 +1365,69 @@ function paintMountain(g, upx, v, style) {
   }
 }
 
-function drawPeak(g, p, S, r, px) {
-  const by = p.y, sx = p.x, sy = by - p.h;
-  const col = (c) => css(p.haze ? mix(C(c), HAZE, p.haze) : C(c));
-  const L = [[sx - p.wl, by]], Rr = [];
-  for (const t of [0.28, 0.52, 0.76]) {
-    L.push([sx - p.wl * (1 - t) + (r() - 0.5) * 0.05, by - p.h * t + (r() - 0.5) * p.h * 0.1]);
-    Rr.push([sx + p.wr * (1 - t) + (r() - 0.5) * 0.05, by - p.h * t + (r() - 0.5) * p.h * 0.1]);
+/** x of a polyline that runs down the screen (y increasing) at height y, clamped to its ends. */
+function xAt(pts, y) {
+  for (let k = 1; k < pts.length; k++) {
+    const [x0, y0] = pts[k - 1], [x1, y1] = pts[k];
+    if (y <= y1 || k === pts.length - 1) return x0 + (x1 - x0) * Math.min(1, Math.max(0, (y - y0) / (y1 - y0 || 1)));
   }
-  Rr.reverse(); // summit → base
-  const top = [sx, sy];
-  const rEnd = sx + p.wr * (0.15 + r() * 0.15);
+  return pts[0][0];
+}
+
+/**
+ * One peak in the book-map hand: the summit p.h above the base line p.y at p.x, half-widths p.wl (lit side) and p.wr.
+ * A hazy peak behind (p.haze) is paler, unhatched and inked at half strength; a foot spur (p.foot) is never snowy.
+ */
+function drawPeak(g, p, S, r, px, upx) {
+  const by = p.y, sx = p.x, sy = by - p.h, hpx = p.h * upx, lw = Math.max(px * 1.2, 0.016);
+  const tone = (c) => css(p.haze ? mix(C(c), HAZE, p.haze) : C(c));
+  // Silhouette: concave flanks, steep under the summit and flaring at the foot, one of them broken by a shoulder;
+  // every point is nudged so the line wobbles a little by hand. Granite breaks in fewer, straighter facets with hard
+  // corners between them, and some other summits are a little rounded.
+  const steps = S.blocky ? 3 : 6, ex = S.blocky ? 1.7 : 1.5, wob = p.h * (S.blocky ? 0.045 : 0.03);
+  const knee = r() < 0.5 ? -1 : 1, kneeAt = 1 + Math.floor(r() * (steps - 2)), kneeOut = p.h * (0.04 + r() * 0.06);
+  const flank = (side, half) => {
+    const pts = [[sx + side * half, by]];
+    for (let k = 1; k < steps; k++) {
+      const u = k / steps, bump = side === knee && k === kneeAt ? kneeOut : 0;
+      pts.push([sx + side * (half * (1 - u) ** ex + bump) + (r() - 0.5) * wob, by - p.h * u - bump * 0.7 + (r() - 0.5) * wob]);
+    }
+    return pts;
+  };
+  const top = [sx + (r() - 0.5) * 0.03, sy];
+  const pts = [...flank(-1, p.wl), top, ...flank(1, p.wr).reverse()];
+  const round = !S.blocky && r() < 0.4;
+  const line = new Path2D(); // open along the ground: filled as the silhouette, stroked as the outline
+  pts.forEach(([x, y], k) => {
+    if (k === steps && round) {
+      const [ax, ay] = pts[k - 1], [cx, cy] = pts[k + 1];
+      line.lineTo(x + (ax - x) * 0.28, y + (ay - y) * 0.28);
+      line.quadraticCurveTo(x, y, x + (cx - x) * 0.28, y + (cy - y) * 0.28);
+    } else if (k) line.lineTo(x, y);
+    else line.moveTo(x, y);
+  });
+  // Ridge line: from the summit it bows a little as it falls to the foot, right of centre, so the lit face is the
+  // broader one. Granite's runs straight.
+  const foot = sx + p.wr * (0.1 + r() * 0.25), bow = S.blocky ? 0 : p.wr * (r() < 0.65 ? 0.08 + r() * 0.1 : -0.06);
   const ridge = [top];
-  for (const t of [0.22, 0.45, 0.7]) ridge.push([sx + (rEnd - sx) * t + (r() - 0.5) * 0.09, sy + p.h * t]);
-  ridge.push([rEnd, by]);
-  const lit = [...L, top, ...ridge.slice(1)];
-  const shd = [top, ...Rr, [sx + p.wr, by], ...ridge.slice(1).reverse()];
-  const sil = [...L, top, ...Rr, [sx + p.wr, by]];
+  for (const t of S.blocky ? [0.45] : [0.25, 0.5, 0.75]) {
+    ridge.push([sx + (foot - sx) * t + bow * Math.sin(Math.PI * t) + (r() - 0.5) * p.h * 0.04, sy + p.h * t]);
+  }
+  ridge.push([foot, by]);
+  const shadeFace = [...ridge, [sx + p.wr + 0.4, by + 0.1], [sx + p.wr + 0.4, sy - 0.2], [top[0], sy - 0.2]];
+  const leftFlank = pts.slice(0, steps + 1).reverse(), rightFlank = pts.slice(steps); // summit → foot
+  const snowF = p.foot ? 0 : S.snow * (p.haze ? 0.85 : 1);
 
-  // Outline under the faces, then the lit and shaded faces.
-  g.beginPath();
-  sil.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y)));
-  g.strokeStyle = S.line;
-  g.globalAlpha = p.haze ? 0.45 : 0.8;
-  g.lineWidth = px * 2.2;
-  g.stroke();
-  g.globalAlpha = 1;
-  let gr = g.createLinearGradient(sx - p.wl * 0.4, sy, sx - p.wl * 0.2, by);
-  gr.addColorStop(0, col(S.lit));
-  gr.addColorStop(1, col(S.lit2));
-  poly(g, lit);
-  g.fillStyle = gr;
+  // Flat washes: the whole silhouette lit, then the shade face over it; everything else stays inside the outline.
+  g.fillStyle = tone(S.lit);
+  g.fill(line);
+  g.save();
+  g.clip(line);
+  poly(g, shadeFace);
+  g.fillStyle = tone(S.sh);
   g.fill();
-  gr = g.createLinearGradient(sx, sy, sx + p.wr * 0.4, by);
-  gr.addColorStop(0, col(S.sh));
-  gr.addColorStop(1, col(S.sh2));
-  poly(g, shd);
-  g.fillStyle = gr;
-  g.fill();
-
-  // Strata for desert rock; gullies on both faces.
   if (S.strata) {
-    g.save();
-    poly(g, sil);
-    g.clip();
+    // Desert rock: faint bedding across both faces.
     for (let yy = sy + p.h * 0.3, k = 0; yy < by - 0.04; yy += 0.09 + r() * 0.05, k++) {
       g.beginPath();
       g.moveTo(sx - p.wl - 0.1, yy);
@@ -1359,66 +1436,120 @@ function drawPeak(g, p, S, r, px) {
       g.lineWidth = 0.014;
       g.stroke();
     }
-    g.restore();
   }
-  g.lineWidth = Math.max(px, 0.012);
-  for (let k = 1; k < ridge.length - 1; k++) {
-    const [rx, ry] = ridge[k];
+  if (S.cliffs && hpx >= 24 && !p.haze) whiteCliffs(g, p, leftFlank, ridge, snowF, r, px);
+  if (S.rust && !p.haze) {
+    // Basalt: the lit edges glow rust, just inside the outline (the left flank and summit, the upper ridge).
     g.beginPath();
-    g.moveTo(rx, ry);
-    g.quadraticCurveTo(rx - 0.06, ry + 0.08, rx - 0.12 - r() * 0.1, ry + 0.16 + r() * 0.1);
-    g.strokeStyle = col(S.sh);
-    g.globalAlpha = 0.55;
+    [...leftFlank].reverse().forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y)));
+    g.lineTo(ridge[1][0], ridge[1][1]);
+    g.strokeStyle = S.rust;
+    g.lineWidth = lw * 3.2;
     g.stroke();
-    g.beginPath();
-    g.moveTo(rx + 0.02, ry + 0.02);
-    g.quadraticCurveTo(rx + 0.08, ry + 0.1, rx + 0.12 + r() * 0.08, ry + 0.18 + r() * 0.08);
-    g.strokeStyle = "rgba(255,255,255,.5)";
-    g.globalAlpha = 0.28;
-    g.stroke();
-    g.globalAlpha = 1;
   }
-
-  // Snow cap: everything above a jagged snow line, white on the lit face and blue-grey in shade.
-  const snowF = S.snow * (p.foot ? 0 : p.haze ? 0.85 : 1);
+  if (!p.haze && hpx >= 14) {
+    // Hatching: 4-12 ink strokes running down the shade face from the ridge line toward the far flank, so they grow
+    // a little longer toward the foot. Drawn before the snow, so it stops at the snow line.
+    const n = Math.max(4, Math.min(12, Math.round(4 + (hpx - 14) / 6)));
+    const t0 = Math.max(0.08, snowF);
+    g.beginPath();
+    for (let k = 0; k < n; k++) {
+      const t = t0 + ((0.97 - t0) * (k + 0.25 + r() * 0.5)) / n;
+      const y0 = sy + p.h * t, x0 = xAt(ridge, y0) + px * 1.5;
+      const run = Math.max(px * 3, (xAt(rightFlank, y0) - x0) * (0.6 + r() * 0.25)), fall = run * (1.05 + r() * 0.25);
+      const f = Math.min(1, (by - y0) / fall); // a stroke near the foot stops at the ground
+      g.moveTo(x0, y0);
+      g.lineTo(x0 + run * f, y0 + fall * f);
+    }
+    g.strokeStyle = css(INK, 0.5);
+    g.lineWidth = px;
+    g.stroke();
+  }
   if (snowF > 0) {
-    const y0 = sy + p.h * snowF;
+    // Snow above a jagged snow line: white on the lit face, pale blue-grey in shade, a thin broken ink line below.
+    const y0 = sy + p.h * snowF, n = 11, edge = [];
+    for (let k = 0; k <= n; k++) {
+      const xx = sx + p.wr + 0.1 - ((p.wl + p.wr + 0.2) * k) / n;
+      const drip = k % 2 || r() < 0.3 ? p.h * (0.03 + r() * 0.1) : -p.h * (0.01 + r() * 0.04);
+      edge.push([xx, y0 + drip - (xx - sx) * 0.12]);
+    }
     const cap = new Path2D();
     cap.moveTo(sx - p.wl - 0.2, sy - 0.2);
     cap.lineTo(sx + p.wr + 0.2, sy - 0.2);
-    cap.lineTo(sx + p.wr + 0.2, y0 - p.h * 0.08);
-    const n = 9;
-    for (let k = 0; k <= n; k++) {
-      const xx = sx + p.wr + 0.1 - ((p.wl + p.wr + 0.2) * k) / n;
-      const drip = k % 2 ? p.h * (0.05 + r() * 0.09) : -p.h * (0.02 + r() * 0.04);
-      cap.lineTo(xx, y0 + drip - (xx - sx) * 0.12);
-    }
-    cap.lineTo(sx - p.wl - 0.2, y0);
+    cap.lineTo(sx + p.wr + 0.2, edge[0][1]);
+    for (const [ex, ey] of edge) cap.lineTo(ex, ey);
+    cap.lineTo(sx - p.wl - 0.2, edge[n][1]);
     cap.closePath();
-    for (const [face, color] of [[lit, "#f6f9fc"], [shd, "#aebfd4"]]) {
-      g.save();
-      poly(g, face);
-      g.clip();
-      g.fillStyle = p.haze ? css(mix(C(color), HAZE, p.haze * 0.6)) : color;
-      g.fill(cap);
-      g.restore();
+    const snow = (c) => css(p.haze ? mix(C(c), HAZE, p.haze * 0.6) : C(c));
+    g.fillStyle = snow("#f6f9fc");
+    g.fill(cap);
+    g.save();
+    poly(g, shadeFace);
+    g.clip();
+    g.fillStyle = snow("#aebfd4");
+    g.fill(cap);
+    g.restore();
+    if (!p.haze && hpx >= 12) {
+      g.beginPath();
+      for (let k = 1; k <= n; k++) {
+        if (r() < 0.3) continue;
+        g.moveTo(edge[k - 1][0], edge[k - 1][1]);
+        g.lineTo(edge[k][0], edge[k][1]);
+      }
+      g.strokeStyle = css(INK, 0.55);
+      g.lineWidth = Math.max(px * 0.8, 0.007);
+      g.stroke();
     }
   }
+  g.restore();
 
-  // Sunlit ridge highlight near the summit.
-  g.beginPath();
-  g.moveTo(L[2][0], L[2][1]);
-  g.lineTo(L[3][0], L[3][1]);
-  g.lineTo(top[0], top[1]);
-  g.strokeStyle = snowF > 0 ? "rgba(255,255,255,.85)" : "rgba(255,240,210,.45)";
-  g.lineWidth = Math.max(px * 1.2, 0.012);
-  g.stroke();
+  // Ink: the ridge line from just under the summit two thirds of the way down, then the outline over everything.
+  if (!p.haze && hpx >= 10) {
+    const y0 = sy + p.h * 0.04, y1 = sy + p.h * 0.68;
+    g.beginPath();
+    g.moveTo(xAt(ridge, y0), y0);
+    for (const [x, y] of ridge) if (y > y0 && y < y1) g.lineTo(x, y);
+    g.lineTo(xAt(ridge, y1), y1);
+    g.strokeStyle = css(INK, 0.6);
+    g.lineWidth = Math.max(px * 0.9, 0.008);
+    g.stroke();
+  }
+  g.strokeStyle = css(INK, p.haze ? 0.42 : 0.85);
+  g.lineWidth = lw;
+  g.stroke(line);
+}
+
+/**
+ * Limestone: white cliffs, the engraver's way: a few sheer walls standing on the lit face, each a white stroke with a
+ * thin ink shadow line beside it, falling from under the snow toward the foot.
+ */
+function whiteCliffs(g, p, leftFlank, ridge, snowF, r, px) {
+  const sy = p.y - p.h, n = 3 + Math.floor(r() * 2), white = Math.max(px * 1.6, 0.018);
+  for (let k = 0; k < n; k++) {
+    const t = Math.max(snowF + 0.04, 0.3 + r() * 0.3), y0 = sy + p.h * t, len = p.h * (0.16 + r() * 0.16);
+    const xl = xAt(leftFlank, y0), xr = xAt(ridge, y0);
+    if (xr - xl < white * 3) continue;
+    const x0 = xl + (xr - xl) * ((k + 0.6 + (r() - 0.5) * 0.5) / (n + 0.4)), x1 = x0 - len * 0.12;
+    g.beginPath();
+    g.moveTo(x0, y0);
+    g.lineTo(x1, y0 + len);
+    g.strokeStyle = "#fbfaf6";
+    g.lineWidth = white;
+    g.stroke();
+    g.beginPath();
+    g.moveTo(x0 + white * 0.75, y0 + white);
+    g.lineTo(x1 + white * 0.75, y0 + len);
+    g.strokeStyle = css(INK, 0.45);
+    g.lineWidth = px;
+    g.stroke();
+  }
 }
 
 /**
  * Colorado Plateau tablelands. "mesa": a broad table (sometimes with a butte standing off it); "butte": a narrow
  * tower. Both: a flat caprock top, sheer cliffs (lit front face, shaded side face, vertical fluting, a dark caprock
- * lip) standing on a concave talus skirt that fans out onto the ground.
+ * lip) standing on a concave talus skirt that fans out onto the ground, inked like the massifs. The red rock is real:
+ * no mood repaints it.
  */
 function paintMesa(g, upx, v, kind) {
   const r = rng(v * 331 + kind.length * 17 + 5);
@@ -1436,6 +1567,13 @@ function paintMesa(g, upx, v, kind) {
 // Bedding of the cliff, top to bottom: a cream caprock, then rust and ochre sandstone.
 const STRATA = [["#efd3a2", "#a88a62"], ["#c8693c", "#7c3820"], ["#d8975a", "#8a5530"], ["#b9583a", "#6e301c"]];
 
+/** The first part (t of 1) of a cubic Bézier, as its four control points (de Casteljau). */
+function bezierHead(p0, p1, p2, p3, t) {
+  const lerp = (a, b) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const a = lerp(p0, p1), b = lerp(p1, p2), c = lerp(p2, p3), d = lerp(a, b), e = lerp(b, c);
+  return [p0, a, d, lerp(d, e)];
+}
+
 /**
  * A mesa or butte standing on its base line (0 = ground): a sheer banded cliff on top of a broad sloping talus
  * apron, a flat caprock with a ragged lip, lit from the upper left (front face lit, right face in shade).
@@ -1446,14 +1584,17 @@ function paintTable(g, { x, tw, h, y: by }, r, px, upx) {
   const lean = Math.min(0.02, tw * 0.08); // cliffs lean in slightly toward the top
   const split = x + tw * 0.38; // corner between the lit front and the shaded side
   const d = Math.min(0.055, tw * 0.28); // depth of the flat top seen from above
-  const line = Math.max(px * 1.4, 0.009);
+  const ink = Math.max(px * 1.1, 0.011);
 
   // Talus apron: a concave skirt from the cliff foot out onto the plain.
+  const midY = cliffB + (by - cliffB) * 0.55;
+  const tl = [[x - tw - 0.004, cliffB - 0.008], [x - tw - out * 0.25, midY], [x - tw - out * 0.6, by - 0.004], [x - tw - out, by]];
+  const tr = [[x + tw + 0.01, cliffB - 0.008], [x + tw + out * 0.3, midY], [x + tw + out * 0.7, by - 0.004], [x + tw + out * 1.2, by]];
   const talus = new Path2D();
-  talus.moveTo(x - tw - 0.004, cliffB - 0.008);
-  talus.bezierCurveTo(x - tw - out * 0.25, cliffB + (by - cliffB) * 0.55, x - tw - out * 0.6, by - 0.004, x - tw - out, by);
-  talus.lineTo(x + tw + out * 1.2, by);
-  talus.bezierCurveTo(x + tw + out * 0.7, by - 0.004, x + tw + out * 0.3, cliffB + (by - cliffB) * 0.55, x + tw + 0.01, cliffB - 0.008);
+  talus.moveTo(...tl[0]);
+  talus.bezierCurveTo(...tl[1], ...tl[2], ...tl[3]);
+  talus.lineTo(...tr[3]);
+  talus.bezierCurveTo(...tr[2], ...tr[1], ...tr[0]);
   talus.closePath();
   let gr = g.createLinearGradient(0, cliffB, 0, by);
   gr.addColorStop(0, "#a85f3a");
@@ -1491,6 +1632,16 @@ function paintTable(g, { x, tw, h, y: by }, r, px, upx) {
     }
   }
   g.restore();
+  // Ink along the top of the talus: each flank from the cliff foot, fading out before it reaches the plain.
+  g.beginPath();
+  for (const f of [tl, tr]) {
+    const [p0, p1, p2, p3] = bezierHead(...f, 0.55);
+    g.moveTo(...p0);
+    g.bezierCurveTo(...p1, ...p2, ...p3);
+  }
+  g.strokeStyle = css(INK, 0.6);
+  g.lineWidth = Math.max(px, 0.008);
+  g.stroke();
 
   // Cliff block: lit front face and shaded side face, leaning in a little; a ragged caprock edge.
   const xl = x - tw, xr = x + tw;
@@ -1505,9 +1656,6 @@ function paintTable(g, { x, tw, h, y: by }, r, px, upx) {
   const block = new Path2D();
   [[xl + lean, top], ...lip, [xr - lean, top], [xr + 0.01, cliffB], [xl - 0.004, cliffB]].forEach(([qx, qy], k) => (k ? block.lineTo(qx, qy) : block.moveTo(qx, qy)));
   block.closePath();
-  g.strokeStyle = "rgba(52,22,9,.8)";
-  g.lineWidth = line * 1.3;
-  g.stroke(block);
   // Strata: horizontal bands across both faces (lit colour on the front, shade colour on the side).
   const bands = [0, 0.2 + r() * 0.06, 0.46 + r() * 0.08, 0.74 + r() * 0.06, 1];
   for (let b = 0; b < 4; b++) {
@@ -1545,6 +1693,18 @@ function paintTable(g, { x, tw, h, y: by }, r, px, upx) {
     g.fillStyle = "rgba(50,18,6,.28)";
     g.fillRect(xl - 0.02, top + (cliffB - top) * bands[b] - Math.max(px * 0.6, 0.003), xr - xl + 0.05, Math.max(px, 0.005));
   }
+  if (upx * tw > 16) {
+    // Light ink hatching on the shaded side face.
+    g.beginPath();
+    for (let k = 0, n = Math.max(2, Math.min(6, Math.round((xr - split) / 0.03))); k < n; k++) {
+      const hx = split + ((xr - split) * (k + 0.5 + (r() - 0.5) * 0.4)) / n;
+      g.moveTo(hx, top + (cliffB - top) * (0.06 + r() * 0.1));
+      g.lineTo(hx + (r() - 0.3) * 0.01, cliffB - (cliffB - top) * (0.1 + r() * 0.3));
+    }
+    g.strokeStyle = css(INK, 0.38);
+    g.lineWidth = px;
+    g.stroke();
+  }
   g.restore();
   g.beginPath();
   g.moveTo(split, top);
@@ -1552,8 +1712,11 @@ function paintTable(g, { x, tw, h, y: by }, r, px, upx) {
   g.strokeStyle = "rgba(255,226,186,.4)";
   g.lineWidth = Math.max(px, 0.006);
   g.stroke();
+  g.strokeStyle = css(INK, 0.85);
+  g.lineWidth = ink;
+  g.stroke(block);
 
-  // Flat caprock top seen from above, a lit lip along its front edge, a little juniper.
+  // Flat caprock top seen from above, inked round, a little juniper.
   const capTop = [[xl + lean, top], [xl + lean + d * 0.6, top - d * 0.8], [x - tw * 0.1, top - d + (r() - 0.5) * 0.01], [xr - lean - d * 0.4, top - d * 0.75], [xr - lean, top], ...lip.slice().reverse()];
   poly(g, capTop);
   gr = g.createLinearGradient(xl, top - d, xr, top);
@@ -1561,13 +1724,8 @@ function paintTable(g, { x, tw, h, y: by }, r, px, upx) {
   gr.addColorStop(1, "#d2a06c");
   g.fillStyle = gr;
   g.fill();
-  g.strokeStyle = "rgba(52,22,9,.7)";
-  g.lineWidth = line;
-  g.stroke();
-  g.beginPath();
-  lip.filter(([lx]) => lx <= split + 0.01).forEach(([lx, ly], k) => (k ? g.lineTo(lx, ly) : g.moveTo(lx, ly)));
-  g.strokeStyle = "rgba(255,240,210,.85)";
-  g.lineWidth = Math.max(px * 1.1, 0.007);
+  g.strokeStyle = css(INK, 0.8);
+  g.lineWidth = ink;
   g.stroke();
   if (upx * tw > 16) {
     g.fillStyle = "#6f7a4c";
@@ -1581,25 +1739,28 @@ function paintTable(g, { x, tw, h, y: by }, r, px, upx) {
 
 // --- hills -------------------------------------------------------------------------------------------------------
 
-/** Hill colours from the cover colour: pulled toward olive (green covers) or ochre (dry ones) and darkened, so a
- *  hill never reads as pale snow; highlights stay well below white. */
-function hillPalette(cv, c) {
+/**
+ * Hill washes from the cover colour as the mood tints it: pulled toward olive (green covers) or ochre (dry ones)
+ * and darkened, so a hill never reads as pale snow, then tinted by the mood again so the pull does not lead it out
+ * of the mood's colours. Snow (ice, or any hill in the snow mood) is white with a blue shade.
+ */
+function hillPalette(cv, c, mood) {
   const dry = cv === COVER.SCRUB || cv === COVER.BARREN;
-  const ice = cv === COVER.ICE;
+  if (cv === COVER.ICE || mood === "snow") {
+    const lit = mood === "snow" ? [238, 243, 247] : shade(c, -0.04);
+    return { lit, sh: mix(shade(lit, -0.22), [92, 120, 170], 0.32), dry: false, snow: true, mood };
+  }
   // Unknown / foreign land keeps its own (elevation-ramp) hue, only darkened.
   const pull = cv === COVER.NONE ? 0 : 0.38;
-  const base = ice ? shade(c, -0.08) : shade(mix(c, dry ? [170, 128, 72] : [100, 116, 54], pull), -0.1);
-  return {
-    hi: mix(shade(base, 0.24), WARM, 0.22), light: mix(shade(base, 0.12), WARM, 0.12), base,
-    dark: mix(shade(base, -0.3), COOL, 0.14), deep: mix(shade(base, -0.5), COOL, 0.2), dry, ice,
-  };
+  const base = moodRGB(shade(mix(c, dry ? [170, 128, 72] : [100, 116, 54], pull), -0.1), mood, cv);
+  return { lit: mix(shade(base, 0.1), WARM, 0.12), sh: mix(shade(base, -0.28), COOL, 0.14), dry, snow: false, mood };
 }
 
 /** One hill (base centre at 0, 0): a main mound, sometimes a shoulder behind and a knoll in front. */
-function paintHill(g, upx, v, toneKey) {
-  const [cvStr, ...rgb] = toneKey.split(".");
+function paintHill(g, upx, v, tone) {
+  const [cvStr, red, green, blue, mood] = tone.split("."); // `${cover}.${r}.${g}.${b}.${mood}`
   const cv = +cvStr;
-  const T = hillPalette(cv, rgb.map(Number));
+  const T = hillPalette(cv, [+red, +green, +blue], mood);
   const r = rng(v * 613 + cv * 37 + 11);
   const px = 1 / upx;
   const mounds = [];
@@ -1610,51 +1771,41 @@ function paintHill(g, upx, v, toneKey) {
   for (const m of mounds) paintMound(g, m, T, r, px, upx);
 }
 
+/**
+ * A mound in the book-map hand: two flat tones split along a soft terminator through the summit, a few short hatch
+ * strokes on the shade flank, an ink line along the crest (thinner than a mountain's). Downs show chalk scars, stone
+ * hills grey rocky facets.
+ */
 function paintMound(g, { x, y, w, h }, T, r, px, upx) {
   const top = x - w * 0.12 + (r() - 0.5) * 0.08;
-  const path = new Path2D();
-  path.moveTo(x - w, y);
-  path.bezierCurveTo(x - w * 0.62, y - h * 0.78, top - w * 0.28, y - h * 1.02, top, y - h);
-  path.bezierCurveTo(top + w * 0.36, y - h * 0.98, x + w * 0.72, y - h * 0.45, x + w, y);
-  path.quadraticCurveTo(x, y + h * 0.12, x - w, y);
-  path.closePath();
-  g.strokeStyle = css(T.deep, 0.6);
-  g.lineWidth = px * 2;
-  g.stroke(path);
-  let gr = g.createLinearGradient(x - w, y - h, x + w * 0.6, y);
-  gr.addColorStop(0, css(T.light));
-  gr.addColorStop(0.45, css(T.base));
-  gr.addColorStop(1, css(T.dark));
-  g.fillStyle = gr;
-  g.fill(path);
+  const crest = new Path2D();
+  crest.moveTo(x - w, y);
+  crest.bezierCurveTo(x - w * 0.62, y - h * 0.78, top - w * 0.28, y - h * 1.02, top, y - h);
+  crest.bezierCurveTo(top + w * 0.36, y - h * 0.98, x + w * 0.72, y - h * 0.45, x + w, y);
+  const body = new Path2D(crest);
+  body.quadraticCurveTo(x, y + h * 0.12, x - w, y);
+  g.fillStyle = css(T.lit);
+  g.fill(body);
   g.save();
-  g.clip(path);
-  // Shadow side: right of a soft terminator through the summit.
-  gr = g.createLinearGradient(top + w * 0.05, 0, x + w * 0.85, 0);
-  gr.addColorStop(0, css(T.dark, 0));
-  gr.addColorStop(0.35, css(T.dark, 0.55));
-  gr.addColorStop(1, css(T.deep, 0.75));
+  g.clip(body);
+  // The terminator runs from just past the summit down to the right of the foot; it is soft, not inked.
+  const ax = top + w * 0.08, ay = y - h, tx = x + w * 0.42 - ax, ty = y - ay, tl = Math.hypot(tx, ty);
+  const nx = ty / tl, ny = -tx / tl, soft = w * 0.12;
+  const gr = g.createLinearGradient(ax - nx * soft, ay - ny * soft, ax + nx * soft, ay + ny * soft);
+  gr.addColorStop(0, css(T.sh, 0));
+  gr.addColorStop(1, css(T.sh));
   g.fillStyle = gr;
   g.fillRect(x - w, y - h * 1.2, w * 2.2, h * 1.4);
-  // Sunlit upper-left slope, and the foot darkening into the ground.
-  gr = g.createRadialGradient(top - w * 0.25, y - h * 0.85, 0, top - w * 0.2, y - h * 0.7, w * 0.55);
-  gr.addColorStop(0, css(T.hi, 0.7));
-  gr.addColorStop(1, css(T.hi, 0));
-  g.fillStyle = gr;
-  g.fillRect(x - w, y - h * 1.2, w * 2.2, h * 1.4);
-  gr = g.createLinearGradient(0, y - h * 0.35, 0, y);
-  gr.addColorStop(0, css(T.deep, 0));
-  gr.addColorStop(1, css(T.deep, 0.35));
-  g.fillStyle = gr;
-  g.fillRect(x - w, y - h * 0.35, w * 2.2, h * 0.5);
-  // Surface: sage and juniper dots on dry hills, grass strokes on green ones.
-  if (upx * w > 20 && !T.ice) {
-    const prof = (t) => Math.sin(Math.PI * (0.12 + t * 0.76));
+  // The crest's height above the base at xx (a rough fit of the two curves, for marks placed on the slopes).
+  const rise = (xx) => (xx < top ? Math.sin(((xx - x + w) / (top - x + w)) * Math.PI * 0.5) : Math.max(0, Math.cos(((xx - top) / (x + w - top)) * Math.PI * 0.5)) ** 1.3);
+  const big = upx * w;
+  if (big > 20 && !T.snow) {
+    // Surface: sage and juniper dots on dry hills, grass strokes on green ones.
     if (T.dry) {
       for (let k = 0, n = 6 + Math.floor(r() * 6); k < n; k++) {
-        const t = r(), gx = x - w * 0.8 + t * w * 1.6, gy = y - h * (0.15 + r() * 0.7) * prof(t);
+        const gx = x - w * 0.8 + r() * w * 1.6, gy = y - h * (0.15 + r() * 0.6) * rise(gx);
         const br = Math.max(px * 1.3, 0.016 + r() * 0.012);
-        g.fillStyle = css(T.deep, 0.5);
+        g.fillStyle = css(T.sh, 0.7);
         g.beginPath();
         g.arc(gx + br * 0.5, gy + br * 0.35, br, 0, TAU);
         g.fill();
@@ -1662,18 +1813,12 @@ function paintMound(g, { x, y, w, h }, T, r, px, upx) {
         g.beginPath();
         g.arc(gx, gy, br, 0, TAU);
         g.fill();
-        if (br / px > 3) {
-          g.fillStyle = "rgba(205,212,160,.6)";
-          g.beginPath();
-          g.arc(gx - br * 0.35, gy - br * 0.35, br * 0.35, 0, TAU);
-          g.fill();
-        }
       }
     } else {
       g.lineWidth = Math.max(px, 0.01);
-      for (let k = 0; k < 16; k++) {
-        const t = r(), gx = x - w * 0.8 + t * w * 1.6, gy = y - h * (0.1 + r() * 0.75) * prof(t);
-        g.strokeStyle = k % 2 ? css(T.hi, 0.5) : css(T.deep, 0.35);
+      for (let k = 0; k < 10; k++) {
+        const gx = x - w * 0.8 + r() * w * 1.6, gy = y - h * (0.1 + r() * 0.7) * rise(gx);
+        g.strokeStyle = k % 2 ? css(mix(T.lit, WARM, 0.4), 0.55) : css(T.sh, 0.45);
         g.beginPath();
         g.moveTo(gx, gy);
         g.lineTo(gx - 0.008, gy - 0.035);
@@ -1681,14 +1826,55 @@ function paintMound(g, { x, y, w, h }, T, r, px, upx) {
       }
     }
   }
+  if (big > 14 && T.mood === "downs") {
+    // Chalk scars: pale gashes where the turf has broken, down the slope.
+    for (let k = 0, n = 1 + Math.floor(r() * 2.4); k < n; k++) {
+      const cx = x - w * 0.6 + r() * w * 1.1, cy = y - h * (0.45 + r() * 0.3) * rise(cx), len = h * (0.22 + r() * 0.16);
+      const sw = Math.max(px * 1.6, w * 0.035);
+      poly(g, [[cx - sw, cy], [cx + sw * 0.6, cy - sw * 0.3], [cx + sw * 0.9 + len * 0.18, cy + len], [cx - sw * 0.2 + len * 0.12, cy + len * 0.92]]);
+      g.fillStyle = "#f1ecdc";
+      g.fill();
+      g.strokeStyle = css(INK, 0.3);
+      g.lineWidth = px * 0.8;
+      g.stroke();
+    }
+  }
+  if (big > 14 && T.mood === "stone") {
+    // Grey rocky facets: angular outcrops, a lit facet and a shaded one, inked.
+    for (let k = 0, n = 2 + Math.floor(r() * 2); k < n; k++) {
+      const cx = x - w * 0.55 + ((k + 0.5) / n) * w * 1.1 + (r() - 0.5) * w * 0.2, cy = y - h * (0.3 + r() * 0.35) * rise(cx);
+      const s = w * (0.09 + r() * 0.06), peak = [cx + (r() - 0.5) * s * 0.4, cy - s * 0.9];
+      const L = [cx - s, cy + s * 0.25], B = [cx + s * 0.1, cy + s * 0.4], Rr = [cx + s * 0.9, cy + s * 0.2];
+      poly(g, [L, peak, B]);
+      g.fillStyle = "#b5b3ac";
+      g.fill();
+      poly(g, [peak, Rr, B]);
+      g.fillStyle = "#6f6e6a";
+      g.fill();
+      poly(g, [L, peak, Rr, B]);
+      g.strokeStyle = css(INK, 0.6);
+      g.lineWidth = Math.max(px * 0.9, 0.006);
+      g.stroke();
+    }
+  }
+  if (big > 20) {
+    // Hatching: 2-5 short ink strokes on the shade flank, down the slope.
+    const n = Math.max(2, Math.min(5, Math.round(2 + (big - 20) / 12)));
+    g.beginPath();
+    for (let k = 0; k < n; k++) {
+      const hx = ax + (x + w * 0.78 - ax) * ((k + 0.35 + r() * 0.3) / n), hy = y - h * rise(hx) + h * 0.1;
+      const len = h * (0.22 + 0.14 * (k / n)) * (0.85 + r() * 0.3);
+      g.moveTo(hx, hy);
+      g.lineTo(hx + len * 0.42, hy + len * 0.9);
+    }
+    g.strokeStyle = css(INK, 0.45);
+    g.lineWidth = px;
+    g.stroke();
+  }
   g.restore();
-  // Sunlit crest.
-  g.beginPath();
-  g.moveTo(x - w * 0.82, y - h * 0.3);
-  g.bezierCurveTo(x - w * 0.6, y - h * 0.78, top - w * 0.28, y - h * 1.0, top + w * 0.1, y - h * 0.99);
-  g.strokeStyle = css(T.hi, 0.8);
-  g.lineWidth = Math.max(px * 1.4, 0.014);
-  g.stroke();
+  g.strokeStyle = css(INK, 0.75);
+  g.lineWidth = Math.max(px, 0.011);
+  g.stroke(crest);
 }
 
 // --- forested ridges ---------------------------------------------------------------------------------------------

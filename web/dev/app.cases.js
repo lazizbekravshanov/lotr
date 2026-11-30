@@ -231,4 +231,26 @@ cases.push(
     app.lore.setAge("fa");
     assert(snap() === before, "the Fourth Age paints the same land");
   }],
+
+  ["moods never move the relief on the real map", async (assert, { open }) => {
+    const { planStamps, RELIEF_KINDS } = await import("../js/render/art/terrain.js");
+    const { app } = await open("");
+    const bare = Object.create(app.w);
+    bare.mood = null;
+    const r6 = (v) => Math.round(v * 1e6) / 1e6;
+    const relief = (w, i) => planStamps(w, i, { Rpx: 28 }).filter((st) => RELIEF_KINDS.includes(st.name))
+      .map((st) => [st.name, r6(st.x), r6(st.y), r6(st.k), r6(st.z)]);
+    let land = 0, moved = 0, stamps = 0, mesas = 0;
+    for (let i = 0; i < app.w.grid.size; i++) {
+      if (app.w.water[i]) continue;
+      land++;
+      const got = relief(app.w, i), want = relief(bare, i);
+      if (JSON.stringify(got) !== JSON.stringify(want)) moved++;
+      stamps += got.length;
+      mesas += got.filter((st) => st[0] === "mesa").length;
+    }
+    assert(land > 4000 && stamps > 1000, `${land} land cells, ${stamps} relief stamps`);
+    assert.equal(moved, 0, "cells whose relief moves with the mood");
+    assert(mesas > 0, "the Colorado Plateau plans mesas");
+  }],
 );

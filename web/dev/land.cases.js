@@ -1,8 +1,10 @@
-// Self-test cases for the land's moods in web/js/lore.js. Pure logic: no DOM, so the same cases run in a browser
-// (dev/selftest.html) and under node (node web/dev/selftest.mjs).
+// Self-test cases for the land's moods (web/js/lore.js, render/art/moods.js and the stamp plans of
+// render/art/terrain.js). Pure logic: no DOM, so the same cases run in a browser (dev/selftest.html) and under node
+// (node web/dev/selftest.mjs).
 // Each case is [name, fn(assert)]; assert(cond, msg) and assert.equal(a, b, msg) (deep, by JSON).
+import { planStamps, RELIEF_KINDS, ROCK_STYLES } from "../js/render/art/terrain.js";
 import { createLore, MOOD_IDS } from "../js/lore.js";
-import { MOOD_TINT, moodRGB, moodOf } from "../js/render/art/moods.js";
+import { MOOD_TINT, moodRGB, moodOf, rockPalette, ROCK_PALETTES } from "../js/render/art/moods.js";
 import { prepareWorld, terrainColors } from "../js/world.js";
 import { DEFAULT_TABLES } from "../js/terrain.js";
 import { parseHex } from "../js/color.js";
@@ -168,6 +170,47 @@ export const cases = [
     const w = tiny({ mood: new Uint8Array(6).fill(99) });
     assert.equal(moodOf(w, 0), "common", "a code past the list");
   }],
+
+  // --- Task 4: rock and relief -----------------------------------------------------------------------------------
+
+  ["relief: moods never move the relief", (assert) => {
+    const bare = reliefWorld();
+    const far = [];
+    for (let i = 0; i < bare.grid.size; i++) far.push(...planStamps(bare, i, { Rpx: 8 }).filter((st) => RELIEF_KINDS.includes(st.name)));
+    assert.equal(far.filter((st) => st.v >= 4).length, 0, "the far tier keeps 4 variants of each relief sprite");
+    for (const Rpx of [8, 14, 28, 60]) {
+      const want = reliefStamps(bare, Rpx);
+      assert.equal([...new Set(want.map((st) => st[1]))].sort(), ["hill", "mesa", "mtn"], `the fixture plans every relief kind at R ${Rpx}px`);
+      for (const id of MOOD_IDS) assert.equal(reliefStamps(reliefWorld(id), Rpx), want, `${id} at R ${Rpx}px`);
+    }
+  }],
+
+  ["relief: each mood paints its rock", (assert) => {
+    assert.equal([...ROCK_STYLES].sort(), ["arid", "desert", "green", "greensnow", "peak", "rock", "rocksnow"]);
+    assert.equal(ROCK_PALETTES[0], "", "plain rock is the empty palette");
+    for (const s of ROCK_STYLES) {
+      for (const m of MOOD_IDS) assert(ROCK_PALETTES.includes(rockPalette(s, m)), `${s} in ${m}: ${rockPalette(s, m)}`);
+    }
+    for (const m of MOOD_IDS) assert.equal(rockPalette("desert", m), "", `the plateau's red rock is real (${m})`);
+  }],
+
+  ["relief: a stone mountain is granite, an ash range basalt", (assert) => {
+    // Cell 0: scrub mountains at 2,600 m (above the plateau band, below the desert snow line): base style `arid`.
+    // Cell 1: deciduous mountains at 1,900 m: base style `green`.
+    const rock = (mood, i, Rpx) => {
+      const w = prepareWorld(rockWorld(), [], mood ? { mood: new Uint8Array(3).fill(MOOD_IDS.indexOf(mood)) } : {});
+      const mtn = planStamps(w, i, { Rpx }).filter((st) => st.name === "mtn");
+      assert(mtn.length > 0, `cell ${i} plans massifs in ${mood} at R ${Rpx}px`);
+      return [...new Set(mtn.map((st) => st.arg.split("|").slice(0, 2).join("|")))];
+    };
+    for (const Rpx of [8, 28]) {
+      for (const [mood, want] of [["stone", "granite"], ["ash", "basalt"], ["sun", "sunrock"], ["wizard", "slate"], ["common", ""], [null, ""]]) {
+        assert.equal(rock(mood, 0, Rpx), [`arid|${want}`], `scrub mountains in ${mood}`);
+      }
+      assert.equal(rock("whitestone", 1, Rpx), ["green|limestone"], "deciduous mountains in whitestone");
+      assert.equal(rock("common", 1, Rpx), ["green|"], "deciduous mountains in common");
+    }
+  }],
 ];
 
 // CIE76 ΔE between two sRGB colours, in CIELAB with a D65 white.
@@ -196,4 +239,49 @@ function tiny(extras) {
     pct: null, states: [{ fips: "90", abbr: "AL", name: "Alpha" }], counties: [], rivers: [],
   };
   return prepareWorld(world, [], extras);
+}
+
+// A world.json-shaped grid of US land; cell(c, r) → {cover, relief, elev}.
+function landWorld(cols, rows, cell) {
+  const n = cols * rows, W = Math.sqrt(3) * 25;
+  const world = {
+    version: 2, grid: { radius: 25, cols, rows }, width: cols * W + W / 2, height: (rows - 1) * 37.5 + 50, margin: 0,
+    owner: new Array(n).fill(0), county: new Array(n).fill(-1), elev: [], water: new Array(n).fill(0), relief: [], cover: [],
+    pct: null, states: [{ fips: "90", abbr: "AL", name: "Alpha" }], counties: [], rivers: [],
+  };
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const d = cell(c, r);
+      world.cover.push(d.cover);
+      world.relief.push(d.relief);
+      world.elev.push(d.elev);
+    }
+  }
+  return world;
+}
+
+// Every cover (1-11) on every relief (0-3) at the gallery's elevations, then two rows of desert (scrub and barren)
+// mountains and hills at 1,800 m for the plateau branch, which a world without a projection picks by hash. With
+// `mood`, every cell is in that mood.
+function reliefWorld(mood) {
+  const ELEV = [250, 650, 1900, 3200];
+  const world = landWorld(11, 6, (c, r) => (r < 4
+    ? { cover: c + 1, relief: r, elev: ELEV[r] }
+    : { cover: c % 2 ? 4 : 10, relief: r === 4 ? 2 : 1, elev: 1800 }));
+  return prepareWorld(world, [], mood ? { mood: new Uint8Array(66).fill(MOOD_IDS.indexOf(mood)) } : {});
+}
+
+// Scrub mountains at 2,600 m, deciduous mountains at 1,900 m, flat grassland.
+const rockWorld = () => landWorld(3, 1, (c) => [{ cover: 4, relief: 2, elev: 2600 }, { cover: 1, relief: 2, elev: 1900 }, { cover: 5, relief: 0, elev: 250 }][c]);
+
+// The relief stamps of every cell: [cell, name, x, y, k, z], rounded to 1e-6.
+function reliefStamps(w, Rpx) {
+  const r6 = (v) => Math.round(v * 1e6) / 1e6;
+  const out = [];
+  for (let i = 0; i < w.grid.size; i++) {
+    for (const st of planStamps(w, i, { Rpx })) {
+      if (RELIEF_KINDS.includes(st.name)) out.push([i, st.name, r6(st.x), r6(st.y), r6(st.k), r6(st.z)]);
+    }
+  }
+  return out;
 }

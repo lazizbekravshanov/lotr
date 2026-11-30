@@ -1,21 +1,21 @@
 // The art direction of the land's moods (js/lore.js MOOD_IDS; pipeline/lore/moods.py decides where each lies).
 // A mood is art: it changes how land is painted, never data, a label or a count. It reads US land only (water and
-// foreign land are always `common`) and is the same in both tongues and every Age. Later tasks add to each line what
-// the mood does to rock, ground, woods and stamps; for now a mood is a palette.
+// foreign land are always `common`) and is the same in both tongues and every Age. A mood is a palette for the tiles
+// (MOOD_TINT) and, for six moods, a rock for the mountains (rockPalette); later tasks add ground, woods and stamps.
 //
 //   common      the old-map warmth of plain country: a light sepia wash, nothing more.
 //   shire       the Shire: bright turf green, rounded and kept.
 //   mark        Rohan: pale straw-gold grass seas.
 //   darkwood    Mirkwood's cousins: deep, cold green, near black under the canopy.
 //   goldwood    Lothlorien: gold-leaved woods, warm light through them.
-//   ash         Mordor: charcoal, slag and ash; the one mood that drains the land of colour.
-//   stone       the Dwarf-realms: cool grey granite country.
-//   snow        Forochel and the high peaks: white drifts, a blue shadow.
+//   ash         Mordor: charcoal, slag and ash; the one mood that drains the land of colour. Rock: basalt, rust-lit.
+//   stone       the Dwarf-realms: cool grey granite country. Rock: granite, blocky; hills with grey rocky facets.
+//   snow        Forochel and the high peaks: white drifts, a blue shadow. Rock: heavier snow; white hills.
 //   saltmarsh   the salt flats: bleached pale, glaring.
-//   sun         Harondor: sun-baked orange earth.
-//   downs       the Barrow-downs and Arnor's hills: bright green sward, short grass.
-//   whitestone  Gondor's hills: pale limestone, white as bone.
-//   wizard      Nan Curunir: cold slate-grey vale.
+//   sun         Harondor: sun-baked orange earth. Rock: sun-baked sandstone.
+//   downs       the Barrow-downs and Arnor's hills: bright green sward, short grass; chalk scars on the hills.
+//   whitestone  Gondor's hills: pale limestone, white as bone. Rock: limestone with white cliffs.
+//   wizard      Nan Curunir: cold slate-grey vale. Rock: slate.
 //   haven       Lindon: silver-green, sea-washed.
 //   wild        the Wilderland: tussocked, tawny, unkept plains.
 import { MOOD_IDS } from "../../lore.js";
@@ -57,4 +57,15 @@ export function moodRGB(rgb, mood, cover) {
   if (!p) return rgb;
   const f = cover >= 1 && cover <= 3 ? p.forest ?? p.amount : p.amount;
   return shade(desaturate(mix(rgb, TINT_RGB[mood], f), p.desat), p.value);
+}
+
+// The rock a mood gives its mountains (render/art/terrain.js paints each; "" is the style's own rock).
+export const ROCK_PALETTES = ["", "granite", "limestone", "basalt", "sunrock", "slate", "snowheavy"];
+const MOOD_ROCK = {
+  stone: "granite", whitestone: "limestone", ash: "basalt", sun: "sunrock", wizard: "slate", snow: "snowheavy",
+};
+
+/** The rock palette of a mountain style (terrain.js ROCK_STYLES) in `mood`; the plateau's red rock is real: none. */
+export function rockPalette(style, mood) {
+  return style !== "desert" && Object.hasOwn(MOOD_ROCK, mood) ? MOOD_ROCK[mood] : "";
 }
