@@ -1,5 +1,5 @@
 import { Camera } from "./camera.js";
-import { prepareWorld, applyLens, stateIndex, relabelStates } from "./world.js";
+import { prepareWorld, applyLens, stateIndex, relabelStates, realmLines } from "./world.js";
 import { createLore } from "./lore.js";
 import { fontsReady } from "./theme.js";
 import * as mapRender from "./render/map.js";
@@ -87,6 +87,8 @@ async function main() {
   const w = prepareWorld(world, cities, { resources });
   w.lore = lore;
   lore.applyColors(w);
+  const setRealmLines = () => { w.realmLines = lore.ok && lore.tongue === "legend" ? realmLines(w, lore.realmOfState) : null; };
+  setRealmLines();
   const state = {
     cities, lens: null, band: null, hoverCell: -1, selectedCity: null, selectedState: null, showResources: !!w.resources,
     selectedRealm: null, // a realm id (legend tongue only); its states are lit through `highlight`
@@ -762,6 +764,7 @@ async function main() {
     if (!lensShown(state.lens)) setLens(null);
     else dock.render(state.lens, state.band); // the quick row and the picker list what this tongue shows
     lore.applyColors(w);
+    setRealmLines();
     relabelStates(w);
     search.rebuild?.();
     renderTopbar(nation);

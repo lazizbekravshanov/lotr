@@ -3,7 +3,7 @@
 // Each case is [name, fn(assert)]; assert(cond, msg) and assert.equal(a, b, msg) (deep, by JSON).
 import { fontsReady, contrast } from "../js/theme.js";
 import { ACCENTS } from "../js/ext/advisors/core/accents.js";
-import { ICONS } from "../js/icons.js";
+import { ICONS, hasIcon } from "../js/icons.js";
 import * as OLD from "./usaciv/icons.js";
 
 const FACES = ['400 16px "A"', '400 16px "B"', '600 16px "B"'];
@@ -55,6 +55,17 @@ const GROUP_3 = [
   "m-army", "m-navy", "m-air-force", "m-marines", "m-guard", "m-range", "m-air_force", "m-fort",
 ];
 
+// The fourth group: the 15 industries and the 10 districts, with the 6 aliases among them, so 25 drawings under 31 ids.
+// i-agriculture, i-mining, i-real_estate, i-real-estate, i-education and i-arts alias glyphs from the earlier groups;
+// t-port and t-airport alias the harbour and the aerodrome, so they are redrawn with them here.
+const GROUP_4 = [
+  "i-construction", "i-manufacturing", "i-wholesale", "i-retail", "i-transportation", "i-utilities", "i-information",
+  "i-finance", "i-professional", "i-management", "i-admin", "i-health", "i-accommodation", "i-other", "i-public_admin",
+  "d-campus", "d-commercial-hub", "d-industrial-zone", "d-harbor", "d-theater-square", "d-entertainment-complex",
+  "d-aerodrome", "d-government-plaza", "d-encampment", "d-aqueduct",
+  "i-public-admin", "d-commercial_hub", "d-industrial_zone", "d-theater_square", "d-entertainment_complex", "d-government_plaza",
+];
+
 export const cases = [
   ["fontsReady resolves at once without a font set", async (assert) => {
     assert.equal(await fontsReady({ fonts: null }), { loaded: [], failed: [] });
@@ -100,5 +111,17 @@ export const cases = [
   }],
   ["glyphs: resources and strongholds are redrawn", (assert) => {
     assert.equal(stillUsaciv(GROUP_3), []);
+  }],
+  ["glyphs: industries and districts are redrawn", (assert) => {
+    assert.equal(stillUsaciv(GROUP_4), []);
+  }],
+  // The whole-set proof: every id usaciv drew, aliases included, is now our own drawing.
+  ["every icon is redrawn", (assert) => {
+    assert.equal(stillUsaciv(OLD.ICON_IDS), []);
+  }],
+  // The glyphs the chrome needs that usaciv never had: the emblem, and the up and down marks that replace the solid
+  // triangles of the growth figures and the sorted columns.
+  ["the new glyphs exist", (assert) => {
+    assert.equal(["brand", "delta-up", "delta-down"].filter((id) => !hasIcon(id)), []);
   }],
 ];

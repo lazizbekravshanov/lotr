@@ -783,7 +783,9 @@ saved by `download_prefix()` has a `partial` note in the manifest, and its `sha2
 
 ## Browser module boundaries (web/js)
 
-* `world.js`: `prepareWorld(world, cities, extras) → w` with `w.grid`, `w.raw`, `w.stateColor[]`, `w.cityByCell: Map<cell, city>`;
+* `world.js`: `prepareWorld(world, cities, extras) → w` with `w.grid`, `w.raw`, `w.stateColor[]`, `w.cityByCell: Map<cell, city>`,
+  `w.stateLines` with `w.statePairs` (the two owners of each segment), `realmLines(w, realmOf)` (the segments between realms;
+  main.js keeps `w.realmLines` set in the legend tongue, null in the real one);
   `applyLens(w, lens, band = null)` sets `w.colors`/`w.rgb`; exports `WATER = -1`, `FOREIGN = -2`.
 * `camera.js`: `Camera` with `fit()`, `toScreen()`, `toWorld()`, `zoomAt()`, `panBy()`, `centerOn()`, `flyTo(x, y, scale, ms)`,
   `step(dt) → bool stillMoving`, `view()`.

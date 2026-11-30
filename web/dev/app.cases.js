@@ -202,4 +202,12 @@ export const cases = [
     }
     assert.equal(missing, []);
   }],
+
+  ["every realm device has a glyph", async (assert, { open }) => {
+    const { app } = await open("");
+    const realms = app.lore.realms;
+    assert(realms.length > 0, "the legendarium names realms");
+    const missing = realms.filter((r) => !hasIcon(`device-${r.device}`)).map((r) => `${r.id}: device-${r.device}`);
+    assert(realms.every((r) => hasIcon(`device-${r.device}`)), `no glyph for ${missing.join(", ")}`);
+  }],
 ];
