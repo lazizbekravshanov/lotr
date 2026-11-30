@@ -1218,17 +1218,26 @@ function planCell(env, i) {
     return;
   }
   if (rel >= 2) return planMountains(c);
-  // tops: spots on the hills where small stamps can sit ([x, y, z, spread]); null on flat ground.
+  // tops: spots on the hills where small stamps can sit ([x, y, z, spread]); null on flat ground, and empty on a hill
+  // drawn as a butte (the plateau), which has no top for a small stamp.
   const tops = rel === 1 ? planHills(c) : null;
   if (city || tops?.ridge) return; // a city dot keeps only its relief; forest ridges carry their own trees
   const onHill = !!tops;
+  // Spot k on the hill tops ([x, y, z]), or null where there are none. Every hill-top stamp goes through it.
   const hillSpot = (k, salt) => {
+    if (!tops?.length) return null;
     const t = tops[k % tops.length];
     return [t[0] + (h(salt + k) - 0.5) * t[3], t[1] + (h(salt + 20 + k) - 0.5) * 0.05, t[2] + 0.001 * (k + 1)];
   };
+  // fn(x, y, z) at spot k, if the hill has tops; true when it ran.
+  const atTop = (k, salt, fn) => {
+    const s = hillSpot(k, salt);
+    if (s) fn(...s);
+    return !!s;
+  };
   let bareTops = false; // a monument on the downs keeps the hill's tops to itself
   const onTops = (n, salt, fn) => {
-    if (tops?.length && !bareTops) for (let k = 0; k < n; k++) fn(...hillSpot(k, salt), k);
+    if (!bareTops) for (let k = 0; k < n; k++) atTop(k, salt, (px, py, z) => fn(px, py, z, k));
   };
 
   const spots = (n, salt, start = 0) => {
@@ -1274,15 +1283,8 @@ function planCell(env, i) {
   // tops bare of everything else, tufts, bushes and barns, so the monument stands alone.
   if (onHill && mood === "downs" && near && cv !== COVER.URBAN) {
     const t = h(560);
-    if (t < 0.2) {
-      const [px, py, z] = hillSpot(0, 561);
-      up("stones", "", vary(562, 6), px, py, 1 + h(563) * 0.2, z);
-      bareTops = true;
-    } else if (close && t < 0.32) {
-      const [px, py, z] = hillSpot(0, 564);
-      up("barrow", "", vary(565, 4), px, py + 0.02, 0.9 + h(566) * 0.2, z);
-      bareTops = true;
-    }
+    if (t < 0.2) bareTops = atTop(0, 561, (px, py, z) => up("stones", "", vary(562, 6), px, py, 1 + h(563) * 0.2, z));
+    else if (close && t < 0.32) bareTops = atTop(0, 564, (px, py, z) => up("barrow", "", vary(565, 4), px, py + 0.02, 0.9 + h(566) * 0.2, z));
   }
 
   // Ground cover.
@@ -1352,14 +1354,8 @@ function planCell(env, i) {
       const rough = mood === "wild" && near ? [h(540) < 0.3, h(543) < 0.25] : [false, false];
       if (onHill) {
         if (near) onTops(close ? 3 : 2, 280, (px, py, z, k) => up(tuft, bloom && close && k === 0 ? "flowers" : "", vary(290 + k, 6), px, py, 0.85 + h(300 + k) * 0.2, z));
-        if (rough[0]) {
-          const [px, py, z] = hillSpot(3, 546);
-          up("rocks", "", vary(541, 6), px, py, 0.8 + h(542) * 0.3, z);
-        }
-        if (rough[1]) {
-          const [px, py, z] = hillSpot(4, 546);
-          up("thicket", "", vary(544, 6), px, py, 0.75 + h(545) * 0.2, z);
-        }
+        if (rough[0]) atTop(3, 546, (px, py, z) => up("rocks", "", vary(541, 6), px, py, 0.8 + h(542) * 0.3, z));
+        if (rough[1]) atTop(4, 546, (px, py, z) => up("thicket", "", vary(544, 6), px, py, 0.75 + h(545) * 0.2, z));
         break;
       }
       // A meadow underlay (grass strokes, wildflower patches, a few stones), then tufts in little groups.

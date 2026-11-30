@@ -519,6 +519,7 @@ export const cases = [
     assert.equal(near.cells.filter((i) => !close.cells.includes(i)), [], "the herds seen at near stay at close");
     assert.equal([near.most, close.most], [1, 2], "one herd a cell at near, up to two at close");
     assert(tally(openWorld("mark", { cover: 6 }), 28, "herd").total >= 10, "herds on the Mark's pastures too");
+    assert.equal([5, 6].map((cover) => tally(openWorld("mark", { cover, relief: 1 }), 60, "herd").total), [0, 0], "herds graze the flats only");
   }],
 
   ["sea-grass, not meadow, in the Mark", (assert) => {
@@ -572,9 +573,41 @@ export const cases = [
     const barrows = tally(downs, 60, "barrow");
     assert(barrows.cells.length >= 2 && barrows.cells.length <= 0.25 * n, `barrows on ${barrows.cells.length} of ${n} hill cells at close`);
     assert.equal(tally(downs, 28, "barrow").total, 0, "no barrow at the near tier");
+    const suburb = openWorld("downs", { cover: 9, relief: 1 });
+    assert.equal(tally(suburb, 60, "stones").total + tally(suburb, 60, "barrow").total, 0, "no stones or barrow among a suburb's houses");
     // The downs' hill tops are bare of woods: no forest clumps on them where common grows some.
     const wooded = (mood) => tally(openWorld(mood, { relief: 1, pct: { forest: 35 } }), 28, "clump").total;
     assert(wooded("common") > 0 && wooded("downs") === 0, `hill-top clumps: ${wooded("common")} in common, ${wooded("downs")} on the downs`);
+  }],
+
+  ["a butte has no hill top for the downs' stones, in any mood", (assert) => {
+    // butteWorld: scrub and barren hills at 1,900 m with no projection, where about a sixth of the cells are drawn as
+    // a butte (planHills gives it no tops). Every mood plans every cell at the near and close tiers without throwing,
+    // and no stones or barrow stand on a butte.
+    const thrown = [], perched = [];
+    let buttes = 0, monuments = 0;
+    for (const id of MOOD_IDS) {
+      const w = butteWorld(id);
+      for (const Rpx of [28, 60]) {
+        for (let i = 0; i < w.grid.size; i++) {
+          let st;
+          try {
+            st = planStamps(w, i, { Rpx });
+          } catch (err) {
+            thrown.push(`${id} cell ${i} at R ${Rpx}px: ${err.message}`);
+            continue;
+          }
+          const names = st.map((s) => s.name), monument = names.includes("stones") || names.includes("barrow");
+          if (names.includes("mesa")) {
+            buttes++;
+            if (monument) perched.push(`${id} cell ${i} at R ${Rpx}px`);
+          } else if (monument) monuments++;
+        }
+      }
+    }
+    assert.equal(thrown.slice(0, 3), [], `${thrown.length} cells throw`);
+    assert.equal(perched.slice(0, 3), [], "stones or a barrow on a butte");
+    assert(buttes >= 100 && monuments > 0, `the fixture draws ${buttes} buttes, and the downs raise ${monuments} monuments on its other hills`);
   }],
 
   ["the Wild has no wildflowers", (assert) => {
@@ -781,6 +814,13 @@ function cityWorld(mood, population = 5e6) {
   world.pct = { forest: world.cover.map((cv) => (cv <= 3 ? 60 : 35)), crop: new Array(22).fill(25) };
   const cities = world.cover.map((_, i) => ({ id: `t${i}`, name: `Town ${i}`, cell: i, population }));
   return prepareWorld(world, cities, mood ? { mood: new Uint8Array(22).fill(MOOD_IDS.indexOf(mood)) } : {});
+}
+
+// 100 desert hills (scrub and barren in turn) at 1,900 m, in the plateau's height band: with no projection, terrain.js
+// picks about half of them as plateau by hash and draws a third of those as a butte. With `mood`, every cell is in it.
+function butteWorld(mood) {
+  const world = landWorld(10, 10, (c, r) => ({ cover: (c + r) % 2 ? 4 : 10, relief: 1, elev: 1900 }));
+  return prepareWorld(world, [], mood ? { mood: new Uint8Array(100).fill(MOOD_IDS.indexOf(mood)) } : {});
 }
 
 // Every stamp of every cell at R `Rpx`.
