@@ -3,7 +3,7 @@
 // Each case is [name, fn(assert)]; assert(cond, msg) and assert.equal(a, b, msg) (deep, by JSON).
 import { fontsReady, contrast } from "../js/theme.js";
 import { ACCENTS } from "../js/ext/advisors/core/accents.js";
-import { ICONS, hasIcon } from "../js/icons.js";
+import { ICONS, ICON_IDS, ALIASES, hasIcon, medallionColors } from "../js/icons.js";
 import * as OLD from "./usaciv/icons.js";
 
 const FACES = ['400 16px "A"', '400 16px "B"', '600 16px "B"'];
@@ -123,5 +123,16 @@ export const cases = [
   // triangles of the growth figures and the sorted columns.
   ["the new glyphs exist", (assert) => {
     assert.equal(["brand", "delta-up", "delta-down"].filter((id) => !hasIcon(id)), []);
+  }],
+  // Graphics need 3:1 (WCAG 1.4.11). Each icon with a type colour is a medallion on the map, on a banner's crest or in
+  // the gallery, so its glyph must reach 3:1 against its face, both as the painter picks them. The face is taken as
+  // rgba() paints it, each channel cut to a whole number.
+  ["every medallion's glyph reaches 3:1 on its face", (assert) => {
+    const hex = (rgb) => `#${rgb.map((v) => (v | 0).toString(16).padStart(2, "0")).join("")}`;
+    const faint = ICON_IDS.filter((id) => !(id in ALIASES) && ICONS[id].bg)
+      .map((id) => { const { face, color } = medallionColors(id); return [id, contrast(color, hex(face))]; })
+      .filter(([, ratio]) => ratio < 3)
+      .map(([id, ratio]) => `${id} ${ratio.toFixed(2)}`);
+    assert.equal(faint, []);
   }],
 ];
