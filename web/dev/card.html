@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Social card</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../css/fonts.css">
+  <link rel="stylesheet" href="../css/style.css">
+  <style>
+    html, body { margin: 0; height: auto; overflow: hidden; background: var(--night); }
+    #site { position: absolute; left: 0; top: 0; width: 1440px; height: 900px; border: 0; }
+    #card, #icon-preview { position: absolute; left: 0; top: 0; display: none; z-index: 1; }
+    #icon-preview { left: 1210px; }
+    output { display: none; }
+    #error { display: block; position: absolute; z-index: 2; left: 8px; top: 8px; color: var(--bone); }
+  </style>
+</head>
+<body>
+  <!-- dev/card.js loads the site in this frame, draws the social card over it and writes the PNGs into the
+       <output> elements below; dev/card.mjs reads them from a dump of this page. -->
+  <iframe id="site" title="The site"></iframe>
+  <canvas id="card" width="1200" height="630"></canvas>
+  <canvas id="icon-preview" width="180" height="180"></canvas>
+  <output id="og" hidden></output>
+  <output id="icon" hidden></output>
+  <script type="module" src="card.js"></script>
+</body>
+</html>

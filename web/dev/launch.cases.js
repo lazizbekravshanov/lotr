@@ -2,7 +2,10 @@
 // Each case is [name, fn(assert)]; assert(cond, msg) and assert.equal(a, b, msg) (deep, by JSON).
 import { SITE, siteHost } from "../js/site.js";
 import { FONT } from "../js/theme.js";
+import { CARD, pngFromDump, pngSize } from "./card.lib.js";
 import { DISCLAIMER, FAITH_FALLBACK, creditsHTML, faces, publishers } from "../js/app/credits.js";
+
+const PNG_1X1 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
 export const cases = [
   ["siteHost reads an address as people write it", (assert) => {
@@ -44,5 +47,19 @@ export const cases = [
     for (const part of [SITE.upstream, SITE.source, "Andrej Karpathy", "MIT", DISCLAIMER, "It is free, with no ads."]) {
       assert(html.includes(part), `the credits mention ${part}`);
     }
+  }],
+
+  ["pngSize reads a PNG's size", (assert) => {
+    const bytes = Uint8Array.from(atob(PNG_1X1), (c) => c.charCodeAt(0));
+    assert.equal(pngSize(bytes), { width: 1, height: 1 });
+    assert.equal(pngSize(new Uint8Array([1, 2, 3])), null);
+    assert.equal(CARD, { w: 1200, h: 630, composeH: 840, icon: 180 });
+  }],
+
+  ["pngFromDump finds an image by its id", (assert) => {
+    const html = `<body><output id="og" hidden>data:image/png;base64,${PNG_1X1}</output><output id="icon" hidden>data:image/png;base64,${PNG_1X1}</output></body>`;
+    const want = Array.from(Uint8Array.from(atob(PNG_1X1), (c) => c.charCodeAt(0)));
+    assert.equal(Array.from(pngFromDump(html, "icon")), want);
+    assert.equal(pngFromDump(html, "nope"), null);
   }],
 ];

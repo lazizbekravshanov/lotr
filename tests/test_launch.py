@@ -1,10 +1,13 @@
 """The launch: the site's name and address (web/js/site.js) and the head of index.html that repeats them."""
 
+import hashlib
 import importlib.util
 import json
 import re
 import shutil
+import struct
 import subprocess
+import os
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
@@ -15,6 +18,15 @@ ABSOLUTE = re.compile(
     r"""(?:\bfetch\(\s*|\bimport\(\s*|\bfrom\s+|\bnew URL\(\s*|\b(?:src|href|action|poster)\s*=\s*|\burl\(\s*)["']?/(?!/)"""
 )
 MARKS = re.compile(r"Tolkien|Middle.?earth|Hobbit|Lord of the Rings|Silmarillion|Rings of Power|\bLOTR\b", re.I)
+# The SHA-256 of usaciv's own card: git show c447505:web/og-image.png | shasum -a 256
+USACIV_OG_SHA256 = "c8122504376e11249b099fac496f0dc56741165720ec3d2ecf6838b367bad7d8"
+
+
+def png_size(path):
+    """(width, height) from a PNG's IHDR."""
+    data = Path(path).read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n", f"{path} is not a PNG"
+    return struct.unpack(">II", data[16:24])
 
 
 def site():
@@ -266,6 +278,29 @@ class ShareImage(unittest.TestCase):
 
     def test_file_name_names_this_edition(self):
         self.assertNotIn("`united-states-", (WEB / "js" / "main.js").read_text())
+
+
+@unittest.skipUnless(os.environ.get("LAUNCH") == "1", "set LAUNCH=1 to check the site is ready to launch")
+class ReadyToLaunch(unittest.TestCase):
+    """Skipped until the launch: the address, the social card and the tab icon are this edition's own."""
+
+    def test_address_is_not_a_placeholder(self):
+        host = re.match(r"https?://([^/]+)", site()["url"]).group(1)
+        self.assertFalse(host.endswith(".example"), host)
+        self.assertNotIn(".example", (WEB / "index.html").read_text().split("</head>")[0])
+
+    def test_social_card_is_this_editions(self):
+        card = WEB / "og-image.png"
+        self.assertEqual(png_size(card), (1200, 630))
+        self.assertNotEqual(hashlib.sha256(card.read_bytes()).hexdigest(), USACIV_OG_SHA256)
+
+    def test_tab_icon_is_this_editions(self):
+        text = (WEB / "index.html").read_text().split("</head>")[0]
+        self.assertNotIn("data:image/svg+xml", text)
+        found = head()
+        self.assertEqual(found.get(("link", "icon")), "icon.png")
+        self.assertEqual(found.get(("link", "apple-touch-icon")), "icon.png")
+        self.assertEqual(png_size(WEB / "icon.png"), (180, 180))
 
 
 if __name__ == "__main__":
