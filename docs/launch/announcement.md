@@ -27,7 +27,7 @@ I made The Reunited States: the real United States and its public data, recast a
 
 Every state and every renamed city says why it has its name.
 
-https://lazizbek.us/lotr/
+https://www.lazizbek.us/lotr
 ```
 
 ### Post 2
@@ -66,8 +66,9 @@ the owner posts in step 9.
 ### 1. Settled by the owner on 2026-11-30
 
 - [x] The public name is "The Reunited States" (`SITE.name` in `web/js/site.js`).
-- [x] The address is `https://lazizbek.us/lotr/` (`SITE.url`): a path on the owner's own site, the Vercel project
-  `lazizbek-dev`, which will proxy `/lotr` and `/lotr/:path*` to this site's own Vercel project (step 8).
+- [x] The address: people type and see `lazizbek.us/lotr`; the canonical form is `https://www.lazizbek.us/lotr`
+  (`SITE.url`), the form the owner's site settles on after its apex-to-www 307 and its slash-stripping 308. It is a
+  path on the owner's own site, the Vercel project `lazizbek-dev`, which will proxy `/lotr` and `/lotr/:path*` to this site's own Vercel project (step 8).
 - [x] The three disputed names become neutral landform names. The names session does this, and step 2 merges it.
 - [ ] Still open: whether the post tags usaciv's author. See the notes under "The post".
 
@@ -81,6 +82,13 @@ order, and run all four gates after each merge.
 - [ ] The names swap merged (`claude/landform-names-3ba5e3` on 2026-11-30): the three disputed names are landform
   names.
 - [ ] This branch merged (`claude/launch-6200d6`).
+
+Merge conflicts to expect:
+
+- `banners` and Land each conflict with `design/look` on the `CASE_FILES` declaration in
+  `web/dev/selftest.run.js`: resolve by joining the lists.
+- The names swap and Land conflict on the generated `web/data/legendarium.json`: rebuild it with
+  `uv run python -m pipeline build legendarium` instead of merging it by hand.
 
 The four gates, with the merged checkout served by `uv run python -m pipeline serve --port <port>` and `$OUT` a
 scratch folder outside the repository:
@@ -150,6 +158,9 @@ In each, check:
 
 Each step needs the owner's yes, and the original session does it.
 
+- [ ] Putting the merged work on `main`, or setting another production branch, is the owner's call and needs their
+  yes. Until that push, `origin/main` holds only `LICENSE`, so the help dialog's "see its README" leads to an empty
+  repository.
 - [ ] Put the merged work on GitHub (`lazizbekravshanov/lotr`, a public repository), on the branch Vercel will build
   for production: `main`, the repository's default branch, or another branch set as the project's production
   branch. The owner chooses which. Post 4's source link opens the repository on `main`.
@@ -164,6 +175,8 @@ Each step needs the owner's yes, and the original session does it.
     asks for a Vercel sign-in (deployment protection), plain `curl` gets the sign-in instead of the site: use
     `vercel curl`, which gets past it;
   - [ ] `/dev/apptest.html` is a 404.
+  - [ ] if `https://<project>.vercel.app/` asks for a sign-in, set the project's Deployment Protection to cover
+    previews only, so the production URL the proxy fetches answers openly.
 - [ ] In `lazizbek-dev`'s `next.config`, add two rewrites. Nothing else on the owner's site changes.
   - `/lotr` → `https://<project>.vercel.app/`
   - `/lotr/:path*` → `https://<project>.vercel.app/:path*`
@@ -175,20 +188,33 @@ Each step needs the owner's yes, and the original session does it.
   { source: "/lotr/:path*", destination: "https://<project>.vercel.app/:path*" },
   ```
 
+- [ ] Check that `lazizbek-dev`'s `headers()` or middleware add no `Content-Security-Policy` to `/lotr` (a CSP would
+  block the inline base script, and the map would not start) and no `Cache-Control` override on `/lotr/*`.
 - [ ] Deploy both, then check:
   - [ ] `https://<project>.vercel.app/` answers without a sign-in, because the proxy fetches it;
-  - [ ] `https://lazizbek.us/lotr` and `https://lazizbek.us/lotr/` load fully;
-  - [ ] `curl -I` on `https://lazizbek.us/lotr/js/main.js` and on a font
-    (`https://lazizbek.us/lotr/fonts/eb-garamond/eb-garamond-latin.woff2`) shows the cache headers through the
+  - [ ] `https://www.lazizbek.us/lotr` loads fully, and so does `https://www.lazizbek.us/lotr/` (it answers 308
+    to `/lotr`);
+  - [ ] `https://lazizbek.us/lotr` answers 307 to `https://www.lazizbek.us/lotr`;
+  - [ ] `curl -I` on `https://www.lazizbek.us/lotr/js/main.js` and on a font
+    (`https://www.lazizbek.us/lotr/fonts/eb-garamond/eb-garamond-latin.woff2`) shows the cache headers through the
     proxy;
-  - [ ] `https://lazizbek.us/lotr/dev/apptest.html` is a 404;
-  - [ ] a social-card validator shows the card for `https://lazizbek.us/lotr/`;
-  - [ ] the first-draw budget of step 7, measured again at `https://lazizbek.us/lotr` against usaciv (`c447505`)
-    on the same machine. This figure includes the network, and the local usaciv's does not.
+  - [ ] `https://www.lazizbek.us/lotr/dev/apptest.html` is a 404;
+  - [ ] the first-draw budget of step 7, measured again at `https://www.lazizbek.us/lotr` against usaciv
+    (`c447505`) on the same machine. This figure includes the network, and the local usaciv's does not;
+  - [ ] an iPhone Safari pass and an Android Chrome pass at `https://lazizbek.us/lotr`.
+- [ ] Check the address and the card before posting:
+  - [ ] `curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' https://www.lazizbek.us/lotr` gives 200 and no
+    redirect;
+  - [ ] the same on `https://www.lazizbek.us/lotr/og-image.png` gives 200, and `curl -sSI` on it shows
+    `content-type: image/png`;
+  - [ ] the post's link shows the card in the X composer preview, in Facebook's Sharing Debugger and in LinkedIn's
+    Post Inspector, each given `https://www.lazizbek.us/lotr`;
+  - [ ] re-run the curl checks after any change to the owner's domain settings, because such a change moves the
+    final URL.
 
-A known cost, accepted: on `https://lazizbek.us/lotr` (no slash; the owner's Next.js site always strips it),
+A known cost, accepted: on `https://www.lazizbek.us/lotr` (no slash; the owner's Next.js site always strips it),
 Chrome's speculative pre-parse requests `css/fonts.css`, `css/style.css`, `css/credits.css`, `js/main.js` and the
-display-font preload from `lazizbek.us`'s root before the first-in-head base script runs. Each 404s on the owner's
+display-font preload from `www.lazizbek.us`'s root before the first-in-head base script runs. Each 404s on the owner's
 site and is then fetched at `/lotr/`. It is harmless and small. It disappears only if the owner's site keeps the
 slash on `/lotr/` (`skipTrailingSlashRedirect` plus middleware), which the owner chose not to do. The same requests
 fail on step 5's local server.

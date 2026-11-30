@@ -13,6 +13,8 @@ export const cases = [
     assert.equal(siteHost("https://reunited-states.example/"), "reunited-states.example");
     assert.equal(siteHost("https://github.com/lazizbekravshanov/lotr"), "github.com/lazizbekravshanov/lotr");
     assert.equal(siteHost("https://lazizbek.us/lotr/"), "lazizbek.us/lotr");
+    assert.equal(siteHost("https://www.lazizbek.us/lotr"), "lazizbek.us/lotr");
+    assert.equal(siteHost(SITE.url), "lazizbek.us/lotr");
     assert.equal(siteHost("https://example.org/myindex.html"), "example.org/myindex.html");
     assert.equal(siteHost(""), "");
     assert.equal(siteHost("not a url"), "");

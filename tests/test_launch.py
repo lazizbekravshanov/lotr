@@ -80,7 +80,7 @@ class SiteAndHead(unittest.TestCase):
     def test_site_values(self):
         s = site()
         self.assertEqual(s["name"], "The Reunited States")
-        self.assertEqual(s["url"], "https://lazizbek.us/lotr/")
+        self.assertEqual(s["url"], "https://www.lazizbek.us/lotr")
         self.assertEqual(s["source"], "https://github.com/lazizbekravshanov/lotr")
         self.assertEqual(s["upstream"], "https://karpathy.ai/usaciv")
 
@@ -88,11 +88,32 @@ class SiteAndHead(unittest.TestCase):
         s, h = site(), head()
         self.assertEqual(h[("link", "canonical")], s["url"])
         self.assertEqual(h[("meta", "og:url")], s["url"])
-        self.assertEqual(h[("meta", "og:image")], s["url"] + "og-image.png")
-        self.assertEqual(h[("meta", "twitter:image")], s["url"] + "og-image.png")
+        self.assertEqual(h[("meta", "og:image")], s["url"] + "/og-image.png")
+        self.assertEqual(h[("meta", "twitter:image")], s["url"] + "/og-image.png")
         self.assertEqual(h[("meta", "og:site_name")], s["name"])
         for key in ("title", ("meta", "og:title"), ("meta", "twitter:title")):
             self.assertTrue(h[key].startswith(s["name"]), key)
+
+    def test_address_is_final_and_has_no_trailing_slash(self):
+        """The owner's site redirects apex to www (307) and strips a trailing slash (308): this form is final."""
+        url = site()["url"]
+        self.assertTrue(url.startswith("https://www."), url)
+        self.assertFalse(url.endswith("/"), url)
+        for key in (("link", "canonical"), ("meta", "og:url")):
+            self.assertEqual(head()[key], url, key)
+        self.assertNotIn("//", head()[("meta", "og:image")][len("https://"):])
+
+    def test_nothing_composes_a_path_onto_the_address(self):
+        """new URL(rel, SITE.url) or SITE.url + path would drop or double "/lotr": only siteHost may read it."""
+        hits = []
+        for path in sorted(WEB.rglob("*.js")):
+            if path.name == "site.js":
+                continue
+            for n, line in enumerate(path.read_text().splitlines(), 1):
+                for m in re.finditer(r"\bSITE\.url\b", line):
+                    if not line[: m.start()].rstrip().endswith("siteHost("):
+                        hits.append("%s:%d: %s" % (path.relative_to(WEB), n, line.strip()[:100]))
+        self.assertEqual(hits, [], "SITE.url is read only through siteHost:\n" + "\n".join(hits))
 
     def test_head_copy(self):
         h = head()
@@ -106,9 +127,9 @@ class SiteAndHead(unittest.TestCase):
         )
         self.assertEqual(
             h[("meta", "og:description")],
-            "The real lower 48 and their public data, recast as realms of legend: every number real, every name "
-            "with a stated reason, and one switch back to the real names. A free, unofficial fan map built on "
-            "Andrej Karpathy's usaciv and inspired by Tolkien.",
+            "The real lower 48 and their public data, recast as realms of legend: every number real, a stated "
+            "reason for each renamed state and city, and one switch back to the real names. A free, unofficial fan "
+            "map built on Andrej Karpathy's usaciv and inspired by Tolkien.",
         )
         self.assertEqual(
             h[("meta", "twitter:description")],
@@ -169,25 +190,34 @@ class Subpath(unittest.TestCase):
             "/": None,
             "/lotr/": None,
             "/lotr": "/lotr/",
+            "//host/x": "/host/x/",
+            "///a": "/a/",
+            "//": None,
             "/a/b": "/a/b/",
             "/index.html": None,
             "/lotr/index.html": None,
             "/dev/apptest.html": None,
         }
         harness = (
-            "const out = {};\n"
+            "const vm = require('node:vm');\n"
+            "const out = {}, leaked = {};\n"
             "for (const pathname of %s) {\n"
             "  const added = [];\n"
             "  const location = { pathname };\n"
             "  const document = { createElement: (tag) => ({ tag }), head: { appendChild: (el) => added.push(el) } };\n"
-            "  new Function('location', 'document', %s)(location, document);\n"
+            "  const context = vm.createContext({ location, document });\n"
+            "  vm.runInContext(%s, context);\n"
             "  out[pathname] = added;\n"
+            "  leaked[pathname] = Object.keys(context).filter((k) => k !== 'location' && k !== 'document');\n"
             "}\n"
-            "console.log(JSON.stringify(out));\n"
+            "console.log(JSON.stringify({ out, leaked }));\n"
         ) % (json.dumps(list(expected)), json.dumps(script))
         run = subprocess.run(["node", "-e", harness], capture_output=True, text=True, timeout=30)
         self.assertEqual(run.returncode, 0, run.stderr)
-        got = json.loads(run.stdout)
+        result = json.loads(run.stdout)
+        got = result["out"]
+        for pathname, names in result["leaked"].items():
+            self.assertEqual(names, [], "the script leaks globals at %s" % pathname)
         for pathname, base in expected.items():
             if base is None:
                 self.assertEqual(got[pathname], [], pathname)
@@ -232,6 +262,13 @@ class Credits(unittest.TestCase):
     def test_help_links_the_repository(self):
         self.assertNotIn("usaciv-source.zip", (WEB / "js" / "app" / "help.js").read_text())
 
+    def test_copy_claims_only_what_the_data_and_the_almanac_hold(self):
+        src = (WEB / "js" / "app" / "credits.js").read_text()
+        self.assertNotIn("checksum", src)
+        self.assertNotIn("every name", src)
+        self.assertIn("whose new names each come with a stated reason", src)
+        self.assertIn("The Almanac lists every source, with the address, date and size of each file it drew on.", src)
+
     def test_licence_files_exist(self):
         fonts = _look().theme_fonts()
         for key in ("display", "text", "wordmark", "runic"):
@@ -275,6 +312,16 @@ class ShareImage(unittest.TestCase):
 
     def test_vignette_is_the_deep_sea(self):
         self.assertNotIn("9,24,42", (WEB / "js" / "main.js").read_text())
+
+    def test_tab_icon_is_the_glyph_alone(self):
+        src = (WEB / "dev" / "card.js").read_text()
+        self.assertIn("TAB_ICON = { medallion: false, shadow: false, color: COLOR.oldGoldBright }", src)
+        self.assertIn('drawIcon(ictx, "brand", CARD.icon / 2, CARD.icon / 2, 176, TAB_ICON)', src)
+        self.assertNotIn("EMBLEM", src)
+
+    def test_file_name_slug_drops_accents(self):
+        src = (WEB / "js" / "main.js").read_text()
+        self.assertIn('.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "")', src)
 
     def test_file_name_names_this_edition(self):
         self.assertNotIn("`united-states-", (WEB / "js" / "main.js").read_text())
@@ -391,6 +438,14 @@ class Announcement(unittest.TestCase):
     def test_checklist_covers_the_launch(self):
         text = announcement("Before launch")
         for needle in ("names swap merged", "LAUNCH=1", "lazizbek-dev", "/lotr/:path*", "owner's yes"):
+            self.assertIn(needle, text)
+
+    def test_checklist_fetches_the_final_address(self):
+        text = announcement("Before launch")
+        self.assertNotIn("https://lazizbek.us/lotr/", text)
+        for needle in (site()["url"] + "/og-image.png", "answers 307", "image/png", "Sharing Debugger", "Post Inspector",
+                       "Content-Security-Policy", "Deployment Protection", "CASE_FILES", "build legendarium",
+                       "iPhone Safari", "Android Chrome", "only `LICENSE`"):
             self.assertIn(needle, text)
 
 

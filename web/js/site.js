@@ -2,9 +2,10 @@
 // line: tests/test_launch.py reads it as text, and index.html repeats the address because crawlers run no script.
 export const SITE = {
   name: "The Reunited States",
-  // The owner's address: a path on their own site, which proxies to this site's Vercel project. It changes here
-  // and in the head of index.html together; tests/test_launch.py keeps the two equal.
-  url: "https://lazizbek.us/lotr/",
+  // The final form of the owner's address, after their site's apex-to-www 307 and Next.js's slash-stripping 308,
+  // with no trailing slash. People type and see "lazizbek.us/lotr" (siteHost). It changes here and in the head of
+  // index.html together; tests/test_launch.py keeps the two equal.
+  url: "https://www.lazizbek.us/lotr",
   source: "https://github.com/lazizbekravshanov/lotr",
   upstream: "https://karpathy.ai/usaciv",
 };
