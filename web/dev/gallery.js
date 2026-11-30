@@ -522,7 +522,10 @@ function renderCultureSheet(sec, cities, nation, doc) {
       const city = { ...s.city, name: s.name, cell: 0 };
       const w = {
         grid: { R: Rpx, cx: () => sx, cy: () => sy }, raw: { owner: [0] }, stateColor: [row.col], dim: null,
-        lore: { cultureOf: () => row.culture, crestOf: () => (s.way === "capital" ? row.crest : null), cityColor: () => row.col },
+        lore: {
+          cultureOf: () => row.culture, crestOf: () => (s.way === "capital" ? row.crest : null), cityColor: () => row.col,
+          realmOfCity: () => row.realm, // the crest's colours come from the realm, as in the app
+        },
       };
       const cam = { scale: 1, w: cw, h: ch, toScreen: (x, y) => [x, y] };
       ctx.setTransform(DPR, 0, 0, DPR, 0, 0);

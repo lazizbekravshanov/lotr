@@ -21,28 +21,29 @@
 //
 // Each banner is painted once into an offscreen sprite (per city, layout, selection, culture, crest and device
 // scale) and then blitted, so panning costs one drawImage per banner.
-import { css, parseHex, shade } from "../color.js";
+import { css, luminance, parseHex, shade } from "../color.js";
 import { COLOR, FONT } from "../theme.js";
-import { drawIcon, hasIcon } from "../icons.js";
+import { ICONS, drawIcon, hasIcon } from "../icons.js";
 import { compact, popShort } from "../ext/cityView/fmt.js"; // format.js plus a 1000K → 1.0M roll-over fix
 import { isCapital } from "../world.js";
 import { cityIsDot } from "./art/city.js";
-import { CONTENT_H, FULL_H, RIM, RING, fieldFor, nameBox, nameInk, plateFor, reads } from "./plates.js";
+import { CONTENT_H, FULL_H, RIM, RING, crestRoundel, fieldFor, nameBox, nameInk, plateFor, reads } from "./plates.js";
 
 // Two layouts: the full plate, and a compact one for the national view where plates crowd each other. The name is
 // set at one size per layout (the display face has small capitals of its own), letter-spaced by TRACK em. Nothing on
-// a plate's row stands taller than the medallion, which plates.js sizes its cut ends for.
+// a plate's row stands taller than the medallion, which plates.js sizes its cut ends for. A realm capital's crest is a
+// medallion `crest` across, its device drawn `crestGlyph` px: 12 px or more, where every device keeps its detail.
 const TRACK = 0.05;
 const lettered = (L) => Object.freeze({ ...L, font: `400 ${L.px}px ${FONT.display}`, track: L.px * TRACK });
 export const LAYOUTS = {
   full: lettered({
     name: "full", h: FULL_H, px: 13, pop: `700 10.5px ${FONT.sans}`,
-    capMin: 24, spec: CONTENT_H, star: 10, crest: 15, chev: 7,
+    capMin: 24, spec: CONTENT_H, star: 10, crest: 17, crestGlyph: 14, chev: 7,
     yieldH: 17, yieldIcon: 12, yieldFont: `600 10px ${FONT.sans}`, yieldGap: 13,
   }),
   compact: lettered({
     name: "compact", h: 18, px: 11, pop: `700 9.5px ${FONT.sans}`,
-    capMin: 20, spec: 14, star: 8.5, crest: 12, chev: 6,
+    capMin: 20, spec: 14, star: 8.5, crest: 14.4, crestGlyph: 12, chev: 6,
     yieldH: 15, yieldIcon: 11, yieldFont: `600 9px ${FONT.sans}`, yieldGap: 11,
   }),
 };
@@ -59,6 +60,9 @@ const NAME_PAD = 6; // room between the cap's seam and the name, and after the n
 const MARK_GAP = 3; // between the star or crest and the name
 const RECESS = 0.9; // a dark line just inside the rim
 const GROOVE = 0.45; // of the wizard's RING (plates.js), the groove between its two rims; the rest is the inner rim
+const CREST_EDGE = 0.5; // the dark line round a crest; its metal ring fills the rest of the way to the device
+const TONE = 0.55; // a glyph's tone parts, at this alpha of its colour (as icons.js draws them)
+const HEX = /^#[0-9a-f]{6}$/i;
 const GROWTH_FLAT = 0.005; // |growth| (fraction) under this reads as flat
 const GROWTH_FAST = 0.05; // ...and at or over this as fast (a double chevron)
 
@@ -141,12 +145,12 @@ const metrics = new Map();
 
 /**
  * Lay a banner out: the name's width as painted (measured without spacing, plus TRACK em after every character), the
- * cap, the star or crest, and the plate's width from its culture's name box (plates.js nameBox). `crest` is the crest
- * as shown (drawBanners), so the width, the sprite key and the pixels agree.
+ * cap, the star or crest, and the plate's width from its culture's name box (plates.js nameBox). `crestKey` names the
+ * crest as shown ("" for none; drawBanners), so the width, the sprite key and the pixels agree.
  */
-function measure(ctx, city, yields, nation, L, culture, crest) {
+function measure(ctx, city, yields, nation, L, culture, crestKey) {
   const key = `${city.id}|${L.name}`;
-  const ref = `${city.name}|${city.population}|${culture}|${crest ?? ""}`;
+  const ref = `${city.name}|${city.population}|${culture}|${crestKey}`;
   let m = metrics.get(key);
   if (m && m.nation === nation && m.yields === yields && m.ref === ref) return m;
   ctx.save();
@@ -154,7 +158,7 @@ function measure(ctx, city, yields, nation, L, culture, crest) {
   ctx.font = L.font;
   const nameW = ctx.measureText(city.name).width + [...city.name].length * L.track;
   const capital = isCapital(city);
-  const markW = crest ? L.crest + MARK_GAP : capital ? L.star + MARK_GAP : 0;
+  const markW = crestKey ? L.crest + MARK_GAP : capital ? L.star + MARK_GAP : 0;
   ctx.font = L.pop;
   const pop = popShort(city.population);
   const popW = ctx.measureText(pop).width;
@@ -302,6 +306,57 @@ function groundFill(ctx, y0, y1, rgb, ink) {
   return vGrad(ctx, y0, y1, stops.map((c) => css(c)));
 }
 
+// A device's paths from the icon set, as Path2D in its paint order (tone, then the glyph, then engraved detail).
+const deviceLayers = new Map(); // glyph id -> [{...path entry, path: Path2D}]
+const rank = (p) => (p.tone ? 0 : p.detail ? 2 : 1);
+
+/**
+ * A realm capital's crest, a medallion L.crest across centred at (cx, cy): the device, L.crestGlyph px, flat in the
+ * realm's device colour on a roundel of its field colour made safe for it (plates.js crestRoundel), ringed in the
+ * plate's metal. The device is drawn from the icon set's own paths, not through drawIcon, whose top-lit shading would
+ * take the device below 3:1 on its roundel.
+ */
+function paintCrest(ctx, cx, cy, L, crest, metal) {
+  let layers = deviceLayers.get(crest.id);
+  if (!layers) {
+    layers = [...ICONS[crest.id].paths].sort((a, b) => rank(a) - rank(b)).map((p) => ({ ...p, path: new Path2D(p.d) }));
+    deviceLayers.set(crest.id, layers);
+  }
+  const r = L.crest / 2, face = L.crestGlyph / 2, k = L.crestGlyph / 24;
+  const disc = (radius, style) => {
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.fillStyle = style;
+    ctx.fill();
+  };
+  ctx.save();
+  disc(r, DARK_EDGE);
+  disc(r - CREST_EDGE, vGrad(ctx, cy - r, cy + r, metal));
+  disc(face, css(crestRoundel(crest.field, crest.device)));
+  ctx.clip();
+  ctx.translate(cx - face, cy - face);
+  ctx.scale(k, k);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  const engraving = luminance(parseHex(crest.device)) > 0.3 ? "rgba(0,0,0,0.42)" : "rgba(255,255,255,0.4)";
+  for (const p of layers) {
+    ctx.globalAlpha = p.tone ? TONE : 1;
+    if (p.detail) {
+      ctx.strokeStyle = engraving;
+      ctx.lineWidth = Math.max(p.width, (0.9 * 24) / L.crestGlyph); // never thinner than about 0.9 px
+      ctx.stroke(p.path);
+    } else if (p.stroke) {
+      ctx.strokeStyle = crest.device;
+      ctx.lineWidth = p.width ?? 2;
+      ctx.stroke(p.path);
+    } else {
+      ctx.fillStyle = p.fill && p.fill !== "currentColor" ? p.fill : crest.device;
+      ctx.fill(p.path, "evenodd");
+    }
+  }
+  ctx.restore();
+}
+
 const tabWidths = new Map(); // label → measured text width (the font is fixed)
 function tabTextWidth(ctx, label) {
   let w = tabWidths.get(label);
@@ -376,7 +431,7 @@ export function bannerParts(L, W, culture, { tierW = 0, ptr = null } = {}) {
 /**
  * Paint one banner with its upper-left plate corner at (ox, oy). W = plate width. flags: selected, showYields, ptr
  * (the pointer's x on the plate; null for its middle), badge (the city-type tab), culture (whose plate it is) and
- * crest (the crest as shown, or null).
+ * crest (the crest as shown, {id, field, device}, or null).
  */
 function paintBanner(ctx, ox, oy, W, m, L, col, { selected, showYields, ptr = null, badge = null, culture, crest = null }) {
   const NH = L.h;
@@ -556,7 +611,7 @@ function paintPlate(ctx, ox, oy, W, m, L, col, plate, crest, showYields) {
   let tx = (nx0 + nx1) / 2 - (m.markW + m.nameW) / 2;
   const ty = oy + NH / 2 + 0.5;
   if (crest) {
-    drawIcon(ctx, crest, tx + L.crest / 2, ty - 0.5, L.crest, { medallion: false, color: ink, shadow: false });
+    paintCrest(ctx, tx + L.crest / 2, oy + NH / 2, L, crest, plate.metal);
     tx += L.crest + MARK_GAP;
   } else if (m.capital) {
     const sr = L.star / 2, scx = tx + sr, scy = ty - 0.5;
@@ -638,10 +693,20 @@ function badgeFor(badges, city) {
   if (!b || !b.label) return null;
   let rgb = badgeRGB.get(b.color);
   if (!rgb) {
-    rgb = /^#[0-9a-f]{6}$/i.test(b.color || "") ? parseHex(b.color) : NEUTRAL;
+    rgb = HEX.test(b.color || "") ? parseHex(b.color) : NEUTRAL;
     badgeRGB.set(b.color, rgb);
   }
   return { label: b.label, color: b.color, rgb };
+}
+
+/**
+ * The crest a city's banner shows, {id, field, device}: a realm capital's (lore.crestOf) once icons.js has its glyph,
+ * in its realm's two colours (lore.realmOfCity); null otherwise.
+ */
+function shownCrest(lore, city) {
+  const id = lore?.crestOf?.(city) ?? null;
+  const [field, device] = (id && hasIcon(id) && lore.realmOfCity?.(city)?.colors) || [];
+  return HEX.test(field ?? "") && HEX.test(device ?? "") ? { id, field, device } : null;
 }
 
 /** Population floor for a hex radius in screen px: national view shows the big metros, close zoom everything. */
@@ -654,7 +719,8 @@ function popFloor(Rpx) {
  * `nation` (nation.json) is optional; it falls back to state.nation. Without it there is no specialty icon.
  *
  * w.lore (optional, js/lore.js): each city's culture picks its plate (the common plate without it), a realm capital's
- * crest takes the star's place once icons.js has its glyph, and in the legend tongue the field takes the realm's colour.
+ * crest, in its realm's colours, takes the star's place once icons.js has its glyph, and in the legend tongue the field
+ * takes the realm's colour.
  *
  * State read: selectedCity (placed first whatever its size, a glow round it, tiered when zoomed in), hoverCell (that
  * cell's city gets the yield tier when its banner is shown, at full opacity), and bannerFocus (optional: true for the
@@ -701,12 +767,12 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
     if (sx < -200 || sy < -80 || sx > cam.w + 200 || sy > cam.h + 100) continue;
 
     const focused = focus == null || inFocus(focus, city, sel);
-    // The plate is the city's culture's; a realm capital's crest shows only once its glyph exists. Both are decided
-    // here, once, so the measured width, the sprite key and the pixels agree.
+    // The plate is the city's culture's; a realm capital's crest shows only once its glyph exists, in its realm's
+    // colours. Both are decided here, once, so the measured width, the sprite key and the pixels agree.
     const culture = w.lore?.cultureOf?.(city) ?? "common";
-    const named = w.lore?.crestOf?.(city) ?? null;
-    const crest = named && hasIcon(named) ? named : null;
-    const m = measure(ctx, city, yields, nation, L, culture, crest);
+    const crest = shownCrest(w.lore, city);
+    const crestKey = crest ? `${crest.id}|${crest.field}|${crest.device}` : "";
+    const m = measure(ctx, city, yields, nation, L, culture, crestKey);
     // the yield tier: the selected and hovered cities, then the biggest few in view (or the focus cities)
     const tierOk = pinned || city === hov || (focus != null ? focused : tiers < tierMax);
     let tiered = showYields && m.parts.length > 0 && tierOk;
@@ -751,7 +817,7 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
     const alpha = Math.min(focused || city === hov ? 1 : FOCUS_FADE, dimmed ? 0.5 : 1);
     const badge = tab ? badge0 : null;
     const flags = { selected, showYields: tiered, ptr, badge, culture, crest };
-    const key = `${city.id}|${city.name}|${L.name}|${tiered ? 1 : 0}|${selected ? 1 : 0}|${scale}|${col.join(",")}|${width}|${ptr ?? ""}|${badge ? `${badge.label}|${badge.color}` : ""}|${culture}|${crest ?? ""}`;
+    const key = `${city.id}|${city.name}|${L.name}|${tiered ? 1 : 0}|${selected ? 1 : 0}|${scale}|${col.join(",")}|${width}|${ptr ?? ""}|${badge ? `${badge.label}|${badge.color}` : ""}|${culture}|${crestKey}`;
     const sp = bannerSprite(key, m, L, col, width, height, scale, flags);
     if (alpha < 1) ctx.globalAlpha = alpha;
     if (sp) {

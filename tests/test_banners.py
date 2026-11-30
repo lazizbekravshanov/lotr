@@ -1,6 +1,9 @@
-"""City banners: none of the colours usaciv's banners used is left in the banner code."""
+"""City banners: none of the colours usaciv's banners used is left in the banner code, and the self-test's crest case
+covers every realm's colours."""
 
 import importlib.util
+import json
+import re
 import unittest
 from pathlib import Path
 
@@ -38,6 +41,16 @@ class NoUsacivBannerColour(unittest.TestCase):
                 for n, line in enumerate((WEB / name).read_text().splitlines(), 1):
                     found += [f"{name}:{n} {c}" for c in sorted(read(line) & USACIV_BANNER_COLOURS)]
                 self.assertEqual(found, [])
+
+
+class CrestColourFixture(unittest.TestCase):
+    def test_every_realm_is_in_the_crest_case(self):
+        # web/dev/banners.cases.js checks each crest's contrast over a copy of the realms' colours; keep it the file's.
+        cases = (WEB / "dev" / "banners.cases.js").read_text()
+        block = re.search(r"const REALM_COLOURS = \[(.*?)\n\];", cases, re.S).group(1)
+        fixture = [list(t) for t in re.findall(r'\["(\w+)", "(#[0-9a-f]{6})", "(#[0-9a-f]{6})"\]', block)]
+        realms = json.loads((WEB / "data" / "legendarium.json").read_text())["realms"]
+        self.assertEqual(fixture, [[r["id"], *r["colors"][:2]] for r in realms])
 
 
 if __name__ == "__main__":

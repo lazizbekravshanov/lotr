@@ -8,7 +8,7 @@
 // in place of the dark one; `ring`, a second rim inside the first; and `hang`, how far the outline reaches below the
 // foot (a share of h), which the pointer and the yield row keep clear of.
 import { COLOR, contrast } from "../theme.js";
-import { mix, parseHex } from "../color.js";
+import { luminance, mix, parseHex } from "../color.js";
 
 /** The cultures of spec section 6.2, in its order. */
 export const CULTURES = ["gondor", "arnor", "rohan", "dale", "common", "hobbit", "haven", "wood", "dwarf", "shadow", "wizard", "snow"];
@@ -301,4 +301,20 @@ export function fieldFor(rgb) {
     if (reads(nameInk(c), c)) return c;
   }
   return [...NIGHT];
+}
+
+const LIGHT = parseHex(COLOR.bone);
+const SEEN = 3; // WCAG 1.4.11: graphics, such as a crest's device, at 3:1 or more
+
+/**
+ * The roundel behind a realm's crest ("#rrggbb" field and device colours): the field colour, stepped toward night
+ * (or toward bone when the device is the darker of the two) until the device reaches 3:1 against it.
+ */
+export function crestRoundel(field, device) {
+  const f = parseHex(field), toward = luminance(parseHex(device)) < luminance(f) ? LIGHT : NIGHT;
+  for (let k = 0; k < STEPS; k++) {
+    const c = mix(f, toward, k / STEPS).map(Math.round);
+    if (contrast(device, hex(c)) >= SEEN) return c;
+  }
+  return [...toward];
 }

@@ -822,7 +822,9 @@ Extensions live in `web/js/ext/<name>/index.js` and export `install(app)`; `ext/
   an unknown one wears the common plate.
 * `crestOf(city)` is the crest of a realm capital, `device-<realm.device>`, when the city is its realm's `capital`
   (compared as strings) and the tongue is legend; otherwise, or when the realm has no `device`, it is null. The
-  banner shows the crest in place of usaciv's capital star once `icons.js` has that glyph.
+  banner shows the crest in place of usaciv's capital star once `icons.js` has that glyph, as a medallion in the
+  colours of `realmOfCity(city)`: the device in `colors[1]` on a roundel of `colors[0]`, stepped toward night (or
+  toward bone when the device is the darker) until the device reaches 3:1 against it, ringed in the plate's metal.
 * The app emits `"lore"` `{tongue, age}` after each change, once names, colours, labels, the top-bar reports and the
   open panel are redrawn. An active mode is not left: an extension that copies names into structures of its own (the
   City View's model, the Advisors' rows) rebuilds them on this event and redraws in place, keeping the selection,

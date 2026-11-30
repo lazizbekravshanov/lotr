@@ -1,9 +1,9 @@
 // Self-test cases for the banner plates, web/js/render/plates.js, and the banner parts around them
 // (render/banners.js bannerParts): a plate for every culture, a name box that stays clear of the cut ends (laid out by
-// nameBox, and measured on each outline), a pointer and a yield row every plate carries, and name inks that keep
-// 4.5:1. Pure logic: no DOM.
+// nameBox, and measured on each outline), a pointer and a yield row every plate carries, name inks that keep 4.5:1
+// and crests that keep 3:1. Pure logic: no DOM.
 // Each case is [name, fn(assert)]; assert(cond, msg) and assert.equal(a, b, msg) (deep, by JSON).
-import { CULTURES, PLATES, plateFor, nameBox, fieldFor, nameInk, FULL_H, TEXT_HALF, RIM, RING } from "../js/render/plates.js";
+import { CULTURES, PLATES, plateFor, nameBox, fieldFor, nameInk, crestRoundel, FULL_H, TEXT_HALF, RIM, RING } from "../js/render/plates.js";
 import { LAYOUTS, bannerParts } from "../js/render/banners.js";
 import { COLOR, contrast } from "../js/theme.js";
 import { parseHex } from "../js/color.js";
@@ -12,6 +12,16 @@ import { parseHex } from "../js/color.js";
 const SPEC_CULTURES = ["gondor", "arnor", "rohan", "dale", "common", "hobbit", "haven", "wood", "dwarf", "shadow", "wizard", "snow"];
 const HEX = /^#[0-9a-f]{6}$/;
 const hex = (rgb) => `#${rgb.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+
+// Every realm's [id, field colour, device colour] in data/legendarium.json, in its order. tests/test_banners.py keeps
+// this list equal to the file's.
+const REALM_COLOURS = [
+  ["lindon", "#5b8fbf", "#eef4fa"], ["arnor", "#6d70b3", "#e3e5f6"], ["shire", "#6f9a3a", "#f0d264"],
+  ["eredluin", "#4f7391", "#c98a4b"], ["gondor", "#b9bdc9", "#15181d"], ["rohan", "#2f7a4a", "#f4f1e4"],
+  ["ironhills", "#8a4a35", "#e3c08a"], ["forochel", "#8fb3c9", "#f4f8fa"], ["rhovanion", "#b08a3e", "#f0e2b6"],
+  ["hithaeglir", "#6c6a8c", "#dcdcec"], ["isengard", "#55585c", "#f5f5f0"], ["harondor", "#c4743e", "#f3dcae"],
+  ["mordor", "#2a1210", "#c8372d"], ["lorien", "#c9a227", "#f6eec2"], ["erebor", "#2f8275", "#e2b54a"],
+];
 
 /** The lowest point of a polygon on the vertical line at x (the plate's foot there). */
 function lowest(pts, x) {
@@ -96,15 +106,18 @@ export const cases = [
     }
   }],
 
-  ["the cut ends and the rim stay off the text and the medallion", (assert) => {
+  ["the cut ends and the rim stay off the text, the medallion and the crest", (assert) => {
     // In both layouts (every cut scales with h, and the text band with it): the text band keeps clear of the rim (both
-    // rims on the wizard's plate) with room to spare, and the specialty medallion at the right end of the name box
-    // keeps inside the outer rim.
+    // rims on the wizard's plate) with room to spare, the specialty medallion at the right end of the name box keeps
+    // inside the outer rim, and so does the crest medallion at either end of the name box, so anywhere in it.
     const disc = (pts, cx, cy, r) => {
       let d = Infinity;
       for (let a = 0; a < 2 * Math.PI; a += Math.PI / 90) d = Math.min(d, depth(pts, cx + r * Math.cos(a), cy + r * Math.sin(a)));
       return d;
     };
+    for (const L of [LAYOUTS.full, LAYOUTS.compact]) {
+      assert(L.crestGlyph >= 12, `the ${L.name} layout draws a crest's device at ${L.crestGlyph} px, under the 12 px where every device holds`);
+    }
     for (const c of CULTURES) {
       const p = PLATES[c];
       for (const L of [LAYOUTS.full, LAYOUTS.compact]) {
@@ -116,6 +129,10 @@ export const cases = [
         assert(band >= rim + 0.5, `${c} at h ${h}: the text band comes within ${band.toFixed(2)} px of the outline (rim ${rim})`);
         const medallion = disc(pts, x1 - L.spec / 2, h / 2, L.spec / 2);
         assert(medallion >= RIM, `${c} at h ${h}: the medallion comes within ${medallion.toFixed(2)} px of the outline`);
+        for (const cx of [x0 + L.crest / 2, x1 - L.crest / 2]) {
+          const crest = disc(pts, cx, h / 2, L.crest / 2);
+          assert(crest >= RIM, `${c} at h ${h}: the crest at ${cx.toFixed(1)} comes within ${crest.toFixed(2)} px of the outline`);
+        }
       }
     }
   }],
@@ -171,4 +188,19 @@ export const cases = [
     assert(hex(fieldFor(parseHex("#6d70b3"))) !== "#6d70b3", "Arnor's indigo reads with neither ink, so it is darkened");
   }],
 
+  ["every realm's device reads at 3:1 on its crest's roundel", (assert) => {
+    // WCAG 1.4.11 asks 3:1 of graphics. The roundel is the realm's field colour, stepped toward night, or toward a
+    // light tone when the device is the darker of the two.
+    for (const [id, field, device] of REALM_COLOURS) {
+      const roundel = crestRoundel(field, device);
+      assert(roundel.length === 3 && roundel.every((v) => Number.isInteger(v) && v >= 0 && v <= 255), `${id}: roundel ${JSON.stringify(roundel)} is not a whole colour`);
+      const ratio = contrast(device, hex(roundel));
+      assert(ratio >= 3, `${id}: ${device} on ${hex(roundel)} is ${ratio.toFixed(2)}:1`);
+    }
+    assert.equal(crestRoundel("#2a1210", "#c8372d"), parseHex("#2a1210"), "Mordor's red eye already reads on its black");
+    assert.equal(crestRoundel("#b9bdc9", "#15181d"), parseHex("#b9bdc9"), "Gondor's dark tree already reads on its silver");
+    const lorien = crestRoundel("#c9a227", "#f6eec2");
+    assert(contrast("#c9a227", "#f6eec2") < 3 && contrast(COLOR.night, hex(lorien)) < contrast(COLOR.night, "#c9a227"),
+      "Lórien's pale device does not read on its gold, so the gold is stepped toward night");
+  }],
 ];
