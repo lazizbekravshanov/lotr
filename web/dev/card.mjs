@@ -21,20 +21,27 @@ const chrome = process.env.CHROME || "/Applications/Google Chrome.app/Contents/M
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), "card-"));
 const url = `${args.base.replace(/\/$/, "")}/dev/card.html${args.view ? `#${args.view.replace(/^#/, "")}` : ""}`;
 
+const TIMEOUT_MS = 120000;
 let html;
 try {
   html = await new Promise((resolve, reject) => {
     execFile(chrome, [
       "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", `--user-data-dir=${profile}`,
       "--force-device-scale-factor=1", "--window-size=1600,1000", "--virtual-time-budget=60000", "--dump-dom", url,
-    ], { maxBuffer: 64 * 1024 * 1024 }, (err, stdout) => (err ? reject(err) : resolve(stdout)));
+    ], { maxBuffer: 64 * 1024 * 1024, timeout: TIMEOUT_MS }, (err, stdout, stderr) => {
+      if (!err) return resolve(stdout);
+      err.stderr = String(stderr || "").trim();
+      reject(err);
+    });
   });
 } catch (err) {
-  console.error(`could not run Chrome (${chrome}): ${err.message}`);
-  process.exit(1);
+  const why = err.killed ? `Chrome did not finish within ${TIMEOUT_MS / 1000} s (${chrome})` : `could not run Chrome (${chrome}): ${err.message}`;
+  console.error(why + (err.stderr ? `\nChrome said:\n${err.stderr.slice(-2000)}` : ""));
+  process.exitCode = 1;
 } finally {
   fs.rmSync(profile, { recursive: true, force: true });
 }
+if (process.exitCode) process.exit();
 
 const fail = (why) => {
   const error = errorFromDump(html);

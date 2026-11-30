@@ -2,11 +2,13 @@
 // let dev/card.mjs run it in headless Chrome. The site is loaded in a frame; its own share composer draws the card.
 import { CARD } from "./card.lib.js";
 import { COLOR, fontsReady } from "../js/theme.js";
-import { EMBLEM, SHARE_FACES, composeImage } from "../js/app/share.js";
+import { SHARE_FACES, composeImage } from "../js/app/share.js";
 import { drawIcon, hasIcon } from "../js/icons.js";
 
 const EAGER_DATA = ["infrastructure", "military", "wonders", "trade"]; // main.js's own list
 const TIMEOUT_MS = 40000;
+// The tab icon is the glyph alone, filling the square: a medallion turns to a ring around a speck at 16 px.
+const TAB_ICON = { medallion: false, shadow: false, color: COLOR.oldGoldBright };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // Two animation frames. A page nobody is looking at may never get one (headless Chrome under a virtual time budget),
@@ -28,7 +30,13 @@ async function draw() {
   const frame = document.getElementById("site");
   const loaded = new Promise((resolve) => { frame.onload = resolve; });
   frame.src = `../index.html${location.hash}`;
-  await Promise.race([loaded, sleep(TIMEOUT_MS).then(() => { throw new Error("the site did not load"); })]);
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("the site did not load")), TIMEOUT_MS); });
+  try {
+    await Promise.race([loaded, late]);
+  } finally {
+    clearTimeout(timer); // the losing arm must not reject, unhandled, 40 s after a good load
+  }
   await until(() => frame.contentWindow.__app?.extensions, "the site's extensions", deadline);
   const app = frame.contentWindow.__app;
 
@@ -53,7 +61,7 @@ async function draw() {
     const ictx = icon.getContext("2d");
     ictx.fillStyle = COLOR.night;
     ictx.fillRect(0, 0, CARD.icon, CARD.icon);
-    drawIcon(ictx, "brand", CARD.icon / 2, CARD.icon / 2, 172, EMBLEM);
+    drawIcon(ictx, "brand", CARD.icon / 2, CARD.icon / 2, 176, TAB_ICON);
     icon.style.display = "block";
     document.getElementById("icon").textContent = icon.toDataURL("image/png");
   }
