@@ -433,20 +433,39 @@ cases.push(
     // install, so it starts only once they have settled, installed or failed (or after 3 s, should one never settle;
     // here they settle in about a tenth of a second). A fresh copy of the site is watched from the moment it publishes
     // window.__app, before its first frame: no warm-up strip (app.perf.warm) may end before app.extensions is set.
+    // The watched site stands in a visible page with frames of its own, so the order is checked alike in a visible
+    // page and a hidden one. A hidden page (a background tab, the desktop app's hidden pane) holds
+    // requestAnimationFrame back and may say it is hidden, and then its warm-up may never run. A headless run's virtual
+    // time can race past real frames, and a warm-up dropped for a newer view (a layer's data arriving) waits for a
+    // frame to schedule it again. So as soon as the site's document exists, before its scripts run, its frames come
+    // from a 16 ms timer and it reads as visible. (The checks run on message ticks, which no hidden page throttles.)
     const frame = document.createElement("iframe");
     frame.title = "The site, watched from its start";
     document.body.appendChild(frame);
     try {
-      frame.src = new URL(`../index.html?warmup=${Date.now()}`, import.meta.url).href;
+      const src = new URL(`../index.html?warmup=${Date.now()}`, import.meta.url).href;
+      const visible = (win) => {
+        win.requestAnimationFrame = (cb) => win.setTimeout(() => cb(win.performance.now()), 16);
+        win.cancelAnimationFrame = (id) => win.clearTimeout(id);
+        for (const [key, value] of [["hidden", false], ["visibilityState", "visible"]]) {
+          Object.defineProperty(win.document, key, { configurable: true, get: () => value });
+        }
+      };
+      let shim = "";
+      frame.src = src;
       const app = await new Promise((resolve, reject) => {
-        const t0 = performance.now();
-        const poll = () => {
-          const a = frame.contentWindow?.__app;
-          if (a?.perf) resolve(a);
+        const t0 = performance.now(), tick = new MessageChannel();
+        tick.port1.onmessage = () => {
+          const win = frame.contentWindow, a = win?.__app;
+          if (!shim && frame.contentDocument?.URL === src) {
+            visible(win);
+            shim = a ? "late, after the site's scripts ran" : "before the site's scripts ran";
+          }
+          if (shim && a?.perf) resolve(a);
           else if (performance.now() - t0 > 30000) reject(new Error("the site did not start"));
-          else setTimeout(poll, 0);
+          else tick.port2.postMessage(0);
         };
-        poll();
+        tick.port2.postMessage(0);
       });
       let early = app.perf.warm.length && !app.extensions ? "before the case could watch" : null;
       const push = app.perf.warm.push;
@@ -455,11 +474,7 @@ cases.push(
         return push.apply(this, ms);
       };
       await until(() => app.extensions, "the extensions", 30000);
-      // A page in a background tab draws no frames, so its warm-up never starts and there is no order to check: say so
-      // rather than pass. A visible page's warm-up starts.
-      assert(!frame.contentDocument.hidden,
-        "not checked: the page is hidden, and a hidden page runs no warm-up (run the app test in a visible tab)");
-      await until(() => app.perf.warm.length > 0, "the warm-up", 10000);
+      await until(() => app.perf.warm.length > 0, `the warm-up (the frame shim came ${shim})`, 10000);
       assert.equal(early, null, "a warm-up strip ended before the extensions settled");
     } finally {
       frame.remove();
