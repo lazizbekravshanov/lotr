@@ -720,12 +720,15 @@ const RAW = {
     ],
   },
   'r-uranium': {
-    // Uranium: a rough lump of its ore shining of itself, its light thrown all about it in the tone
+    // Uranium: a broad lump of its ore lying on the ground, broken into faces, lit on its top and left and shaded on its
+    // right in the tone, glinting off one shoulder with the light it gives of itself. The faces are cut in the fill and
+    // the tone, so they hold at 15 px, and the glints stay on one side, so the stone never reads as a sun.
     bg: '#3a6b1f',
     paths: [
-      T(rays(12, 12.2, 8, 10.6, 12, 0.12, -75, [10.6, 9.4])),
-      F(poly([[7.4, 17.8], [5.2, 13.2], [7.2, 8.8], [11.2, 6.6], [15.6, 7.6], [18.4, 11.4], [17.6, 16.2], [13.8, 18.8]])),
-      D('M6.4 13.6L10.8 11.2 12 7.2', 0.9),
+      T(poly([[12.2, 15.4], [16.8, 12.2], [20.6, 14.6], [21.8, 18.6], [20.2, 21.8], [12.4, 21.8]])),
+      F(poly([[1.8, 21.8], [2, 18.2], [4.2, 15.6], [7.6, 13.6], [11.8, 15.2], [12, 21.8]]) + poly([[8.2, 13], [11.6, 10.6], [16.2, 11.6], [12.2, 14.6]])),
+      F(poly([[18.06, 7.98], [17.19, 4.6], [16.56, 8.03]]) + poly([[19.65, 9.09], [22.16, 4.93], [18.5, 8.13]]) + poly([[20.09, 10.89], [22.92, 9.63], [19.83, 9.41]])),
+      D('M7.2 14.4L5.8 17 6.6 20', 0.9),
     ],
   },
   'r-oil': {
@@ -1020,12 +1023,13 @@ const RAW = {
     ],
   },
   'm-guard': {
-    // the Muster: the war-horn that calls it, banded, its bell open, hung from its cord
+    // the Muster: the war-horn that calls it, blown, banded, its bell wide open, its call going out in two arcs in the
+    // tone. The horn lies on the diagonal, so that its outline cannot read as a tick.
     bg: '#5a5a40',
     paths: [
-      S('M8.6 16.6Q11.4 21.6 16.8 15.8', 1.6),
-      F('M2 11.2C1.8 10.4 2.6 10 3.2 10.4 5.6 12 8.4 12.4 11 11.6 13.6 10.8 15.4 8.6 16.31 5.64A3 1.3 5 0 1 22.29 6.16C22.8 11.2 19.4 15.4 14.4 16.8 9.6 18.2 4.4 16.4 2 11.2Z' +
-        ellipse(19.3, 6.1, 2.2, 0.6, 5) + poly([[6.2, 12.8], [7.3, 12.6], [7.7, 15], [6.6, 15.2]]) + poly([[12.4, 11.8], [13.8, 11.2], [15, 15.6], [13.6, 16.2]])),
+      TS('M16.62 3.07A7.2 7.2 0 0 1 20.32 10.45M18.36 2.03A9 9 0 0 1 22.2 9.4', 1.6),
+      F('M1.28 20.55C2.73 15.89 5.12 11.6 9.33 7.8Q9.76 5.34 10.87 4.75A5.2 2.8 63.43 0 1 15.53 14.05Q14.76 14.45 12.8 13.38C8.71 14.75 5.45 17.39 3.92 21.45A1.4 1.4 0 0 1 1.28 20.55Z' +
+        ellipse(13.2, 9.4, 4, 2, 63.43) + 'M4.33 15.51L5.25 14.32 6.76 15.49 5.84 16.67Z'),
     ],
   },
   'm-range': {
