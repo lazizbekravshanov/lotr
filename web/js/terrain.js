@@ -46,7 +46,12 @@ export const COVER = {
   BARREN: 10, ICE: 11,
 };
 
-// Merge the file's tables over the defaults (by id), so a missing colour or name never breaks rendering.
+// The water rows' colours: the palette's sea, the one the map paints (see the end of this file), so the Almanac's
+// legend matches the map whatever the data file says. world.json keeps usaciv's colours on disk.
+const SEA_LEGEND = { 1: COLOR.seaDeep, 2: COLOR.seaCoast, 3: COLOR.seaLake };
+
+// Merge the file's tables over the defaults (by id), so a missing colour or name never breaks rendering; the water
+// rows then take the palette's sea (SEA_LEGEND).
 export function resolveTables(tables) {
   const out = {};
   for (const key of ["water", "relief", "cover"]) {
@@ -54,6 +59,7 @@ export function resolveTables(tables) {
     for (const t of tables?.[key] || []) byId.set(t.id, { ...(byId.get(t.id) || {}), ...t });
     out[key] = [...byId.values()].sort((a, b) => a.id - b.id);
   }
+  for (const t of out.water) if (SEA_LEGEND[t.id]) t.color = SEA_LEGEND[t.id];
   return out;
 }
 

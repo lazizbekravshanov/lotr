@@ -6,7 +6,7 @@ import { planStamps, RELIEF_KINDS, ROCK_STYLES } from "../js/render/art/terrain.
 import { createLore, MOOD_IDS } from "../js/lore.js";
 import { MOOD_TINT, moodRGB, moodOf, rockPalette, ROCK_PALETTES } from "../js/render/art/moods.js";
 import { prepareWorld, terrainColors } from "../js/world.js";
-import { DEFAULT_TABLES, OCEAN_DEEP, SEA_SHELF, SEA_COAST, SEA_LAKE } from "../js/terrain.js";
+import { DEFAULT_TABLES, OCEAN_DEEP, SEA_SHELF, SEA_COAST, SEA_LAKE, resolveTables } from "../js/terrain.js";
 import { LAKE_RGB, SEA_MIST } from "../js/render/art/water.js";
 import { COLOR } from "../js/theme.js";
 import { mix, parseHex } from "../js/color.js";
@@ -237,6 +237,30 @@ export const cases = [
       const [lo, hi] = [sea("seaDeep")[k], sea("seaCoast")[k]].sort((a, b) => a - b);
       assert(SEA_MIST[k] >= lo && SEA_MIST[k] <= hi, `SEA_MIST ${SEA_MIST} is between seaDeep and seaCoast`);
     }
+  }],
+
+  ["the water legend shows the palette's sea", (assert) => {
+    // The Almanac draws the water table's colours as swatches: they must be the sea the map paints, whatever the
+    // data file says. A file like world.json: usaciv's blues on the water rows, and a cover colour of its own.
+    const file = {
+      water: [
+        { id: 1, name: "Open sea", color: "#1b4266" }, { id: 2, name: "Coast", color: "#2d6d97" },
+        { id: 3, name: "Lake", color: "#3a80b0" },
+      ],
+      cover: [{ id: 5, color: "#123456" }],
+    };
+    const sea = [COLOR.seaDeep, COLOR.seaCoast, COLOR.seaLake];
+    const water = (t) => [1, 2, 3].map((id) => t.water.find((e) => e.id === id).color);
+    const cover = (t) => t.cover.map((e) => e.color ?? null);
+    const defaultCover = DEFAULT_TABLES.cover.map((e) => e.color ?? null);
+    const fileCover = DEFAULT_TABLES.cover.map((e) => (e.id === 5 ? "#123456" : e.color ?? null));
+    assert.equal(water(resolveTables(null)), sea, "no tables in the file");
+    assert.equal(water(resolveTables(file)), sea, "usaciv's blues in the file");
+    assert.equal(resolveTables(file).water.find((e) => e.id === 1).name, "Open sea", "the file's names stay");
+    assert.equal(cover(resolveTables(null)), defaultCover, "cover colours untouched");
+    assert.equal(cover(resolveTables(file)), fileCover, "the file's cover colour stays");
+    assert.equal(DEFAULT_TABLES.water.map((e) => e.color ?? null), [null, "#1b4266", "#2d6d97", "#3a80b0"],
+      "DEFAULT_TABLES still mirrors the data file");
   }],
 ];
 
