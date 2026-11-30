@@ -10,7 +10,7 @@
 // and water.js (ocean texture, foam, lakes, rivers). This file orders the layers and draws the map furniture
 // (borders, resources, state names, fog, selection). web/dev/art.html shows every art piece side by side.
 import { css, smoothstep } from "../color.js";
-import { FONT } from "../theme.js";
+import { COLOR, FONT } from "../theme.js";
 import { OCEAN_DEEP_CSS } from "../terrain.js";
 import { LABEL_FONT, LABEL_SPACING, stateIndex, stateOutline } from "../world.js";
 import { drawIcon, hasIcon } from "../icons.js";
@@ -337,7 +337,12 @@ function drawBorders(ctx, w, s, Rpx, lens) {
   // The smoothed shore (render/art/water.js drawShore) draws the waterline; a stroke along the hex edges here would
   // bring the hex staircase back, so it is only drawn when hexes are too small for the shore pass's lobes.
   if (Rpx < 4) strokeSegs(ctx, w.coastLines, "rgba(240,226,180,.5)", 1.1 / s);
-  strokeSegs(ctx, w.stateLines, "rgba(15,10,5,.55)", Math.max(0.8, Math.min(2, Rpx * 0.08)) / s);
+  // usaciv's state line; in the legend terrain view it thins and the realm borders are drawn bold over it.
+  const lineW = Math.max(0.8, Math.min(2, Rpx * 0.08)) / s;
+  if (!lens && w.realmLines) {
+    strokeSegs(ctx, w.stateLines, "rgba(15,10,5,.35)", lineW / 2);
+    strokeSegs(ctx, w.realmLines, COLOR.ironGall, lineW);
+  } else strokeSegs(ctx, w.stateLines, "rgba(15,10,5,.55)", lineW);
   strokeSegs(ctx, w.nationLines, "rgba(255,232,160,.85)", Math.max(1.2, Math.min(3, Rpx * 0.12)) / s);
 }
 

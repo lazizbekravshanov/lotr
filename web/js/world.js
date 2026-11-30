@@ -61,7 +61,7 @@ export function prepareWorld(world, cities, extras = {}) {
 
   // Border segments, grouped for batched drawing. coastLines also carry the water-side normal for foam.
   const bands = new Map(); // stateIdx -> [x0,y0,x1,y1, ix0,iy0,ix1,iy1, ...]
-  const stateLines = [], nationLines = [], coastLines = [];
+  const stateLines = [], statePairs = [], nationLines = [], coastLines = [];
   const INSET = 0.16;
   for (let i = 0; i < n; i++) {
     const o = owner[i];
@@ -76,7 +76,7 @@ export function prepareWorld(world, cities, extras = {}) {
       const seg = [cx + ax, cy + ay, cx + bx, cy + by];
       if (!bands.has(o)) bands.set(o, []);
       bands.get(o).push(...seg, cx + ax * (1 - INSET), cy + ay * (1 - INSET), cx + bx * (1 - INSET), cy + by * (1 - INSET));
-      if (oj >= 0) { if (j > i) stateLines.push(...seg); }
+      if (oj >= 0) { if (j > i) { stateLines.push(...seg); statePairs.push(o, oj); } }
       else if (oj === FOREIGN) nationLines.push(...seg);
       else coastLines.push(...seg);
     }
@@ -100,7 +100,8 @@ export function prepareWorld(world, cities, extras = {}) {
 
   const prepared = {
     raw: world, version: v2 ? 2 : 1, grid, water, relief, cover, pct, tables, shadeK, stateColor, bands,
-    stateLines, nationLines, coastLines, foreignCoast, cityByCell, coverRGB: null, stateLabels: null,
+    stateLines, statePairs, nationLines, coastLines, foreignCoast, cityByCell, coverRGB: null, stateLabels: null,
+    realmLines: null, // the stateLines that are realm borders; main.js sets it in the legend tongue (see realmLines())
     resources: null, terrainColors: null, colors: null, rgb: null, dim: null,
   };
   prepared.coverRGB = tables.cover.reduce((a, t) => ((a[t.id] = t.color ? parseHex(t.color) : null), a), []);
@@ -405,6 +406,17 @@ function prepareResources(res) {
 }
 
 // --- state outlines (selection highlight) ----------------------------------------------------------------------
+
+/** The stateLines segments whose two owners lie in different realms, as a flat [x0,y0,x1,y1, ...] list.
+ *  realmOf(stateIndex) → a realm object or null. Realms are compared by identity, so a realm's edge beside a state
+ *  that is in no realm still counts, and two states in no realm share no border. */
+export function realmLines(w, realmOf) {
+  const out = [];
+  for (let k = 0, p = 0; k < w.stateLines.length; k += 4, p += 2) {
+    if (realmOf(w.statePairs[p]) !== realmOf(w.statePairs[p + 1])) out.push(w.stateLines[k], w.stateLines[k + 1], w.stateLines[k + 2], w.stateLines[k + 3]);
+  }
+  return out;
+}
 
 /** Resolve a state reference (index, abbr, fips, or {abbr|fips|index}) to its index in world.states, or -1. */
 export function stateIndex(w, ref) {
