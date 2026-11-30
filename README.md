@@ -1,10 +1,10 @@
 # The Reunited States
 
 The real United States, drawn as Middle-earth. This is a Tolkien edition of Andrej Karpathy's
-[usaciv](https://karpathy.ai/usaciv): the same land, the same public data and the same hex map, with new names,
-and a stated reason for every match. One switch shows the real names again.
+[usaciv](https://karpathy.ai/usaciv): the same land, the same public data and the same hex map, with new names for its
+lands, cities, rivers and wonders, each with a stated reason. One switch shows the real names again.
 
-"The Reunited States" is a working name. Nothing here is a game; it is a visualizer.
+It lives at [lazizbek.us/lotr](https://www.lazizbek.us/lotr). Nothing here is a game; it is a visualizer.
 
 ## Quick start
 
@@ -63,7 +63,8 @@ The design is in [docs/superpowers/specs/2026-11-25-reunited-states-design.md](d
 - Most of the data comes from U.S. federal agencies and is in the public domain. Natural Earth is public domain.
   The faith lenses are derived from the 2020 U.S. Religion Census (© 2022 ASARB), used under the ARDA terms, which
   ask for credit to the Association of Statisticians of American Religious Bodies and the Association of Religion
-  Data Archives. Please keep that credit if you reuse them. The in-app sources list gives every file, URL and checksum.
+  Data Archives. Please keep that credit if you reuse them. The in-app sources list gives every source, with each file's address,
+  date and size.
 - This is an unofficial, non-commercial fan project. It is not affiliated with or endorsed by the Tolkien Estate,
   Middle-earth Enterprises, Warner Bros., New Line Cinema or Amazon. All artwork is original and drawn in code;
   nothing is taken from the films, the series or the published maps.

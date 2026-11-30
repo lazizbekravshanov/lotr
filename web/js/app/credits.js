@@ -41,10 +41,10 @@ export function creditsHTML({ sources = [], site = SITE, font = FONT } = {}) {
     ? `<p>Every number comes from ${sources.length} public sources, published by:</p>
       <ul>${names.map((n) => `<li>${escapeHTML(n)}</li>`).join("")}</ul>
       <p>${escapeHTML(faith)}</p>
-      <p>The Almanac lists every source file, its address and its checksum.</p>`
+      <p>The Almanac lists every source, with the address, date and size of each file it drew on.</p>`
     : `<p>${escapeHTML(FAITH_FALLBACK)}</p>`;
   return `<h2 id="help-about-title" tabindex="-1">About and credits</h2>
-    <p>${escapeHTML(site.name)} draws the real lower 48 states, and the public data behind them, as a hex map of legend: realms made of whole states, and names that each come with a stated reason. Every number is real and unchanged, and the Names button in the top bar brings back the real names.</p>
+    <p>${escapeHTML(site.name)} draws the real lower 48 states, and the public data behind them, as a hex map of legend: realms made of whole states, and lands, cities, rivers and wonders whose new names each come with a stated reason. Every number is real and unchanged, and the Names button in the top bar brings back the real names.</p>
     <h3>Built on usaciv</h3>
     <p>This site is built on ${link(site.upstream, "usaciv")} by Andrej Karpathy, under the MIT licence; his copyright notice is kept beside ours. Our source code is at ${link(site.source, siteHost(site.source))}, also under the MIT licence.</p>
     <h3>Data</h3>
