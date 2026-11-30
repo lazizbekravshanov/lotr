@@ -934,6 +934,39 @@ export const cases = [
     assert.equal(moved.slice(0, 4), [], `${moved.length} massifs whose peaks or trees move from upx ${UPX[0]}`);
   }],
 
+  ["a hill keeps its mounds, and a snowy clump its bare trees, at every zoom", (assert) => {
+    // Like a massif, a hill sprite and a clump are painted once per size bucket, and their shapes must come out the
+    // same at every bucket: only the marks that come with the size may change (a hill's surface dots or grass, chalk
+    // scars, rocky facets and hatching; a bare tree's twigs). Recorded at the buckets from the far tier to the
+    // deepest zoom, for hills of dry, green, barren and icy cover in the moods that mark them their own way (all 12
+    // variants), and for the snow's broadleaf and mixed clumps (all 8 variants): each mound's outline (the Path2D
+    // fills) and where each mound and tree stands (the shadows' translates), and the curves of every bare tree's limbs
+    // and every conifer's tiers, must not move.
+    const rgb = (cv) => parseHex(DEFAULT_TABLES.cover.find((t) => t.id === cv).color).join(".");
+    const keep = (names) => ([op, ...a]) => (op === "translate" ? [["translate", ...a]]
+      : op === "fill" && a[0] instanceof RecPath && names.includes("fill") ? [["fill", ...a[0].ops]]
+      : op === "quadraticCurveTo" && names.includes("curves") ? [["quadraticCurveTo", ...a]] : []);
+    const moved = [];
+    const check = (name, arg, nv, UPX, names) => {
+      for (let v = 0; v < nv; v++) {
+        const shapes = (upx) => JSON.stringify(recordPaint(name, upx, v, arg).flatMap(keep(names)));
+        const want = shapes(UPX[0]);
+        for (const upx of UPX.slice(1)) {
+          if (shapes(upx) !== want) moved.push(`${name} ${arg} variant ${v} at upx ${upx}`);
+        }
+      }
+    };
+    for (const cv of [4, 5, 10, 11]) {
+      for (const mood of ["common", "downs", "stone", "snow", "ash", "wizard", "sun"]) {
+        check("hill", `${cv}.${rgb(cv)}.${mood}`, 12, [8, 14, 28, 60, 128, 256], ["fill"]);
+      }
+    }
+    for (const kind of ["decid", "mixed"]) check("clump", `${kind}@snow`, 8, [8, 14, 28, 60, 181], ["curves"]);
+    const curves = recordPaint("clump", 60, 0, "decid@snow").filter(([op]) => op === "quadraticCurveTo").length;
+    assert(curves >= 20, `${curves} limb curves in a snowy broadleaf clump`);
+    assert.equal(moved.slice(0, 4), [], `${moved.length} hills and clumps whose shapes move from the first bucket`);
+  }],
+
   ["the land fills every zoom of a screen from one set of pattern tiles", (assert) => {
     // drawTerrainGlyphs reads the device scale back from its context and keys the pattern tiles (textures and
     // fields) by tileDpr of it: the screen's DPR. Keyed by the plain quotient (device scale over zoom), which float32

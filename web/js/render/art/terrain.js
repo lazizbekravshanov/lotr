@@ -73,8 +73,8 @@
 //   and another on the shade face, 4-12 ink hatch strokes running down the shade face (none under ~14 device px),
 //   snow above a thin broken ink snow line; no gradient but the soft ground shadow. Its peaks and trees are the same
 //   at every sprite size, so a massif keeps them through a zoom; only those marks come with the size. Hills: two
-//   flat tones split along a soft terminator, a thinner ink crest, a few hatch strokes. Mesas keep their red strata,
-//   inked round.
+//   flat tones split along a soft terminator, a thinner ink crest, a few hatch strokes; a hill keeps its mounds
+//   through a zoom as a massif does. Mesas keep their red strata, inked round.
 //   The land's mood (moods.js) never moves the relief; it only repaints it. A massif takes the mood's rock
 //   (rockPalette: granite, limestone, basalt, sunrock, slate or heavier snow; never on the plateau's red rock,
 //   which is real); a hill takes its cover colour as the mood tints it (downs show chalk scars, stone hills grey
@@ -2179,13 +2179,16 @@ function bareTree(g, x, y, h, r, px, shadow = true) {
     ends.push([ex, ey, a]);
   }
   g.stroke();
+  // The twigs come with the size: they draw from a generator of their own, seeded from r at every size, so the trees
+  // drawn after this one (a clump shares r) keep their shapes through a zoom.
+  const rt = rng(Math.floor(r() * 2 ** 31));
   if (h / px < 12) return;
   g.strokeStyle = "#7c746d";
   g.lineWidth = Math.max(px * 0.6, h * 0.016);
   g.beginPath();
   for (const [ex, ey, a] of ends) {
     for (const s of [-0.5, 0.5]) {
-      const b = a + s + (r() - 0.5) * 0.2, l = cr * (0.2 + r() * 0.12);
+      const b = a + s + (rt() - 0.5) * 0.2, l = cr * (0.2 + rt() * 0.12);
       g.moveTo(ex, ey);
       g.lineTo(ex + Math.cos(b) * l, ey + Math.sin(b) * l);
     }
@@ -2826,22 +2829,24 @@ function paintHill(g, upx, v, tone) {
   const [cvStr, red, green, blue, mood] = tone.split("."); // `${cover}.${r}.${g}.${b}.${mood}`
   const cv = +cvStr;
   const T = hillPalette(cv, [+red, +green, +blue], mood);
-  const r = rng(v * 613 + cv * 37 + 11);
+  const seed = v * 613 + cv * 37 + 11;
+  const r = rng(seed);
   const px = 1 / upx;
   const mounds = [];
   if (v % 3 === 0) mounds.push({ x: 0.3 + r() * 0.1, w: 0.3 + r() * 0.06, h: 0.16 + r() * 0.05, y: -0.04 });
   mounds.push({ x: (r() - 0.5) * 0.08, w: 0.46 + r() * 0.1, h: 0.26 + r() * 0.08, y: 0 });
   if (v % 4 === 1) mounds.push({ x: -0.36 - r() * 0.05, w: 0.24, h: 0.11 + r() * 0.04, y: 0.05 });
   for (const m of mounds) softShadow(g, m.x + m.w * 0.35, m.y + 0.02, m.w * 0.95, 0.11, 0.34);
-  for (const m of mounds) paintMound(g, m, T, r, px, upx);
+  mounds.forEach((m, k) => paintMound(g, m, T, r, rng(seed + 1 + k), px, upx)); // each mound's marks: seed + 1 to + 3
 }
 
 /**
  * A mound in the book-map hand: two flat tones split along a soft terminator through the summit, a few short hatch
  * strokes on the shade flank, an ink line along the crest (thinner than a mountain's). Downs show chalk scars, stone
- * hills grey rocky facets.
+ * hills grey rocky facets. r draws its shape (where its summit leans), the same draw at every size, and goes on to the
+ * hill's next mound; rm draws the marks that come with the size: surface dots or grass, scars, facets and hatching.
  */
-function paintMound(g, { x, y, w, h }, T, r, px, upx) {
+function paintMound(g, { x, y, w, h }, T, r, rm, px, upx) {
   const top = x - w * 0.12 + (r() - 0.5) * 0.08;
   const crest = new Path2D();
   crest.moveTo(x - w, y);
@@ -2869,9 +2874,9 @@ function paintMound(g, { x, y, w, h }, T, r, px, upx) {
     // grass strokes on green ones.
     if (T.dry) {
       const dots = SCRUB_DOTS[T.mood] || SCRUB_DOTS.plain;
-      for (let k = 0, n = 6 + Math.floor(r() * 6); k < n; k++) {
-        const gx = x - w * 0.8 + r() * w * 1.6, gy = y - h * (0.15 + r() * 0.6) * rise(gx);
-        const br = Math.max(px * 1.3, 0.016 + r() * 0.012);
+      for (let k = 0, n = 6 + Math.floor(rm() * 6); k < n; k++) {
+        const gx = x - w * 0.8 + rm() * w * 1.6, gy = y - h * (0.15 + rm() * 0.6) * rise(gx);
+        const br = Math.max(px * 1.3, 0.016 + rm() * 0.012);
         g.fillStyle = css(T.sh, 0.7);
         g.beginPath();
         g.arc(gx + br * 0.5, gy + br * 0.35, br, 0, TAU);
@@ -2884,7 +2889,7 @@ function paintMound(g, { x, y, w, h }, T, r, px, upx) {
     } else {
       g.lineWidth = Math.max(px, 0.01);
       for (let k = 0; k < 10; k++) {
-        const gx = x - w * 0.8 + r() * w * 1.6, gy = y - h * (0.1 + r() * 0.7) * rise(gx);
+        const gx = x - w * 0.8 + rm() * w * 1.6, gy = y - h * (0.1 + rm() * 0.7) * rise(gx);
         g.strokeStyle = k % 2 ? css(mix(T.lit, WARM, 0.4), 0.55) : css(T.sh, 0.45);
         g.beginPath();
         g.moveTo(gx, gy);
@@ -2895,8 +2900,8 @@ function paintMound(g, { x, y, w, h }, T, r, px, upx) {
   }
   if (big > 14 && T.mood === "downs") {
     // Chalk scars: pale gashes where the turf has broken, down the slope.
-    for (let k = 0, n = 1 + Math.floor(r() * 2.4); k < n; k++) {
-      const cx = x - w * 0.6 + r() * w * 1.1, cy = y - h * (0.45 + r() * 0.3) * rise(cx), len = h * (0.22 + r() * 0.16);
+    for (let k = 0, n = 1 + Math.floor(rm() * 2.4); k < n; k++) {
+      const cx = x - w * 0.6 + rm() * w * 1.1, cy = y - h * (0.45 + rm() * 0.3) * rise(cx), len = h * (0.22 + rm() * 0.16);
       const sw = Math.max(px * 1.6, w * 0.035);
       poly(g, [[cx - sw, cy], [cx + sw * 0.6, cy - sw * 0.3], [cx + sw * 0.9 + len * 0.18, cy + len], [cx - sw * 0.2 + len * 0.12, cy + len * 0.92]]);
       g.fillStyle = "#f1ecdc";
@@ -2908,9 +2913,9 @@ function paintMound(g, { x, y, w, h }, T, r, px, upx) {
   }
   if (big > 14 && T.mood === "stone") {
     // Grey rocky facets: angular outcrops, a lit facet and a shaded one, inked.
-    for (let k = 0, n = 2 + Math.floor(r() * 2); k < n; k++) {
-      const cx = x - w * 0.55 + ((k + 0.5) / n) * w * 1.1 + (r() - 0.5) * w * 0.2, cy = y - h * (0.3 + r() * 0.35) * rise(cx);
-      const s = w * (0.09 + r() * 0.06), peak = [cx + (r() - 0.5) * s * 0.4, cy - s * 0.9];
+    for (let k = 0, n = 2 + Math.floor(rm() * 2); k < n; k++) {
+      const cx = x - w * 0.55 + ((k + 0.5) / n) * w * 1.1 + (rm() - 0.5) * w * 0.2, cy = y - h * (0.3 + rm() * 0.35) * rise(cx);
+      const s = w * (0.09 + rm() * 0.06), peak = [cx + (rm() - 0.5) * s * 0.4, cy - s * 0.9];
       const L = [cx - s, cy + s * 0.25], B = [cx + s * 0.1, cy + s * 0.4], Rr = [cx + s * 0.9, cy + s * 0.2];
       poly(g, [L, peak, B]);
       g.fillStyle = "#b5b3ac";
@@ -2929,8 +2934,8 @@ function paintMound(g, { x, y, w, h }, T, r, px, upx) {
     const n = Math.max(2, Math.min(5, Math.round(2 + (big - 20) / 12)));
     g.beginPath();
     for (let k = 0; k < n; k++) {
-      const hx = ax + (x + w * 0.78 - ax) * ((k + 0.35 + r() * 0.3) / n), hy = y - h * rise(hx) + h * 0.1;
-      const len = h * (0.22 + 0.14 * (k / n)) * (0.85 + r() * 0.3);
+      const hx = ax + (x + w * 0.78 - ax) * ((k + 0.35 + rm() * 0.3) / n), hy = y - h * rise(hx) + h * 0.1;
+      const len = h * (0.22 + 0.14 * (k / n)) * (0.85 + rm() * 0.3);
       g.moveTo(hx, hy);
       g.lineTo(hx + len * 0.42, hy + len * 0.9);
     }
