@@ -21,6 +21,9 @@
 //
 //   planStamps(w, i, {Rpx = 28, lod, bridges = true}) → [{name, arg, v, x, y, k, z, layer}]
 //     what drawTerrainGlyphs would draw for cell i, planned without painting a sprite (tests and tools)
+//   SPRITE_BOXES   each sprite's box by name ({x0, y0, x1, y1}, R units around its anchor): a stamp's sprite is cached
+//                  as `terrain:${name}:${arg}:${v}` in one canvas of ceil((x1 - x0) × upx) × ceil((y1 - y0) × upx)
+//                  device px, upx = bucketPx(Rpx × dpr, {min: 6, max: 256}) (sprites.js)
 //   RELIEF_KINDS   the sprites that draw relief ("mtn", "mesa", "hill")
 //   ROCK_STYLES    the massif styles; a massif's arg is `${style}|${rock palette}` (moods.js rockPalette), and
 //                  `${style}|${rock palette}|${tree set}` for the styles with trees on their slopes (green, greensnow;
@@ -1743,6 +1746,11 @@ const SPRITES = {
   mist: { box: HEX_BOX, paint: paintMist },
   ...STAMPS, // the open lands' stamps (stamps.js): hedges, herd, seagrass, stones, barrow, tussock, thicket
 };
+
+/** Each sprite's box by name, read-only ({x0, y0, x1, y1} in R units around its anchor), for tests and tools. */
+export const SPRITE_BOXES = Object.freeze(
+  Object.fromEntries(Object.entries(SPRITES).map(([name, def]) => [name, Object.freeze({ ...def.box })])),
+);
 
 function sprite(env, name, arg, v) {
   const key = `terrain:${name}:${arg}:${v}`;

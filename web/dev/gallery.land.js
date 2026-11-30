@@ -1,5 +1,6 @@
 // The art gallery's two mood sections (dev/gallery.js hands over its helpers through useGallery):
-//  * renderMoods: every mood's tile art as the full matrix, 11 covers x 6 relief rows, at the four zoom tiers.
+//  * renderMoods: every mood's tile art as the full matrix, 11 covers x 7 rows (relief, forest, farm-woods), at the four
+//    zoom tiers.
 //  * renderMoodMap: every mood on the real map, a 16 x 10 hex crop around the mood's heart, at the mid and near tiers.
 // ?mood=shire,ash keeps only those moods; ?only=moods,moodmap (gallery.js) keeps only these sections.
 import { prepareWorld, applyLens, terrainColors } from "../js/world.js";
@@ -38,12 +39,15 @@ export async function renderMoods() {
   const sec = G.section("moods", "Moods: cover × relief",
     "Every mood on every cover and relief, drawn by <code>drawTerrainGlyphs()</code> on the tile colour of <code>world.js</code>, " +
     "at the four zoom tiers. Each mood has a world of its own with every cell set to that mood. Hex shading is off. " +
-    "Rows: flat, hills, mountains, peaks, then flat and hills that are 35% forest. Filter with <code>?mood=shire,ash</code>.");
+    "Rows: flat, hills, mountains, peaks, then flat and hills that are 35% forest, then flat woods with 25% fields among " +
+    "them (the Shire hedges these farm-woods; the cropland column shows each mood's fields among trees). " +
+    "Filter with <code>?mood=shire,ash</code>.");
   const names = await moodNames();
   const covers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
   const rowsSpec = [
     { name: "Flat", relief: 0 }, { name: "Hills", relief: 1 }, { name: "Mountains", relief: 2 }, { name: "Peaks", relief: 3 },
     { name: "Flat, 35% forest", relief: 0, forest: 35 }, { name: "Hills, 35% forest", relief: 1, forest: 35 },
+    { name: "Woods, 25% fields", relief: 0, woods: 70, fields: 25 },
   ];
   const tables = resolveTables(null);
   const coverName = (c) => tables.cover.find((t) => t.id === c)?.name ?? `cover ${c}`;
@@ -51,9 +55,15 @@ export async function renderMoods() {
     const world = G.synthWorld(covers.length, rowsSpec.length, (c, r) => {
       const cv = covers[c], rs = rowsSpec[r];
       const pct = {};
-      if (G.PCT_KEY[cv]) pct[G.PCT_KEY[cv]] = rs.forest ? 55 : 85;
-      if (rs.forest && G.PCT_KEY[cv] !== "forest") pct.forest = rs.forest;
-      if (rs.forest && G.PCT_KEY[cv] === "forest") pct.forest = 90;
+      if (rs.fields) {
+        // Woods with fields among them, whatever the cover: the farm-woods.
+        pct.forest = rs.woods;
+        pct.crop = rs.fields;
+      } else {
+        if (G.PCT_KEY[cv]) pct[G.PCT_KEY[cv]] = rs.forest ? 55 : 85;
+        if (rs.forest && G.PCT_KEY[cv] !== "forest") pct.forest = rs.forest;
+        if (rs.forest && G.PCT_KEY[cv] === "forest") pct.forest = 90;
+      }
       return { owner: 0, cover: cv, relief: rs.relief, elev: G.RELIEF_ELEV[rs.relief], pct };
     });
     const mood = new Uint8Array(world.owner.length).fill(MOOD_IDS.indexOf(id));

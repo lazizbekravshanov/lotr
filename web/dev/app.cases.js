@@ -274,4 +274,110 @@ cases.push(
     assert(basins >= 5, `${basins} of them are basins with an ash pan`);
     assert.equal(cracked, [], "Nevada cells with plain cracks");
   }],
+
+  ["the gallery shows every mood at four zooms", async (assert) => {
+    // The Land milestone's proof: the art gallery paints every mood on every cover and relief at the four zoom tiers,
+    // and on the real map at two zooms.
+    const { MOOD_IDS } = await import("../js/lore.js");
+    const frame = document.createElement("iframe");
+    frame.title = "The art gallery's mood sections";
+    frame.src = new URL("art.html?only=moods,moodmap", import.meta.url).href;
+    document.body.appendChild(frame);
+    try {
+      const doc = await until(() => {
+        const d = frame.contentDocument;
+        return d?.getElementById("status")?.textContent.startsWith("Rendered") && d;
+      }, "the gallery's mood sections", 60000);
+      assert.equal([...doc.querySelectorAll(".err")].map((p) => p.textContent), [], "sections that failed");
+      for (const id of MOOD_IDS) {
+        const tiers = [...doc.querySelectorAll(`canvas[data-mood="${id}"][data-tier]`)].map((cv) => +cv.dataset.tier);
+        assert.equal(tiers.sort((a, b) => a - b), [8, 14, 28, 60], `${id}: the matrix's tiers`);
+        assert.equal(doc.querySelectorAll(`canvas[data-mood="${id}"][data-map]`).length, 2, `${id}: crops of the real map`);
+      }
+    } finally {
+      frame.remove();
+    }
+  }],
+
+  ["mood art stays within the sprite budget", async (assert, { open }) => {
+    // The terrain sprites one view needs must fit the sprite cache with room to spare. The draw path caches each stamp's
+    // sprite as terrain:${name}:${arg}:${v} at the zoom's size bucket, upx = bucketPx(Rpx × dpr), in one canvas of
+    // ceil(box width × upx) × ceil(box height × upx) device px (sprites.js getSprite). A window of the cells a 1440 × 900
+    // view covers slides over the map a quarter window at a time, at DPR 2, at three near and two close zooms. The
+    // largest window's distinct sprites must stay within 80% of sprites.js's BUDGET_PX (24e6), the low-water mark its
+    // eviction runs down to, so terrain alone never forces an eviction pass within a frame.
+    const { planStamps, SPRITE_BOXES } = await import("../js/render/art/terrain.js");
+    const { bucketPx } = await import("../js/render/art/sprites.js");
+    const { lodFor } = await import("../js/render/art/lod.js");
+    const { app } = await open("");
+    const LIMIT = 0.8 * 24e6, DPR = 2, VIEW_W = 1440, VIEW_H = 900;
+    const { grid } = app.w;
+    const bare = Object.create(app.w);
+    bare.mood = null;
+    // Every land cell's sprites at hex radius Rpx, as ids into `area`, each sprite's canvas in device px.
+    const plan = (w, Rpx) => {
+      const upx = bucketPx(Rpx * DPR, { min: 6, max: 256 });
+      const ids = new Map(), area = [], cells = new Array(grid.size);
+      for (let i = 0; i < grid.size; i++) {
+        if (w.water[i]) continue;
+        const own = new Set();
+        for (const st of planStamps(w, i, { Rpx, lod: lodFor(Rpx) })) {
+          const key = `${st.name}|${st.arg}|${st.v}`;
+          if (!ids.has(key)) {
+            const b = SPRITE_BOXES[st.name];
+            ids.set(key, area.length);
+            area.push(Math.ceil((b.x1 - b.x0) * upx) * Math.ceil((b.y1 - b.y0) * upx));
+          }
+          own.add(ids.get(key));
+        }
+        cells[i] = [...own];
+      }
+      return { keys: ids.size, area, cells };
+    };
+    // A window's first row or column along an axis of n cells: every `step` from 0, then the far edge.
+    const starts = (n, size, step) => {
+      const out = [];
+      for (let s = 0; s < n - size; s += step) out.push(s);
+      out.push(Math.max(0, n - size));
+      return out;
+    };
+    // The window with the largest working set at Rpx: {px, Rpx, col, row}.
+    const largest = ({ area, cells }, Rpx) => {
+      const cols = Math.ceil(VIEW_W / (Math.sqrt(3) * Rpx)) + 2, rows = Math.ceil(VIEW_H / (1.5 * Rpx)) + 2;
+      const seen = new Int32Array(area.length).fill(-1);
+      let best = { px: 0 }, gen = 0;
+      for (const row of starts(grid.rows, rows, Math.max(1, Math.round(rows / 4)))) {
+        for (const col of starts(grid.cols, cols, Math.max(1, Math.round(cols / 4)))) {
+          gen++;
+          let px = 0;
+          for (let r = row; r < Math.min(grid.rows, row + rows); r++) {
+            for (let c = col; c < Math.min(grid.cols, col + cols); c++) {
+              for (const id of cells[r * grid.cols + c] || []) {
+                if (seen[id] !== gen) {
+                  seen[id] = gen;
+                  px += area[id];
+                }
+              }
+            }
+          }
+          if (px > best.px) best = { px, Rpx, col, row };
+        }
+      }
+      return best;
+    };
+    let moods = { px: 0 }, plain = { px: 0 }, keys = null;
+    for (const Rpx of [22, 30, 43, 44, 60]) { // near, then close
+      const a = plan(app.w, Rpx), b = plan(bare, Rpx);
+      if (Rpx === 30) keys = [a.keys, b.keys];
+      const la = largest(a, Rpx), lb = largest(b, Rpx);
+      if (la.px > moods.px) moods = la;
+      if (lb.px > plain.px) plain = lb;
+    }
+    const mpx = (v) => `${(v / 1e6).toFixed(2)}M px`;
+    const where = (b) => `${mpx(b.px)} (R ${b.Rpx} px, the window from column ${b.col}, row ${b.row})`;
+    const msg = `the largest working set is ${where(moods)} with moods and ${where(plain)} without; the whole country ` +
+      `has ${keys[0]} distinct sprites at the near tier (R 30 px) with moods and ${keys[1]} without`;
+    assert(keys[0] > keys[1], `the moods must be on the map: ${msg}`);
+    assert(moods.px <= LIMIT, `over ${mpx(LIMIT)}: ${msg}`);
+  }],
 );
