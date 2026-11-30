@@ -28,6 +28,8 @@
 //                  device px, upx = spriteUpx(name, bucketPx(Rpx × dpr, {min: 6, max: 256})) (sprites.js)
 //   spriteUpx(name, upx) → number   the size bucket sprite `name` is painted at: the zoom's bucket, held at the
 //                  sprite's ceiling where it has one (massifs: the 181 bucket); the sprite still draws full size
+//   paintStamp(g, name, upx, v, arg)   paints sprite `name` (variant v) into g as the sprite cache does, g set to
+//                  R units at upx device px per unit (tests and tools)
 //   RELIEF_KINDS   the sprites that draw relief ("mtn", "mesa", "hill")
 //   ROCK_STYLES    the massif styles; a massif's arg is `${style}|${rock palette}` (moods.js rockPalette), and
 //                  `${style}|${rock palette}|${tree set}` for the styles with trees on their slopes (green, greensnow;
@@ -69,8 +71,10 @@
 //   Relief is drawn in a book-map hand; trees stay painted. A massif is an inked profile: an iron-gall outline
 //   (theme.js COLOR.ironGall) that wobbles a little by hand, a flat wash on the lit face (left of the ridge line)
 //   and another on the shade face, 4-12 ink hatch strokes running down the shade face (none under ~14 device px),
-//   snow above a thin broken ink snow line; no gradient but the soft ground shadow. Hills: two flat tones split
-//   along a soft terminator, a thinner ink crest, a few hatch strokes. Mesas keep their red strata, inked round.
+//   snow above a thin broken ink snow line; no gradient but the soft ground shadow. Its peaks and trees are the same
+//   at every sprite size, so a massif keeps them through a zoom; only those marks come with the size. Hills: two
+//   flat tones split along a soft terminator, a thinner ink crest, a few hatch strokes. Mesas keep their red strata,
+//   inked round.
 //   The land's mood (moods.js) never moves the relief; it only repaints it. A massif takes the mood's rock
 //   (rockPalette: granite, limestone, basalt, sunrock, slate or heavier snow; never on the plateau's red rock,
 //   which is real); a hill takes its cover colour as the mood tints it (downs show chalk scars, stone hills grey
@@ -1780,6 +1784,14 @@ export function spriteUpx(name, upx) {
   return max && upx > max ? max : upx;
 }
 
+/**
+ * Paints sprite `name` (variant v, arg) into g, as the sprite cache does: g is set to R units, upx device px per unit,
+ * the anchor at the origin (tests and tools; the draw path paints through getSprite).
+ */
+export function paintStamp(g, name, upx, v, arg) {
+  SPRITES[name].paint(g, upx, v, arg);
+}
+
 function sprite(env, name, arg, v) {
   const key = `terrain:${name}:${arg}:${v}`;
   let spr = env.memo.get(key);
@@ -2340,13 +2352,16 @@ const ROCK = {
 
 /**
  * One massif: a main peak, sometimes a hazy shoulder behind and a low spur in front. Base centre at (0, 0). arg
- * `${style}|${rock palette}`, plus `|${tree set}` for a style with trees on its slopes.
+ * `${style}|${rock palette}`, plus `|${tree set}` for a style with trees on its slopes. Its shapes (the peaks and the
+ * trees) draw from r alone, the same draws at every size, so a massif keeps them through a zoom; the marks that come
+ * with the size (hatching, the snow line's ink, limestone's cliffs, the sage dots) draw from generators of their own.
  */
 function paintMountain(g, upx, v, arg) {
   const [style, palette, set] = arg.split("|");
   const base = MTN[style] || MTN.rock, rock = ROCK[palette] || {};
   const S = { ...base, ...rock, snow: base.snow && base.snow + (rock.snowMore || 0) };
-  const r = rng(v * 104729 + style.length * 977 + 3);
+  const seed = v * 104729 + style.length * 977 + 3;
+  const r = rng(seed);
   const px = 1 / upx;
   const H = S.h * (0.9 + r() * 0.16);
   const lean = r() < 0.5 ? -1 : 1;
@@ -2355,13 +2370,14 @@ function paintMountain(g, upx, v, arg) {
   peaks.push({ x: (r() - 0.5) * 0.1, h: H, wl: 0.48 + r() * 0.14, wr: 0.46 + r() * 0.14, haze: 0, y: 0 });
   if (r() < 0.45) peaks.push({ x: -lean * (0.36 + r() * 0.1), h: H * (0.3 + r() * 0.12), wl: 0.26, wr: 0.3, haze: 0, y: 0.07, foot: true });
   softShadow(g, 0.28, 0.04, 0.82, 0.17, 0.38);
-  for (const p of peaks) drawPeak(g, p, S, r, px, upx);
+  peaks.forEach((p, k) => drawPeak(g, p, S, r, rng(seed + 2 + k), px, upx)); // each peak's marks: seed + 2 to + 4
   if (S.sage && upx > 24) {
     // Sparse sagebrush and juniper dots on the lower slopes: grey ash scrub on basalt, silver sage on slate.
     const dots = palette === "basalt" ? SCRUB_DOTS.ash : palette === "slate" ? SCRUB_DOTS.wizard : ["#7d8656", "#5f6b45"];
-    for (let k = 0, n = 7 + Math.floor(r() * 6); k < n; k++) {
-      const x = (r() - 0.5) * 1.05, y = -0.02 - r() * 0.16 * (1 - Math.abs(x));
-      const br = Math.max(px * 1.4, 0.014 + r() * 0.01);
+    const rs = rng(seed + 5);
+    for (let k = 0, n = 7 + Math.floor(rs() * 6); k < n; k++) {
+      const x = (rs() - 0.5) * 1.05, y = -0.02 - rs() * 0.16 * (1 - Math.abs(x));
+      const br = Math.max(px * 1.4, 0.014 + rs() * 0.01);
       g.fillStyle = "rgba(40,44,24,.55)";
       g.beginPath();
       g.arc(x + br * 0.4, y + br * 0.3, br, 0, TAU);
@@ -2377,7 +2393,7 @@ function paintMountain(g, upx, v, arg) {
     const ts = [];
     for (let k = 0; k < n; k++) ts.push([(k / (n - 1) - 0.5) * 1.05 + (r() - 0.5) * 0.1, 0.03 + r() * 0.1, 0.17 + r() * 0.09]);
     ts.sort((p, q) => p[1] - q[1]);
-    const r2 = rng(v * 104729 + style.length * 977 + 4); // the set's own draws, after the massif's
+    const r2 = rng(seed + 1); // the set's own draws, after the massif's
     for (const [tx, ty, th] of ts) {
       const pi = Math.floor(r() * CONIF.length), snow = S.snow > 0 && r() < 0.4;
       setTree(g, set, tx, ty, { conif: true, h: th, pi, snow, u: r2() }, px, true, r2);
@@ -2397,8 +2413,10 @@ function xAt(pts, y) {
 /**
  * One peak in the book-map hand: the summit p.h above the base line p.y at p.x, half-widths p.wl (lit side) and p.wr.
  * A hazy peak behind (p.haze) is paler, unhatched and inked at half strength; a foot spur (p.foot) is never snowy.
+ * r draws its shapes, the same draws at every size (the massif's r goes on to the next peak and the trees); rm draws
+ * the marks drawn only from some size up: the hatching, the snow line's ink breaks and limestone's cliffs.
  */
-function drawPeak(g, p, S, r, px, upx) {
+function drawPeak(g, p, S, r, rm, px, upx) {
   const by = p.y, sx = p.x, sy = by - p.h, hpx = p.h * upx, lw = Math.max(px * 1.2, 0.016);
   const tone = (c) => css(p.haze ? mix(C(c), HAZE, p.haze) : C(c));
   // Silhouette: concave flanks, steep under the summit and flaring at the foot, one of them broken by a shoulder;
@@ -2465,7 +2483,7 @@ function drawPeak(g, p, S, r, px, upx) {
       g.stroke();
     }
   }
-  if (S.cliffs && hpx >= 24 && !p.haze) whiteCliffs(g, p, leftFlank, ridge, snowF, r, px);
+  if (S.cliffs && hpx >= 24 && !p.haze) whiteCliffs(g, p, leftFlank, ridge, snowF, rm, px);
   if (S.rust && !p.haze) {
     // Basalt: the lit edges glow rust, just inside the outline (the left flank and summit, the upper ridge).
     g.beginPath();
@@ -2485,9 +2503,9 @@ function drawPeak(g, p, S, r, px, upx) {
     const t0 = Math.max(0.08, snowF);
     g.beginPath();
     for (let k = 0; k < n; k++) {
-      const t = t0 + ((0.97 - t0) * (k + 0.25 + r() * 0.5)) / n;
+      const t = t0 + ((0.97 - t0) * (k + 0.25 + rm() * 0.5)) / n;
       const y0 = sy + p.h * t, x0 = xAt(ridge, y0) + px * 1.5;
-      const run = Math.max(px * 3, (xAt(rightFlank, y0) - x0) * (0.6 + r() * 0.25)), fall = run * (1.05 + r() * 0.25);
+      const run = Math.max(px * 3, (xAt(rightFlank, y0) - x0) * (0.6 + rm() * 0.25)), fall = run * (1.05 + rm() * 0.25);
       const f = Math.min(1, (by - y0) / fall); // a stroke near the foot stops at the ground
       g.moveTo(x0, y0);
       g.lineTo(x0 + run * f, y0 + fall * f);
@@ -2523,7 +2541,7 @@ function drawPeak(g, p, S, r, px, upx) {
     if (!p.haze && hpx >= 12) {
       g.beginPath();
       for (let k = 1; k <= n; k++) {
-        if (r() < 0.3) continue;
+        if (rm() < 0.3) continue;
         g.moveTo(edge[k - 1][0], edge[k - 1][1]);
         g.lineTo(edge[k][0], edge[k][1]);
       }
@@ -2552,7 +2570,8 @@ function drawPeak(g, p, S, r, px, upx) {
 
 /**
  * Limestone: white cliffs, the engraver's way: a few sheer walls standing on the lit face, each a white stroke with a
- * thin ink shadow line beside it, falling from under the snow toward the foot.
+ * thin ink shadow line beside it, falling from under the snow toward the foot. r: the draws of the peak's marks
+ * (drawPeak's rm).
  */
 function whiteCliffs(g, p, leftFlank, ridge, snowF, r, px) {
   const sy = p.y - p.h, n = 3 + Math.floor(r() * 2), white = Math.max(px * 1.6, 0.018);

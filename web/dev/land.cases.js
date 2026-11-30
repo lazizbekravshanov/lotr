@@ -5,7 +5,7 @@
 // Each case is [name, fn(assert)]; assert(cond, msg) and assert.equal(a, b, msg) (deep, by JSON).
 import {
   planStamps, RELIEF_KINDS, ROCK_STYLES, BASE_FAMILIES, TEXTURE_FAMILIES, textureOf, fieldGroups, TREE_SETS, tileDpr,
-  spriteUpx, SPRITE_BOXES,
+  spriteUpx, SPRITE_BOXES, paintStamp,
 } from "../js/render/art/terrain.js";
 import { bucketPx } from "../js/render/art/sprites.js";
 import { createLore, MOOD_IDS } from "../js/lore.js";
@@ -885,6 +885,36 @@ export const cases = [
     assert.equal(others.filter((name) => spriteUpx(name, 256) !== 256 || spriteUpx(name, 90.5) !== 90.5), [],
       "sprites other than massifs held below their zoom's bucket");
   }],
+
+  // --- the final review's fixes --------------------------------------------------------------------------------------
+
+  ["a massif keeps its peaks and trees at every zoom", (assert) => {
+    // A massif is painted once per size bucket, so a zoom repaints it. Its shapes must come out the same at every
+    // bucket, as usaciv's did: only the marks that come with the size (hatching, the snow line's ink, limestone's
+    // cliffs, sage dots) may change. Recorded at five buckets from the far tier to the massifs' ceiling, for every
+    // style and rock, a set of woods each and all 12 variants: each peak's silhouette and snow (the Path2D fills) and
+    // where every tree stands and how tall it is (its ground shadow, the one translate a tree makes) must not move.
+    const UPX = [8, 14, 28, 60, 181];
+    const shape = ([op, ...a]) => (op === "translate" ? [["translate", ...a]]
+      : op === "fill" && a[0] instanceof RecPath ? [["fill", ...a[0].ops]] : []);
+    const shapes = (arg, v, upx) => JSON.stringify(recordPaint("mtn", upx, v, arg).flatMap(shape));
+    const moved = [];
+    let trees = 0;
+    ROCK_STYLES.forEach((style) => ROCK_PALETTES.forEach((rock, p) => {
+      for (let v = 0; v < 12; v++) {
+        const arg = `${style}|${rock}|${TREE_SETS[(v + p) % TREE_SETS.length]}`;
+        const want = shapes(arg, v, UPX[0]);
+        const n = JSON.parse(want).filter(([op]) => op === "translate").length - 1;
+        assert(JSON.parse(want).some(([op]) => op === "fill") && n >= 0, `${arg} variant ${v} records its peaks`);
+        trees += n;
+        for (const upx of UPX.slice(1)) {
+          if (shapes(arg, v, upx) !== want) moved.push(`${arg} variant ${v} at upx ${upx}`);
+        }
+      }
+    }));
+    assert(trees > 500, `${trees} trees on the wooded massifs`);
+    assert.equal(moved.slice(0, 4), [], `${moved.length} massifs whose peaks or trees move from upx ${UPX[0]}`);
+  }],
 ];
 
 const TREE_KINDS = ["decid", "conif", "mixed", "conifsnow"];
@@ -1070,4 +1100,39 @@ function tally(w, Rpx, name) {
     most = Math.max(most, k);
   }
   return { cells, total, most };
+}
+
+// A path that records how it is built ([op, ...args] in `ops`), standing in for Path2D while recordPaint paints.
+class RecPath {
+  constructor(from) {
+    this.ops = from instanceof RecPath ? [...from.ops] : [];
+  }
+}
+for (const op of "moveTo lineTo quadraticCurveTo bezierCurveTo arc arcTo ellipse rect closePath".split(" ")) {
+  RecPath.prototype[op] = function (...args) {
+    this.ops.push([op, ...args]);
+  };
+}
+
+// What sprite `name` (variant v, arg) does to its canvas when painted at `upx` (terrain.js paintStamp): every call as
+// [method, ...args] and every property it sets as [`${property}=`, value], in order; the paths it builds are RecPaths.
+// No canvas is needed, so it runs under node too; Path2D is swapped for RecPath only while the sprite paints.
+function recordPaint(name, upx, v, arg) {
+  const ops = [];
+  const gradient = { addColorStop: (...args) => ops.push(["addColorStop", ...args]) };
+  const g = new Proxy({}, {
+    get: (_, key) => (typeof key !== "string" ? undefined
+      : key.startsWith("create") ? (...args) => (ops.push([key, ...args]), gradient)
+      : (...args) => { ops.push([key, ...args]); }),
+    set: (_, key, value) => (ops.push([`${String(key)}=`, value]), true),
+  });
+  const own = Object.getOwnPropertyDescriptor(globalThis, "Path2D");
+  globalThis.Path2D = RecPath;
+  try {
+    paintStamp(g, name, upx, v, arg);
+  } finally {
+    if (own) Object.defineProperty(globalThis, "Path2D", own);
+    else delete globalThis.Path2D;
+  }
+  return ops;
 }
