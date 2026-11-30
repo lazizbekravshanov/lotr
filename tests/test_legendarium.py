@@ -9,6 +9,9 @@ from pathlib import Path
 from pipeline import check as core_check
 from pipeline.build import legendarium as lg
 from pipeline.core.geo import Albers
+from pipeline.core.hexgrid import HexGrid
+from pipeline.lore import TABLES
+from pipeline.lore.moods import MOODS
 
 from test_check import ECON, YIELDS, dataset
 
@@ -42,11 +45,22 @@ def tables(**over):
         "rivers": {"Big": {"name": "Great Water", "basis": "name", "why": "w"}},
         "labels": [],
         "vocab": {"yields": {k: {"name": k.title(), "plain": "p"} for k in YIELD_KEYS}},
+        "moods": MOODS, "mood_rules": [], "mood_boxes": {},
         "forbidden": {"Badname"},
         "kept": {"w2"},
     }
     t.update(over)
     return t
+
+
+class Identity:
+    """A projection whose map km are the degrees: lets a test place a box or a site by cell position."""
+
+    def __call__(self, lon, lat):
+        return lon, lat
+
+    def inverse(self, x, y):
+        return x, y
 
 
 class FitTest(unittest.TestCase):
@@ -196,6 +210,55 @@ class AssembleTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "THE FAR SEA.*off the map"):
             lg.assemble(web_docs(), tables(labels=[label]), projection=lambda lon, lat: (lon, lat))
 
+    def test_moods_first_rule_wins(self):
+        rules = [{"mood": "stone", "realms": ["a"], "relief": [2], "why": "w"},
+                 {"mood": "shire", "realms": ["a"], "why": "w"}]
+        doc = lg.assemble(web_docs(), tables(mood_rules=rules), projection=Identity())
+        self.assertEqual(doc["mood"], "110160")
+
+    def test_mood_cover_box_and_site_rules(self):
+        site = {"id": "s0", "name": "Origin", "real": "Zero", "lat": 0.0, "lon": 0.0, "basis": "place", "why": "w"}
+        rules = [{"mood": "ash", "site": "s0", "why": "w"},
+                 {"mood": "saltmarsh", "box": "b", "why": "w"},
+                 {"mood": "mark", "cover": ["cropland"], "why": "w"}]
+        boxes = {"b": {"name": "a box", "lat": [30, 45], "lon": [60, 70]}}
+        doc = lg.assemble(web_docs(), tables(sites=[site], mood_rules=rules, mood_boxes=boxes), projection=Identity())
+        self.assertEqual(doc["mood"], "520080")
+
+    def test_mood_rule_mistakes_raise(self):
+        rule = {"mood": "shire", "why": "w"}
+        cases = {
+            "unknown mood": ({**rule, "mood": "lava"}, "lava"),
+            "unknown realm": ({**rule, "realms": ["nowhere"]}, "nowhere"),
+            "unknown cover": ({**rule, "cover": ["lava_field"]}, "lava_field"),
+            "unknown relief": ({**rule, "relief": [9]}, "9"),
+            "unknown box": ({**rule, "box": "nobox"}, "nobox"),
+            "unknown site": ({**rule, "site": "nosite"}, "nosite"),
+            "misspelt key": ({**rule, "realm": ["a"]}, "realm"),
+            "empty why": ({**rule, "why": "  "}, "why"),
+        }
+        for what, (bad, needle) in cases.items():
+            with self.subTest(what=what), self.assertRaisesRegex(ValueError, needle):
+                lg.assemble(web_docs(), tables(mood_rules=[bad]), projection=Identity())
+        with self.subTest(what="forbidden name"), self.assertRaisesRegex(ValueError, "Badname"):
+            moods = [dict(m) for m in MOODS]
+            moods[1]["name"] = "The Badname lands"
+            lg.assemble(web_docs(), tables(moods=moods), projection=Identity())
+
+    def test_a_box_rule_needs_a_projection_that_inverts(self):
+        rules = [{"mood": "saltmarsh", "box": "b", "why": "w"}]
+        boxes = {"b": {"name": "a box", "lat": [30, 45], "lon": [60, 70]}}
+        with self.assertRaisesRegex(ValueError, "inverse"):
+            lg.assemble(web_docs(), tables(mood_rules=rules, mood_boxes=boxes), projection=lambda lon, lat: (lon, lat))
+
+    def test_moods_list_and_string_shape(self):
+        doc = lg.assemble(web_docs(), tables(), projection=Identity())
+        self.assertEqual(doc["moods"], [{"id": m["id"], "name": m["name"]} for m in MOODS])
+        self.assertEqual(doc["moods"][0]["id"], "common")
+        self.assertEqual(len(doc["mood"]), 6)
+        self.assertTrue(set(doc["mood"]) <= set(lg.MOOD_DIGITS[:15]))
+        self.assertEqual(list(doc)[-2:], ["moods", "mood"])
+
 
 class CheckTest(unittest.TestCase):
     def write(self, tmp, doc, web=None):
@@ -225,6 +288,12 @@ class CheckTest(unittest.TestCase):
             "a label off the map": (lambda d: d["labels"].append(label), "THE FAR SEA"),
             "a state in two realms": (lambda d: d["realms"][1]["states"].append("01"), "01"),
             "a site off US land": (lambda d: d["sites"].append(site), "searock"),
+            "a mood string of the wrong length": (lambda d: d.update(mood=d["mood"][:-1]), "mood"),
+            "a mood digit beyond the list": (lambda d: d.update(mood="z" + d["mood"][1:]), "mood"),
+            "an unknown mood": (lambda d: d["moods"][1].update(id="lava"), "lava"),
+            "a mood on the sea": (lambda d: d.update(mood=d["mood"][:2] + "1" + d["mood"][3:]), "water"),
+            "moods out of order": (lambda d: d["moods"].__setitem__(slice(0, 2), [d["moods"][1], d["moods"][0]]), "common"),
+            "no moods": (lambda d: d.pop("moods"), "moods"),
         }
         for what, (change, needle) in cases.items():
             doc = lg.assemble(web_docs(), tables())
@@ -253,6 +322,7 @@ class CheckTest(unittest.TestCase):
         self.assertIn(("PASS", "1 of 2 cities named"), lines)
         self.assertIn(("PASS", "1 of 2 wonders named"), lines)
         self.assertIn(("PASS", "2 realms cover 2 states"), lines)
+        self.assertIn(("PASS", "moods: 0 of 4 land cells carry a mood; 1 of 15 moods in use"), lines)
 
     def test_unknown_key_in_the_file_fails(self):
         doc = lg.assemble(web_docs(), tables())
@@ -324,6 +394,50 @@ class RealDataTest(unittest.TestCase):
         self.assertEqual(where["lunar-crater"], "NV")
         self.assertEqual(where["mammoth-cave"], "KY")
         self.assertEqual(where["great-salt-lake"], "UT")  # the lake itself is water; the cell is the nearest land
+
+    def test_every_mood_is_on_the_map(self):
+        owner, water = self.web["world"]["owner"], self.web["world"]["water"]
+        used = {ch for ch, o, w in zip(self.doc["mood"], owner, water) if o >= 0 and not w}
+        self.assertEqual(used, set(lg.MOOD_DIGITS[:15]))
+
+    def test_the_sea_and_foreign_land_are_common(self):
+        owner, water = self.web["world"]["owner"], self.web["world"]["water"]
+        for i, (ch, o, w) in enumerate(zip(self.doc["mood"], owner, water)):
+            if o < 0 or w:
+                self.assertEqual(ch, "0", f"cell {i}")
+
+    def test_whole_realms(self):
+        w = self.web["world"]
+        realm_of = {a: r["id"] for r in TABLES["realms"] for a in r["states"]}
+        want = {"mordor": "5", "forochel": "7", "lindon": "d"}
+        seen = dict.fromkeys(want, 0)
+        for i, ch in enumerate(self.doc["mood"]):
+            if w["owner"][i] < 0 or w["water"][i]:
+                continue
+            realm = realm_of[w["states"][w["owner"][i]]["abbr"]]
+            if realm in want:
+                seen[realm] += 1
+                self.assertEqual(ch, want[realm], f"cell {i} in {realm}")
+        self.assertTrue(all(seen.values()), seen)
+
+    def test_known_places_take_their_mood(self):
+        grid = HexGrid(self.web["world"]["grid"]["radius"], self.web["world"]["grid"]["cols"], self.web["world"]["grid"]["rows"])
+        ids = [m["id"] for m in self.doc["moods"]]
+        pins = [
+            (40.04, -76.30, "shire", "Lancaster County farms"), (30.5, -99.5, "mark", "Texas Hill Country"),
+            (47.8, -123.6, "darkwood", "Olympic forests"), (39.66, -74.57, "darkwood", "Pine Barrens"),
+            (38.0, -120.0, "goldwood", "Sierra forests"), (40.9, -119.06, "ash", "Black Rock Desert"),
+            (46.2, -122.19, "ash", "Mount St. Helens"), (40.6, -113.63, "saltmarsh", "Bonneville Salt Flats"),
+            (32.0, -112.8, "sun", "Organ Pipe"), (44.35, -68.25, "haven", "Acadia"),
+            (47.9, -91.5, "snow", "Boundary Waters"), (43.0, -109.6, "snow", "Wind River Range"),
+            (35.88, -106.3, "wizard", "Los Alamos"), (35.6, -83.5, "whitestone", "Great Smoky Mountains"),
+            (46.84, -109.88, "downs", "Montana's open hills"), (40.24, -108.07, "stone", "Colorado hills"),
+            (42.0, -101.0, "wild", "Nebraska Sandhills"), (38.5, -99.0, "common", "Kansas wheat"),
+        ]
+        for lat, lon, mood, place in pins:
+            with self.subTest(place=place):
+                cell = grid.cell_at(*lg.PROJECTION(lon, lat))
+                self.assertEqual(ids[lg.MOOD_DIGITS.index(self.doc["mood"][cell])], mood)
 
 
 if __name__ == "__main__":

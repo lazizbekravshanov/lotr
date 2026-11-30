@@ -108,5 +108,23 @@ class LoreTablesTest(unittest.TestCase):
         self.assertEqual(set(TABLES["vocab"]["yields"]), {y["key"] for y in load("nation")["yields"]})
 
 
+class MoodTablesTest(unittest.TestCase):
+    def test_moods_are_the_fifteen_of_the_spec(self):
+        ids = [m["id"] for m in TABLES["moods"]]
+        self.assertEqual(ids, ["common", "shire", "mark", "darkwood", "goldwood", "ash", "stone", "snow",
+                               "saltmarsh", "sun", "downs", "whitestone", "wizard", "haven", "wild"])
+        names = [m["name"] for m in TABLES["moods"]]
+        self.assertTrue(all(n.strip() for n in names))
+        self.assertEqual(len(names), len(set(names)))
+
+    def test_every_mood_rule_says_why(self):
+        ids = {m["id"] for m in TABLES["moods"]}
+        for rule in TABLES["mood_rules"]:
+            with self.subTest(mood=rule["mood"], why=rule.get("why")):
+                self.assertIn(rule["mood"], ids)
+                self.assertTrue(str(rule.get("why") or "").strip())
+                self.assertLessEqual(set(rule), {"mood", "why", "realms", "cover", "relief", "box", "site"})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -30,6 +30,8 @@ VINTAGE = "lore 0.1 (2026-11)"
 MAX_BYTES = 300_000
 BASIS = ("place", "likeness", "name", "new", "none")
 FILES = ("world", "states", "cities", "wonders", "nation")
+MOOD_DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"  # one base-36 digit per cell: an index into moods
+RULE_KEYS = ("mood", "why", "realms", "cover", "relief", "box", "site")
 SNAP_RINGS = 2  # a site on water or over a border takes the nearest US land cell within this many rings
 FIT_TOLERANCE_KM = 15
 
@@ -124,6 +126,74 @@ def _land_cell(grid: HexGrid, owner: list[int], x: float, y: float) -> int:
         if land:
             return min(land, key=lambda c: (math.dist((x, y), grid.center(*grid.col_row(c))), c))
     return -1
+
+
+def mood_cells(world: dict, moods: list[dict], rules: list[dict], boxes: dict, state_realm: list[str],
+               site_cells: dict[str, int], lonlat: Callable[[float, float], tuple[float, float]]) -> list[int]:
+    """The index into moods of every cell's mood: the first rule that matches a US land cell, else 0 (common).
+
+    state_realm: state index -> realm id. site_cells: site id -> its cell. lonlat(x, y) -> (lon, lat), used only by
+    box rules. Water and foreign cells are always 0.
+    """
+    index = {m["id"]: i for i, m in enumerate(moods)}
+    cover_key = {e["id"]: e["key"] for e in world["tables"]["cover"]}
+    grid = HexGrid(world["grid"]["radius"], world["grid"]["cols"], world["grid"]["rows"])
+    owner, water, cover, relief = world["owner"], world["water"], world["cover"], world["relief"]
+    out = [0] * len(owner)
+    for cell, o in enumerate(owner):
+        if o < 0 or water[cell]:
+            continue
+        realm, key, rel = state_realm[o], cover_key[cover[cell]], relief[cell]
+        for rule in rules:
+            if "realms" in rule and realm not in rule["realms"]:
+                continue
+            if "cover" in rule and key not in rule["cover"]:
+                continue
+            if "relief" in rule and rel not in rule["relief"]:
+                continue
+            if "site" in rule and site_cells.get(rule["site"]) != cell:
+                continue
+            if "box" in rule:
+                lon, lat = lonlat(*grid.center(*grid.col_row(cell)))
+                box = boxes[rule["box"]]
+                if not (box["lat"][0] <= lat <= box["lat"][1] and box["lon"][0] <= lon <= box["lon"][1]):
+                    continue
+            out[cell] = index[rule["mood"]]
+            break
+    return out
+
+
+def _check_moods(world: dict, tables: dict, realm_ids: set[str], site_ids: set[str], forbidden) -> None:
+    """Raise ValueError, naming the offending value, on anything the mood tables say that the data does not support."""
+    moods, boxes = tables["moods"], tables["mood_boxes"]
+    ids = [m["id"] for m in moods]
+    if len(ids) != len(set(ids)) or len(ids) > len(MOOD_DIGITS):
+        raise ValueError(f"moods: need at most {len(MOOD_DIGITS)} distinct ids, got {ids}")
+    if not ids or ids[0] != "common":
+        raise ValueError(f"moods: the first mood must be common, not {ids[:1]}")
+    for m in moods:
+        if not str(m.get("name") or "").strip():
+            raise ValueError(f"mood {m['id']}: empty name")
+        for bad in forbidden:
+            if bad.lower() in m["name"].lower():
+                raise ValueError(f"mood {m['id']}: {m['name']!r} uses a name from an adaptation ({bad})")
+    covers = {e["key"] for e in world["tables"]["cover"]}
+    reliefs = {e["id"] for e in world["tables"]["relief"]}
+    known = {"realms": realm_ids, "cover": covers, "relief": reliefs}
+    for n, rule in enumerate(tables["mood_rules"]):
+        where = f"mood rule {n} ({rule.get('mood')})"
+        _unknown(where, [k for k in rule if k not in RULE_KEYS], ())
+        if rule.get("mood") not in ids:
+            raise ValueError(f"{where}: unknown mood {rule.get('mood')!r}")
+        if not str(rule.get("why") or "").strip():
+            raise ValueError(f"{where}: empty why")
+        for key, allowed in known.items():
+            if key in rule:
+                _unknown(f"{where} {key}", rule[key], allowed)
+        if "box" in rule and rule["box"] not in boxes:
+            raise ValueError(f"{where}: unknown box {rule['box']!r}")
+        if "site" in rule and rule["site"] not in site_ids:
+            raise ValueError(f"{where}: unknown site {rule['site']!r}")
 
 
 def assemble(web: dict[str, Any], tables: dict[str, Any] = TABLES,
@@ -221,6 +291,15 @@ def assemble(web: dict[str, Any], tables: dict[str, Any] = TABLES,
         labels.append({"text": b["text"], "sub": b.get("sub", ""), "kind": b["kind"], "x": x, "y": y,
                        "angle": b.get("angle", 0), "size": b.get("size", 1.0)})
 
+    # --- moods: one per cell, from the rules (a US land cell takes the first rule it matches)
+    realm_ids = {r["id"] for r in tables["realms"]}
+    _check_moods(world, tables, realm_ids, {s["id"] for s in sites}, forbidden)
+    if any("box" in rule for rule in tables["mood_rules"]) and not hasattr(projection, "inverse"):
+        raise ValueError("mood rules use a box, which needs a projection with an inverse (lon, lat from map km)")
+    mood = mood_cells(world, tables["moods"], tables["mood_rules"], tables["mood_boxes"],
+                      [home[s["abbr"]] for s in world["states"]], {s["id"]: s["cell"] for s in sites},
+                      getattr(projection, "inverse", None))
+
     lands = {fips_of[a]: {k: v for k, v in {"name": e["name"], "label": e.get("label"), "realm": home[a],
                                              "basis": e["basis"], "why": e["why"]}.items() if v is not None}
              for a, e in tables["lands"].items()}
@@ -238,12 +317,51 @@ def assemble(web: dict[str, Any], tables: dict[str, Any] = TABLES,
         "rivers": {k: dict(e) for k, e in tables["rivers"].items()},
         "labels": labels,
         "vocab": tables["vocab"],
+        "moods": [{"id": m["id"], "name": m["name"]} for m in tables["moods"]],
+        "mood": "".join(MOOD_DIGITS[i] for i in mood),
     }
 
 
 def build() -> None:
     web = {name: json.loads((WEB_DATA / f"{name}.json").read_text()) for name in FILES}
     write_web("legendarium.json", assemble(web))
+
+
+def _check_mood_doc(doc: dict, world: dict) -> list[tuple[str, str]]:
+    """The check lines for the file's moods list and mood string."""
+    moods = doc.get("moods")
+    if not isinstance(moods, list) or not moods:
+        return [("FAIL", "moods: missing or empty")]
+    lines: list[tuple[str, str]] = []
+    known = {m["id"] for m in TABLES["moods"]}
+    ids = [m.get("id") for m in moods]
+    if ids[0] != "common":
+        lines.append(("FAIL", f"moods: the first mood must be common, not {ids[0]!r}"))
+    for i, m in enumerate(moods):
+        if m.get("id") not in known:
+            lines.append(("FAIL", f"moods: unknown mood {m.get('id')!r}"))
+        if m.get("id") in ids[:i]:
+            lines.append(("FAIL", f"moods: {m.get('id')!r} is listed twice"))
+        if not str(m.get("name") or "").strip():
+            lines.append(("FAIL", f"moods: {m.get('id')!r} has no name"))
+    mood = doc.get("mood")
+    mood = mood if isinstance(mood, str) else ""
+    owner, water = world["owner"], world["water"]
+    if len(mood) != len(owner):
+        return lines + [("FAIL", f"mood: {len(mood)} characters for {len(owner)} cells")]
+    index = {ch: i for i, ch in enumerate(MOOD_DIGITS[:len(moods)])}
+    bad = [i for i, ch in enumerate(mood) if ch not in index]
+    if bad:
+        lines.append(("FAIL", f"mood: {len(bad)} cells hold a character that is not an index into moods "
+                              f"(first: cell {bad[0]}, {mood[bad[0]]!r})"))
+    land = [i for i, o in enumerate(owner) if o >= 0 and not water[i]]
+    wet = [i for i, o in enumerate(owner) if (o < 0 or water[i]) and mood[i] != "0"]
+    if wet:
+        lines.append(("FAIL", f"mood: {len(wet)} water or foreign cells carry a mood (first: cell {wet[0]})"))
+    carrying = sum(1 for i in land if mood[i] != "0")
+    used = len({mood[i] for i in land})
+    lines.append(("PASS", f"moods: {carrying} of {len(land)} land cells carry a mood; {used} of {len(moods)} moods in use"))
+    return lines
 
 
 def check(web_dir, kept=None) -> list[tuple[str, str]]:
@@ -315,6 +433,8 @@ def check(web_dir, kept=None) -> list[tuple[str, str]]:
         lines.append((level, f"projection constants are within {off:.1f} km of the known city positions"))
     except ValueError as exc:
         lines.append(("NOTE", f"projection not cross-checked ({exc})"))
+
+    lines += _check_mood_doc(doc, world)
 
     named = sum(1 for e in doc.get("places", {}).values() if e.get("basis") != "none")
     wnamed = sum(1 for e in doc.get("wonders", {}).values() if e.get("basis") != "none")

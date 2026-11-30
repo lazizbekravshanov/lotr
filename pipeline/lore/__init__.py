@@ -12,6 +12,7 @@ Everything here is a reading of the real map, keyed by usaciv's real ids. The ru
 from .ages import AGES
 from .labels import LABELS
 from .lands import LANDS
+from .moods import BOXES, MOODS, RULES
 from .places import PLACES
 from .realms import REALMS
 from .rivers import RIVERS
@@ -45,6 +46,9 @@ TABLES = {
     "rivers": RIVERS,
     "labels": LABELS,
     "vocab": VOCAB,
+    "moods": MOODS,
+    "mood_rules": RULES,
+    "mood_boxes": BOXES,
     "forbidden": FORBIDDEN,
     "kept": KEPT,
 }
