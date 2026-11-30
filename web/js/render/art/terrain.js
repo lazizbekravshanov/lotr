@@ -1296,15 +1296,17 @@ function planCell(env, i) {
   const tops = rel === 1 ? planHills(c) : null;
   if (city || tops?.ridge) return; // a city dot keeps only its relief; forest ridges carry their own trees
   const onHill = !!tops;
-  // Spot k on the hill tops ([x, y, z]), or null where there are none. Every hill-top stamp goes through it.
-  const hillSpot = (k, salt) => {
+  // Spot k on the hill tops ([x, y, z]), or null where there are none. Every hill-top stamp goes through it. Spot k
+  // stands 0.001 R × (k + 1) in front of its mound (k is at most 4 here); a monument (front) stands in front of them
+  // all, just above the highest, so the trees on its top never hide it.
+  const hillSpot = (k, salt, front = false) => {
     if (!tops?.length) return null;
     const t = tops[k % tops.length];
-    return [t[0] + (h(salt + k) - 0.5) * t[3], t[1] + (h(salt + 20 + k) - 0.5) * 0.05, t[2] + 0.001 * (k + 1)];
+    return [t[0] + (h(salt + k) - 0.5) * t[3], t[1] + (h(salt + 20 + k) - 0.5) * 0.05, t[2] + 0.001 * (front ? 6 : k + 1)];
   };
-  // fn(x, y, z) at spot k, if the hill has tops; true when it ran.
-  const atTop = (k, salt, fn) => {
-    const s = hillSpot(k, salt);
+  // fn(x, y, z) at spot k, if the hill has tops; true when it ran. A monument passes front (see hillSpot).
+  const atTop = (k, salt, fn, front = false) => {
+    const s = hillSpot(k, salt, front);
     if (s) fn(...s);
     return !!s;
   };
@@ -1366,19 +1368,19 @@ function planCell(env, i) {
   // about 60%, half of those with a second on a second top; the white stone's limestone scars on about 35%, and up
   // close two on about 55% (the second on a second top, or on the other flank of a lone one); the Wizard's Vale's rings
   // of cairns on about 15%, up close only. Like the downs' monuments, each keeps the hill's tops from the cover's small
-  // stamps; the woods still grow there.
+  // stamps; the woods still grow there, and each monument stands in front of the trees on its top (atTop's front).
   if (onHill && near && cv !== COVER.URBAN) {
     if (mood === "stone" && h(650) < (close ? 0.6 : 0.4)) {
       const v = vary(655, 6);
-      bareTops = atTop(0, 651, (px, py, z) => up("tor", "", v, px, py + 0.01, 0.9 + h(656) * 0.25, z));
-      if (close && tops.length > 1 && h(657) < 0.5) atTop(1, 651, (px, py, z) => up("tor", "", (v + 1 + vary(658, 5)) % 6, px, py + 0.01, 0.7 + h(659) * 0.2, z));
+      bareTops = atTop(0, 651, (px, py, z) => up("tor", "", v, px, py + 0.01, 0.9 + h(656) * 0.25, z), true);
+      if (close && tops.length > 1 && h(657) < 0.5) atTop(1, 651, (px, py, z) => up("tor", "", (v + 1 + vary(658, 5)) % 6, px, py + 0.01, 0.7 + h(659) * 0.2, z), true);
     } else if (mood === "whitestone" && h(700) < (close ? 0.55 : 0.35)) {
       const lone = tops.length < 2;
-      const scar = (k, top, dx, f) => atTop(top, 701, (px, py, z) => up("outcrop", "", vary(705 + k, 6), px + dx, py + 0.04, f, z));
+      const scar = (k, top, dx, f) => atTop(top, 701, (px, py, z) => up("outcrop", "", vary(705 + k, 6), px + dx, py + 0.04, f, z), true);
       bareTops = scar(0, 0, lone ? -0.08 : 0, 0.9 + h(707) * 0.2);
       if (close) scar(1, lone ? 0 : 1, lone ? 0.1 : 0, 0.7 + h(708) * 0.2);
     } else if (mood === "wizard" && close && h(750) < 0.15) {
-      bareTops = atTop(0, 752, (px, py, z) => up("cairns", "", vary(751, 6), px, py + 0.02, 0.9 + h(756) * 0.2, z));
+      bareTops = atTop(0, 752, (px, py, z) => up("cairns", "", vary(751, 6), px, py + 0.02, 0.9 + h(756) * 0.2, z), true);
     }
   }
 

@@ -746,6 +746,12 @@ export const cases = [
     // A tor keeps the hill's tops to itself, as the downs' stones do: no sage or rocks beside it.
     const crowded = close.cells.filter((i) => planStamps(stone, i, { Rpx: 60 }).some((st) => st.name !== "hill" && st.name !== "tor"));
     assert.equal(crowded, [], "hills with a tor and something else on their tops");
+    // The woods still grow there: on hills that are 30% forest a clump of trees stands on the tops too, behind the tor.
+    for (const Rpx of [28, 60]) {
+      const front = inFront(openWorld("stone", { cover: 4, relief: 1, pct: { forest: 30 } }), Rpx, "tor");
+      assert(front.shared >= 8, `${front.shared} tors share their top with a clump at R ${Rpx}px`);
+      assert.equal(front.hidden.slice(0, 3), [], `${front.hidden.length} tors drawn under a clump at R ${Rpx}px`);
+    }
     // The stone's boulders are granite: on its scrub flats and hills alike.
     for (const relief of [0, 1]) {
       const rocks = allStamps(openWorld("stone", { cover: 4, relief }), 60).filter((st) => st.name === "rocks");
@@ -769,6 +775,12 @@ export const cases = [
     // On the wooded hills a scar stands among the trees, which stay where they stood.
     const trees = (mood) => allStamps(openWorld(mood, { cover: 1, relief: 1 }), 60).filter((st) => st.name === "tree").map((st) => [st.x, st.y, st.k]);
     assert.equal(trees("whitestone"), trees("common"), "the wooded hills' trees");
+    // On grassland hills that are 30% forest a clump of trees stands on the tops too, behind the scars.
+    for (const Rpx of [28, 60]) {
+      const front = inFront(openWorld("whitestone", { cover: 5, relief: 1, pct: { forest: 30 } }), Rpx, "outcrop");
+      assert(front.shared >= 8, `${front.shared} scars share their top with a clump at R ${Rpx}px`);
+      assert.equal(front.hidden.slice(0, 3), [], `${front.hidden.length} scars drawn under a clump at R ${Rpx}px`);
+    }
   }],
 
   ["a frozen marsh in the snow", (assert) => {
@@ -820,6 +832,10 @@ export const cases = [
     assert(ringed.cells.length >= 3 && ringed.cells.length <= 20, `rings on ${ringed.cells.length} hills`);
     const crowded = ringed.cells.filter((i) => planStamps(hills, i, { Rpx: 60 }).some((st) => st.name !== "hill" && st.name !== "cairns"));
     assert.equal(crowded, [], "hills with a ring and something else on their tops");
+    // But for the woods: on hills that are 30% forest a clump of trees stands on the tops too, behind the ring.
+    const front = inFront(openWorld("wizard", { cover: 4, relief: 1, rows: 8, pct: { forest: 30 } }), 60, "cairns");
+    assert(front.shared >= 3, `${front.shared} rings share their top with a clump`);
+    assert.equal(front.hidden.slice(0, 3), [], `${front.hidden.length} rings drawn under a clump`);
     // Nan Curunír's sage is silver.
     const sage = allStamps(wiz, 60).filter((st) => st.name === "sage");
     assert(sage.length > 0 && sage.every((st) => st.arg === "silver"), `${sage.length} sage bushes, all silver`);
@@ -1100,6 +1116,27 @@ function tally(w, Rpx, name) {
     most = Math.max(most, k);
   }
   return { cells, total, most };
+}
+
+// The monuments named `name` (tor, outcrop, cairns) on the hill tops of w at R `Rpx`, against the clumps of trees on the
+// same top: `shared` counts the pairs, `hidden` lists the cells where a clump is drawn after its top's monument, over it.
+// planStamps lists the upright stamps in drawing order; whatever stands on a top is a few thousandths of R in front of
+// its mound's base line (z), and the cell's other mounds stand a tenth of R or more away.
+function inFront(w, Rpx, name) {
+  const hidden = [];
+  let shared = 0;
+  for (let i = 0; i < w.grid.size; i++) {
+    const up = planStamps(w, i, { Rpx }).filter((st) => st.layer === "upright");
+    up.forEach((m, k) => {
+      if (m.name !== name) return;
+      up.forEach((c, j) => {
+        if (c.name !== "clump" || Math.abs(c.z - m.z) > 0.01 * w.grid.R) return;
+        shared++;
+        if (j > k) hidden.push(`cell ${i}`);
+      });
+    });
+  }
+  return { shared, hidden };
 }
 
 // A path that records how it is built ([op, ...args] in `ops`), standing in for Path2D while recordPaint paints.
