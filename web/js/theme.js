@@ -31,6 +31,15 @@ export const COLOR = {
   fall: '#e58a6a',
 };
 
+// The pairs of text and ground, as [text, ground] COLOR keys, that must reach 4.5:1 (WCAG AA for body text).
+// tests/test_look.py reads this list as text and checks every pair; the gallery's Palette sheet shows each ratio.
+export const TEXT_PAIRS = [
+  ['bone', 'night'], ['boneDim', 'night'], ['oldGold', 'night'], ['oldGoldBright', 'night'],
+  ['rubricOnDark', 'night'], ['mithril', 'night'], ['rise', 'night'], ['fall', 'night'],
+  ['bone', 'nightRaised'], ['boneDim', 'nightRaised'],
+  ['ironGall', 'paper'], ['sepia', 'paper'], ['rubric', 'paper'],
+];
+
 // The faces the canvas draws with. Canvas text does not wait for a web font, so these are loaded up front.
 export const CANVAS_FACES = [
   '400 16px "IM Fell English SC"',

@@ -38,6 +38,19 @@ def theme_fonts():
     return dict(re.findall(r"^\s*(\w+): '(.*)',?\s*$", block, re.M))
 
 
+def theme_text_pairs():
+    """The TEXT_PAIRS list of theme.js, read as text: [(text token, ground token)] in CSS names; None without one."""
+    src = (WEB / "js" / "theme.js").read_text()
+    m = re.search(r"export const TEXT_PAIRS = \[(.*?)\n\];", src, re.S)
+    if not m:
+        return None
+    entry = r"\['(\w+)', '(\w+)'\]"
+    rest = re.sub(r"[\s,]+", " ", re.sub(r"//.*", "", re.sub(entry, "", m.group(1)))).strip()
+    if rest:
+        raise ValueError(f"theme.js TEXT_PAIRS holds an entry this reader cannot parse: {rest}")
+    return [(kebab(a), kebab(b)) for a, b in re.findall(entry, m.group(1))]
+
+
 def root_block(css):
     return re.search(r":root \{(.*?)\n\}", css, re.S).group(0)
 
@@ -140,13 +153,6 @@ RULE = "color-mix(in srgb, var(--old-gold) 55%, transparent)"
 
 # Colours that usaciv used and the palette keeps on purpose, each with its reason.
 ALLOWED = {"#ecd08e": "spec section 7 names it"}
-
-# The pairs of text and ground that must reach 4.5:1 (WCAG AA for body text).
-TEXT_PAIRS = [
-    *[(fg, "night") for fg in ("bone", "bone-dim", "old-gold", "old-gold-bright", "rubric-on-dark", "mithril", "rise", "fall")],
-    ("bone", "night-raised"), ("bone-dim", "night-raised"),
-    ("iron-gall", "paper"), ("sepia", "paper"), ("rubric", "paper"),
-]
 
 
 # Rules whose `color` paints no text, with the reason each is exempt from the contrast check.
@@ -281,8 +287,16 @@ class Palette(unittest.TestCase):
         self.assertEqual(found, [])
 
     def test_text_pairs(self):
-        for fg, bg in TEXT_PAIRS:
+        # The pairs of text and ground that must reach 4.5:1 live in theme.js, where the gallery's Palette sheet
+        # reads them too.
+        for fg, bg in theme_text_pairs():
             self.assertGreaterEqual(ratio(PALETTE[fg], PALETTE[bg]), 4.5, f"{fg} on {bg}")
+
+    def test_text_pairs_live_in_theme(self):
+        pairs = theme_text_pairs()
+        self.assertTrue(pairs, "theme.js exports no TEXT_PAIRS")
+        self.assertEqual([p for p in pairs if not set(p) <= set(PALETTE)], [], "every pair names two palette tokens")
+        self.assertEqual(len(set(pairs)), len(pairs), "no pair is listed twice")
 
     def test_rule_contrast(self):
         # A rule that sets both color and a background must keep its text readable on every opaque stop.
