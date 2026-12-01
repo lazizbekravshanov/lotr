@@ -12,6 +12,7 @@ import { popSeries, rankCount, resourceValue, LAND } from "./model.js";
 import { citizensHtml, mountCitizens } from "./citizens.js";
 import { badgeHtml, cityDistricts, districtsHtml } from "./districts.js";
 import { loreCard, realmChip } from "../../ui/infoPanel.js";
+import { textGround } from "../../render/plates.js";
 
 const TABS = [
   ["citizens", "Citizens", "pop"],
@@ -54,6 +55,8 @@ function header(m) {
   const c = m.city, n = m.nation.nation;
   const cities = m.cityList;
   const col = css(m.stateRGB);
+  // The crest's figure sits on the state's (or realm's) colour, made safe for its ink as a banner's plate is.
+  const crest = textGround(m.stateRGB.map(Math.round));
   // The legendarium (js/lore.js): why the city has its name here, and its realm. Nothing in the real tongue.
   const lore = m.lore;
   const legend = lore?.ok && lore.tongue === "legend";
@@ -74,7 +77,7 @@ function header(m) {
     <button class="icon-btn cv-close" data-close aria-label="Close the City View (Esc)" title="Back to the map (Esc)">${icon("close", { size: 13 })}</button>
     <div class="cv-kind">City View · ${c.metro === false ? "Micropolitan area" : "Metropolitan area"}</div>
     <div class="cv-title">
-      <div class="cv-crest" aria-hidden="true"><span>${esc(popShort(c.population))}</span></div>
+      <div class="cv-crest" aria-hidden="true" style="--cr-ink:${crest.ink};--cr-top:${crest.top};--cr-foot:${crest.foot}"><span>${esc(popShort(c.population))}</span></div>
       <div class="cv-tt">
         <h2 class="cv-name" tabindex="-1">${isCapital(c) ? `<span class="cv-cap" title="National capital">${icon("d-government-plaza", { size: 22, title: "National capital" })}</span> ` : ""}${esc(c.name)}</h2>
         <div class="cv-full">${esc(c.full || "")}</div>

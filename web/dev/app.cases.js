@@ -4,8 +4,9 @@
 // Each case is [name, async fn(assert, {open})]; open(hash) loads a fresh copy of the site and resolves {app, win, doc}.
 import { hasIcon } from "../js/icons.js";
 import { COLOR, contrast } from "../js/theme.js";
-import { parseHex } from "../js/color.js";
+import { STATE_PALETTE, parseHex } from "../js/color.js";
 import { badgeHtml, districtsHtml } from "../js/ext/cityView/districts.js";
+import { render as renderCityView } from "../js/ext/cityView/screen.js";
 
 const NYC = "35620"; // New York: Fornost Erain in the legend tongue
 const PHILLY = "37980"; // Philadelphia: Michel Delving
@@ -278,6 +279,31 @@ export const cases = [
       lead.innerHTML = districtsHtml({ city: { id: "X", name: "X" } }, data, null);
       const label = lead.querySelector(".cv-type-l");
       if (label) faint.push(...short(rgbOf(style(label).color), dock, 4.5, `${what} label`));
+    }
+    assert.equal(faint, []);
+  }],
+
+  ["the City View crest's figure reads on every realm and state colour", async (assert, { open }) => {
+    // The crest behind the population figure takes the city's colour: its realm's in the legend tongue, its state's from
+    // usaciv's palette in the real one, or the gold the model falls back to. Each is drawn by the City View's own render()
+    // under its own stylesheet, into a dock of its own off screen; the figure needs 4.5:1 on every stop of the crest.
+    const { app, win, doc } = await open(`city=${DC}&view=city`);
+    await until(() => app.mode === "city" && app.cityView.model && doc.querySelector(".cv-dock .cv-crest"), "the City View", 20000);
+    const m = app.cityView.model;
+    const host = doc.createElement("div");
+    host.style.cssText = "position: fixed; left: -3000px; top: 0; width: 440px; height: 600px; overflow: auto";
+    doc.body.appendChild(host);
+    const quiet = { onClose() {}, onState() {}, onRealm() {}, onPeer() {}, onSite() {}, onSiteHover() {}, onPedia() {}, loadCounties: () => null, loadData: () => null };
+    const colours = [...app.lore.realms.map((r) => [r.name, parseHex(r.colors[0])]), ...STATE_PALETTE.map((c, k) => [`state colour ${k + 1}`, c]), ["no state", [201, 164, 92]]];
+    const faint = [];
+    try {
+      for (const [what, rgb] of colours) {
+        renderCityView(host, { ...m, stateRGB: rgb }, quiet);
+        const crest = host.querySelector(".cv-crest");
+        faint.push(...short(rgbOf(win.getComputedStyle(crest.querySelector("span")).color), stopsOf(win.getComputedStyle(crest, "::before").backgroundImage), 4.5, what));
+      }
+    } finally {
+      host.remove();
     }
     assert.equal(faint, []);
   }],
