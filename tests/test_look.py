@@ -1,5 +1,6 @@
 """The look of the site: fonts and canvas colours have one home, web/js/theme.js."""
 
+import hashlib
 import importlib.util
 import json
 import re
@@ -9,6 +10,13 @@ from pathlib import Path
 from urllib.parse import unquote
 
 WEB = Path(__file__).resolve().parent.parent / "web"
+# A font licence that reserves a font name (OFL section 3) forbids a Modified Version under that name, and a subset or
+# a converted file is one. Such a face ships as the upstream file itself, pinned here by its git blob hash and size,
+# as GitHub's contents API reports them for google/fonts.
+UNMODIFIED = {
+    "uncial-antiqua/UncialAntiqua-Regular.ttf": ("4e801dc5faa225e11cab23ebe99c7daa47e0a76d", 63404),
+}
+FONT_SUFFIXES = (".woff2", ".woff", ".ttf", ".otf")
 FONT_KEYS = ("display", "text", "wordmark", "sans", "runic")
 FONT_NAMES = re.compile(r"Palatino|Georgia|Book Antiqua|Garamond|IM Fell|Uncial|-apple-system|Segoe UI|system-ui")
 
@@ -89,16 +97,39 @@ class OneFontHome(unittest.TestCase):
         self.assertEqual(found, [])
 
 
+def font_files():
+    """Every font file under web/fonts, as paths relative to it."""
+    return sorted(p.relative_to(WEB / "fonts").as_posix() for p in (WEB / "fonts").rglob("*") if p.suffix in FONT_SUFFIXES)
+
+
+def git_blob_sha(data):
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
 class Fonts(unittest.TestCase):
     def test_budget(self):
-        files = [p for p in (WEB / "fonts").rglob("*") if p.is_file()]
-        self.assertEqual([p.name for p in files if p.suffix in (".ttf", ".otf", ".woff")], [])
-        total = sum(p.stat().st_size for p in files if p.suffix == ".woff2")
+        files = font_files()
+        # woff2 throughout, except a face that must ship as its unmodified upstream file.
+        self.assertEqual([f for f in files if not f.endswith(".woff2") and f not in UNMODIFIED], [])
+        total = sum((WEB / "fonts" / f).stat().st_size for f in files)
         self.assertGreater(total, 0, "no fonts under web/fonts")
         self.assertLess(total, 250_000)
 
+    def test_reserved_names_ship_unmodified(self):
+        reserving = [p.parent.name for p in sorted((WEB / "fonts").glob("*/OFL.txt"))
+                     if re.search(r'with Reserved Font Names?\s+"', p.read_text())]
+        self.assertIn("uncial-antiqua", reserving)
+        for folder in reserving:
+            with self.subTest(folder=folder):
+                shipped = [f for f in font_files() if f.startswith(folder + "/")]
+                self.assertTrue(shipped, f"{folder} ships no font")
+                self.assertEqual([f for f in shipped if f not in UNMODIFIED], [], "only the upstream file may ship")
+                for f in shipped:
+                    data = (WEB / "fonts" / f).read_bytes()
+                    self.assertEqual((git_blob_sha(data), len(data)), UNMODIFIED[f], f)
+
     def test_licences(self):
-        folders = {p.parent for p in (WEB / "fonts").rglob("*.woff2")}
+        folders = {(WEB / "fonts" / f).parent for f in font_files()}
         self.assertTrue(folders, "no fonts under web/fonts")
         for folder in folders:
             licence = folder / "OFL.txt"
