@@ -30,10 +30,10 @@ WONDERS = {
     "nps-GOSP": {"name": "The Last Bridge", "basis": "likeness", "why": "Where the road from the East and the road from the West were joined."},
     "nps-INDE": {"name": "The Town Hole", "basis": "likeness", "why": "The Town Hole of Michel Delving, seat of the Mayor. In the Fourth Age the King made the Shire a Free Land."},
     "nhl-66000826": {"name": "The Rose-garden of Imloth Melui", "basis": "new", "why": "A house and garden on a hill; Imloth Melui is the valley of roses in Lossarnach. The name is ours."},
-    "nps-MORU": {"name": "The Argonath", "basis": "likeness", "why": "Kings carved from the living rock."},
+    "nps-MORU": {"name": "The Emyn Duir", "basis": "name", "why": "The Black Hills are called black for the dark pines on them, as the Emyn Duir, the Dark Mountains, were named for their fir-woods before the Shadow came."},
     "nps-STLI": {"name": "The Star-glass", "basis": "likeness", "why": "A light held up for those who come in the dark."},
     "nhl-66000496": {"name": "Taos Pueblo", "basis": "none", "why": "A living community. It keeps its own name."},
-    "nhl-66000808": {"name": "The Hornburg", "basis": "likeness", "why": "The fortress of the last stand."},
+    "nhl-66000808": {"name": "The Alamo", "basis": "none", "why": "A mission and a battlefield of real people, which no name from the tales fits. It keeps its own name."},
     "nps-WRBR": {"name": "The Eyrie of the Eagles", "basis": "likeness", "why": "Where the first wings took the air."},
     "nhl-87002652": {"name": "The Party Field", "basis": "likeness", "why": "A green field for festivals."},
 }

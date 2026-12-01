@@ -12,5 +12,5 @@ RIVERS = {
     "Snake": {"name": "Carnen (Redwater)", "basis": "place", "why": "It joins the River Running."},
     "Tennessee": {"name": "Morthond (Blackroot)", "basis": "place", "why": "The river of Blackroot Vale."},
     "Sacramento": {"name": "Nimrodel", "basis": "place", "why": "A river of the Golden Wood."},
-    "Niagara": {"name": "Rauros", "basis": "likeness", "why": "The great falls."},
+    "Niagara": {"name": "Niagara", "basis": "none", "why": "Its falls are Rauros; the river keeps its own name."},
 }
