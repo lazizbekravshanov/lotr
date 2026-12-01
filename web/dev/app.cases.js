@@ -7,6 +7,11 @@ import { hasIcon } from "../js/icons.js";
 const NYC = "35620"; // New York: Fornost Erain in the legend tongue
 const PHILLY = "37980"; // Philadelphia: Michel Delving
 const INDY = "26900"; // Indianapolis: Bree
+const DC = "47900"; // Washington: Minas Tirith, the national capital
+
+// The pictographs the chrome once set as text (Ruling 2), and the emoji the City View once gave rent burden.
+const PICTOGRAPHS = ["★", "▲", "▼", "✕", "⚖", "◆"];
+const pictographs = (el) => PICTOGRAPHS.filter((c) => el.textContent.includes(c));
 
 async function until(fn, what, ms = 10000) {
   const t0 = performance.now();
@@ -244,6 +249,34 @@ export const cases = [
     doc.getElementById("btn-pedia").click();
     await until(() => doc.querySelector("#pedia-body h2"), "the Almanac");
     none(doc, "the Almanac");
+  }],
+
+  ["no usaciv glyph in the City View or the Advisors", async (assert, { open }) => {
+    // Washington: the national capital, with a growth figure; its citizens and districts arrive with their files.
+    const { app, doc } = await open(`city=${DC}&view=city`);
+    const dock = await until(() => app.mode === "city" && doc.querySelector(".cv-dock .cv-cz-legend") && doc.querySelector(".cv-dock .cv-schematic") && doc.querySelector(".cv-dock"),
+      "the City View of Washington, with its citizens and districts", 20000);
+    assert.equal(doc.querySelectorAll(".emoji").length, 0, "the City View shows no fallback emoji");
+    assert.equal(pictographs(dock), [], "no pictograph in the City View's text");
+    assert(dock.querySelector('.cv-name svg[aria-label="National capital"]'), "the capital wears the panels' mark");
+    // An Advisor with a sorted table, filtered to a state so that its filter chip shows.
+    app.advisors.open("energy");
+    await until(() => app.advisors.current === "energy" && advisorUp(app, doc), "the Energy advisor", 20000);
+    doc.querySelector('.adv-srow[data-key="TX"]').click();
+    const chip = await until(() => doc.querySelector(".adv-fchip"), "the state filter's chip");
+    const root = doc.querySelector(".adv-root");
+    assert.equal(doc.querySelectorAll(".emoji").length, 0, "the Advisors show no fallback emoji");
+    assert.equal(pictographs(root), [], "no pictograph in the Advisors' text");
+    const clear = chip.querySelector("button");
+    assert(clear.querySelector("svg"), "the chip's button draws the close glyph");
+    assert.equal(clear.getAttribute("aria-label"), "Clear the state filter");
+    clear.click();
+    assert.equal(doc.querySelector(".adv-fchip"), null, "the chip's button still clears the filter");
+    const sorted = () => root.querySelector('.adv-thead [aria-sort="descending"], .adv-thead [aria-sort="ascending"]');
+    assert(sorted()?.querySelector(".arr svg.icon-delta-down"), "a column sorted downward wears the down mark");
+    sorted().querySelector("button").click();
+    assert(sorted()?.getAttribute("aria-sort") === "ascending" && sorted().querySelector(".arr svg.icon-delta-up"), "sorted again, it turns upward and wears the up mark");
+    assert(doc.querySelector("#btn-advisors svg.icon-g-people"), "the Advisors' top-bar button draws the set's glyph");
   }],
 
   ["realm chips wear their crest", async (assert, { open }) => {

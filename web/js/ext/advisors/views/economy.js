@@ -11,7 +11,7 @@ import { hasIcon } from "../../../icons.js";
 
 export const METRO_MIN = 250000;
 const short = (s) => String(s || "").replace(/\s*\(.*\)\s*$/, "");
-const indIcon = (k) => (hasIcon(`i-${k}`) ? icon(`i-${k}`, "•", { size: 14 }) : k === "government" ? icon("i-public_admin", "🏛", { size: 14 }) : "");
+const indIcon = (k) => (hasIcon(`i-${k}`) ? icon(`i-${k}`, "•", { size: 14 }) : k === "government" ? icon("i-public_admin", { size: 14 }) : "");
 
 export function mount(ctx) {
   const { app, data, el, link, params } = ctx;

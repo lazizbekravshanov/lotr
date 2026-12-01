@@ -11,14 +11,15 @@ import { compact, money } from "./fmt.js";
 import { icon } from "../../ui/icon.js";
 import { hasIcon } from "../../icons.js";
 
-// Icons the district catalog names (d-*) are not drawn yet; until they are, a near icon from the set stands in,
-// and canvas plaques without any icon get the letter in `mark`.
+// A near icon from the set for a district whose catalog entry names no icon that is drawn; canvas plaques without
+// any icon get the letter in `mark`.
 const FALLBACK = {
-  campus: ["y-science", "🎓"], commercial_hub: ["i-finance", "💰"], industrial_zone: ["i-manufacturing", "🏭"],
-  harbor: ["i-transportation", "⚓"], theater_square: ["i-arts", "🎭"], entertainment_complex: ["i-accommodation", "🎡"],
-  aerodrome: ["i-transportation", "✈️"], government_plaza: ["i-public_admin", "🏛"], encampment: [null, "⛺"],
-  aqueduct: ["i-utilities", "💧"],
+  campus: "y-science", commercial_hub: "i-finance", industrial_zone: "i-manufacturing", harbor: "i-transportation",
+  theater_square: "i-arts", entertainment_complex: "i-accommodation", aerodrome: "i-transportation",
+  government_plaza: "i-public_admin", aqueduct: "i-utilities",
 };
+// The city type of a metro where no district stands out: the built-up town of the Districts tab.
+const DIVERSIFIED_ICON = "l-developed";
 const SHORT = {
   campus: "Campus", commercial_hub: "Commerce", industrial_zone: "Industry", harbor: "Harbor", theater_square: "Theater",
   entertainment_complex: "Leisure", aerodrome: "Aerodrome", government_plaza: "Gov. plaza", encampment: "Encampment",
@@ -35,7 +36,7 @@ function catalog(ddata) {
 
 export function iconFor(id, cat) {
   if (cat?.icon && hasIcon(cat.icon)) return cat.icon;
-  const f = FALLBACK[id]?.[0];
+  const f = FALLBACK[id];
   return f && hasIcon(f) ? f : null;
 }
 
@@ -59,7 +60,7 @@ export function cityDistricts(ddata, mil, id) {
     const c = cat.get(d.id) || {};
     const spec = d.via === "specialty" && d.sub;
     out.push({
-      ...d, name: c.name || d.id, color: c.color || "#5a6a7a", icon: iconFor(d.id, c), emoji: FALLBACK[d.id]?.[1] || "◆",
+      ...d, name: c.name || d.id, color: c.color || "#5a6a7a", icon: iconFor(d.id, c),
       cat: c, subName: d.sub ? c.sub?.[d.sub] || ddata.industries?.[d.sub]?.title || d.sub : null,
       // The map plaque: a speciality-qualified district is labelled by that speciality (its own LQ is the reason).
       short: spec ? c.sub?.[d.sub] || SHORT[d.id] : SHORT[d.id] || c.name || d.id,
@@ -70,7 +71,7 @@ export function cityDistricts(ddata, mil, id) {
   if (mc && !out.some((d) => d.id === "encampment")) {
     const c = cat.get("encampment") || {};
     out.push({
-      id: "encampment", name: c.name || "Encampment", color: c.color || "#8a4a3a", icon: iconFor("encampment", c), emoji: "⛺",
+      id: "encampment", name: c.name || "Encampment", color: c.color || "#8a4a3a", icon: iconFor("encampment", c),
       cat: c, lq: null, emp: null, short: TIER[mc.tier] || "Encampment", mapLq: null, military: mc, militaryOnly: true,
     });
   }
@@ -87,14 +88,14 @@ export function badgeOf(ddata, id) {
   if (!row) return null;
   if (!row.badge) return { label: "Diversified", text: "No district passes the rule: no industry group stands out.", color: "#6a7484", icon: null, district: null };
   const c = catalog(ddata).get(row.badge.district) || {};
-  return { ...row.badge, color: c.color || "#6a7484", icon: iconFor(row.badge.district, c), emoji: FALLBACK[row.badge.district]?.[1] };
+  return { ...row.badge, color: c.color || "#6a7484", icon: iconFor(row.badge.district, c) };
 }
 
 export function badgeHtml(m, ddata) {
   const b = badgeOf(ddata, m.city.id);
   if (!b) return "";
   return `<span class="cv-type${b.district ? "" : " plain"}" style="--tc:${esc(b.color)}" title="City type: ${esc(b.text || b.label)} (BLS QCEW ${esc(String(ddata.year || ""))})">
-    <span class="cv-type-ic">${icon(b.icon, b.emoji || "◆", { size: 13 })}</span>${esc(b.label)}</span>`;
+    <span class="cv-type-ic">${icon(b.icon || DIVERSIFIED_ICON, { size: 13 })}</span>${esc(b.label)}</span>`;
 }
 
 const ge = (lb) => (lb ? "≥" : "");
@@ -143,7 +144,7 @@ function districtCard(d, row, ddata, mil) {
   const caveat = c.caveat ? `<p class="cv-dc-cav">${esc(c.caveat)}</p>` : "";
   const title = d.militaryOnly ? `${esc(d.name)} · ${esc(d.tierLabel)}` : d.military ? `${esc(d.name)} · ${esc(d.tierLabel)}` : esc(d.name);
   return `<div class="cv-dc" style="--dc:${esc(d.color)}" title="${esc(c.description || "")}${esc(supTip)}">
-    <div class="cv-dc-h"><span class="cv-dc-hex">${icon(d.icon, d.emoji, { size: 18 })}</span>
+    <div class="cv-dc-h"><span class="cv-dc-hex">${icon(d.icon, { size: 18 })}</span>
       <div class="cv-dc-t"><b>${title}</b><small>${esc(c.description || "")}</small></div>
       ${d.lq != null ? lqTag(d.lq, lb, `Location quotient: the metro's share of jobs in these industries is ${d.lq.toFixed(2)}× the national share.${supTip}`) : ""}</div>
     ${facts.length ? `<div class="cv-dc-f">${facts.join("")}</div>` : ""}
@@ -195,7 +196,7 @@ export function districtsHtml(m, ddata, mil) {
     ${cards}
     ${topTable(row, ddata)}
     <div class="cv-schematic">
-      <p><b>◆ On the map</b> each district stands as a plaque on a metro hex near the city. The positions are schematic: they show what the metro specialises in, not where the jobs are.</p>
+      <p><b>${icon("map", { size: 13 })} On the map</b> each district stands as a plaque on a metro hex near the city. The positions are schematic: they show what the metro specialises in, not where the jobs are.</p>
     </div>
     <details class="cv-more cv-rule"><summary>How districts are chosen</summary>
       <p>${esc(ddata.rule?.text || "")}</p>${milRule}

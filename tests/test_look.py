@@ -340,17 +340,48 @@ class Palette(unittest.TestCase):
         self.assertEqual(found, [])
 
 
+def chrome_scripts():
+    """The chrome's scripts (Ruling 1): main.js, ui/, app/, and the City View and the Advisors with every module they build."""
+    files = [WEB / "js" / "main.js"]
+    files += sorted((WEB / "js" / "ui").glob("*.js")) + sorted((WEB / "js" / "app").glob("*.js"))
+    files += sorted((WEB / "js" / "ext" / "advisors").rglob("*.js")) + sorted((WEB / "js" / "ext" / "cityView").glob("*.js"))
+    return files
+
+
+# usaciv's own inline glyphs that stay in the chrome, each with its reason: a file whose every one stays, or one path.
+INLINE_KEPT = {
+    "js/ext/advisors/core/emblems.js": "the Advisors' emblems are left for Words (the plan's Left for later)",
+    "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5": "the Advisors' focus bracket (core/view.js frameBtn), ruled an interface mark in the final review",
+}
+
+
 class Glyphs(unittest.TestCase):
     def test_no_pictographs_in_chrome(self):
-        # Every pictograph (Unicode category So) is drawn from the icon set; only the Mac key, copyright and degree stay as text.
-        allowed = "\u2318\u00a9\u00b0"
-        files = [WEB / "index.html", WEB / "js" / "main.js"]
-        files += sorted((WEB / "js" / "ui").glob("*.js")) + sorted((WEB / "js" / "app").glob("*.js")) + sorted((WEB / "css").glob("*.css"))
+        # Every pictograph (Unicode category So) is drawn from the icon set; only the Mac key, copyright and degree stay as
+        # text, and the two-way arrow between a freight route's ends, which the final review ruled typography.
+        allowed = "\u2318\u00a9\u00b0\u21c4"
+        files = [WEB / "index.html"] + chrome_scripts() + sorted((WEB / "css").glob("*.css"))
         found = []
         for path in files:
             for n, line in enumerate(path.read_text().splitlines(), 1):
                 found += [f"{path.relative_to(WEB)}:{n}: U+{ord(c):04X}" for c in line if unicodedata.category(c) == "So" and c not in allowed]
         self.assertEqual(found, [])
+
+    def test_no_usaciv_glyph_inline(self):
+        # An inline <svg> is a glyph too: no chrome script outside icons.js draws one of usaciv's own, from its icon set or
+        # from its chrome (tests/fixtures/usaciv_glyphs.json, made from c447505).
+        old = json.loads((WEB.parent / "tests" / "fixtures" / "usaciv_glyphs.json").read_text())["paths"]
+        found = []
+        for path in chrome_scripts():
+            name = str(path.relative_to(WEB))
+            if name in INLINE_KEPT:
+                continue
+            for n, line in enumerate(path.read_text().splitlines(), 1):
+                for d in (" ".join(d.split()) for d in re.findall(r"<path\b[^>]*?\sd=\"([^\"]*)\"", line)):
+                    if d in old and d not in INLINE_KEPT:
+                        found.append(f"{name}:{n}: usaciv's {old[d]}")
+        self.assertEqual(found, [])
+        self.assertTrue(all(INLINE_KEPT.values()), "every INLINE_KEPT entry gives a reason")
 
 
 if __name__ == "__main__":

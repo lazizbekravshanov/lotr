@@ -97,7 +97,7 @@ export function lensButton(app, lensId, label) {
   const sync = () => {
     const on = app.state.lens?.id === lensId;
     b.setAttribute("aria-pressed", String(on));
-    b.innerHTML = `${icon(lens.icon || "layers", lens.emoji || "🗺️", { size: 14 })}<span>${esc(on ? `Showing ${lens.name} lens` : label || `Show ${lens.name} lens on map`)}</span>`;
+    b.innerHTML = `${icon(lens.icon || "layers", { size: 14 })}<span>${esc(on ? `Showing ${lens.name} lens` : label || `Show ${lens.name} lens on map`)}</span>`;
   };
   sync();
   b.addEventListener("click", () => {
@@ -115,7 +115,7 @@ export function lensButton(app, lensId, label) {
  */
 export function mapPicker(ctx, parent, { options, value, label = "Map" }) {
   const row = el("div", "adv-mappick");
-  row.innerHTML = `<span class="k">${icon("layers", "▤", { size: 13 })}${esc(label)}</span>`;
+  row.innerHTML = `<span class="k">${icon("layers", { size: 13 })}${esc(label)}</span>`;
   const resolve = (o) => {
     const r = o?.lens ? o.lens() : null;
     return typeof r === "string" ? ctx.app.lensById?.get(r) || null : r || null;
