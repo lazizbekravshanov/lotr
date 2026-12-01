@@ -3,10 +3,14 @@
 // app's own icon and citizen painters.
 import { drawIcon, hasIcon } from "../../js/icons.js";
 import { drawCitizen } from "../../js/render/art/people.js";
+import { FONT, COLOR } from "../../js/theme.js";
 
-export const SERIF = '"Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif';
-export const SANS = '-apple-system, "Helvetica Neue", "Segoe UI", system-ui, sans-serif';
-const GOLD = "#c9a45c", GOLD_HI = "#ecd08e", INK = "#efe4c6", INK_DIM = "#b9ab88";
+// The site's own faces and colours (js/theme.js): the display face for names and titles (it has one weight, so
+// nothing asks it for bold), the text face for lines of prose, the sans for small print. dev/trailer.html loads them.
+export const SERIF = FONT.display;
+export const TEXT = FONT.text;
+export const SANS = FONT.sans;
+const GOLD = COLOR.oldGold, GOLD_HI = COLOR.oldGoldBright, INK = COLOR.bone, INK_DIM = COLOR.boneDim;
 
 // --- timing helpers -----------------------------------------------------------------------------------------------
 export const clamp01 = (t) => Math.max(0, Math.min(1, t));
@@ -63,14 +67,14 @@ function star(ctx, cx, cy, R, r, fill) {
   ctx.fill();
 }
 
+// The site's brand glyph, the compass rose of its tab icon (icons.js "brand"); usaciv's star if it is missing.
 function emblem(ctx, x, y, r) {
-  ctx.beginPath(); ctx.arc(x, y, r + 3, 0, Math.PI * 2); ctx.fillStyle = "#120d06"; ctx.fill();
-  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
-  const g = ctx.createLinearGradient(x, y - r, x, y + r);
-  g.addColorStop(0, "#f1d690"); g.addColorStop(1, "#9c7633");
-  ctx.fillStyle = g; ctx.fill();
-  ctx.beginPath(); ctx.arc(x, y, r * 0.84, 0, Math.PI * 2); ctx.fillStyle = "#2a4d8f"; ctx.fill();
-  star(ctx, x, y + r * 0.04, r * 0.5, r * 0.21, "#f8f0d8");
+  if (hasIcon("brand")) {
+    drawIcon(ctx, "brand", x, y, r * 2.6, { medallion: false, shadow: true, color: GOLD_HI });
+    return;
+  }
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = GOLD; ctx.fill();
+  star(ctx, x, y + r * 0.04, r * 0.5, r * 0.21, INK);
 }
 
 // An ornamental rule: line – diamond – line.
@@ -92,7 +96,7 @@ function ornament(ctx, cx, y, half, alpha = 1) {
 }
 
 /** Gold, engraved serif text (centred at x). */
-function goldText(ctx, text, x, y, px, { track = 0.12, align = "center", weight = "bold" } = {}) {
+function goldText(ctx, text, x, y, px, { track = 0.12, align = "center", weight = "normal" } = {}) {
   ctx.save();
   ctx.font = `${weight} ${px}px ${SERIF}`;
   spacing(ctx, px * track);
@@ -143,9 +147,9 @@ export function titleCard(ctx, W, H, cfg, alpha, k = 1) {
   ctx.globalAlpha = alpha;
   const cy = H * 0.46;
   emblem(ctx, W / 2, cy - 170, 38);
-  goldText(ctx, cfg.title.toUpperCase(), W / 2, cy, 118, { track: 0.06 + 0.06 * easeOut(k) });
-  ornament(ctx, W / 2, cy + 44, 360, smooth(k * 1.4 - 0.2));
-  if (cfg.subtitle) plainText(ctx, cfg.subtitle, W / 2, cy + 108, `italic 46px ${SERIF}`, INK, { track: 0.5 });
+  goldText(ctx, cfg.title, W / 2, cy, 124, { track: 0.03 + 0.04 * easeOut(k) });
+  ornament(ctx, W / 2, cy + 46, 380, smooth(k * 1.4 - 0.2));
+  if (cfg.subtitle) plainText(ctx, cfg.subtitle, W / 2, cy + 112, `italic 50px ${TEXT}`, INK, { track: 0.3 });
   ctx.restore();
 }
 
@@ -155,15 +159,15 @@ export function endCard(ctx, W, H, cfg, lines, alpha, k = 1) {
   ctx.globalAlpha = alpha;
   const cy = H * 0.42;
   emblem(ctx, W / 2, cy - 160, 36);
-  goldText(ctx, cfg.title.toUpperCase(), W / 2, cy, 104, { track: 0.11 });
-  ornament(ctx, W / 2, cy + 40, 340);
-  if (cfg.subtitle) plainText(ctx, cfg.subtitle, W / 2, cy + 102, `italic 42px ${SERIF}`, INK, { track: 0.4 });
+  goldText(ctx, cfg.title, W / 2, cy, 110, { track: 0.06 });
+  ornament(ctx, W / 2, cy + 42, 350);
+  if (cfg.subtitle) plainText(ctx, cfg.subtitle, W / 2, cy + 106, `italic 44px ${TEXT}`, INK, { track: 0.3 });
   ctx.globalAlpha = alpha * smooth(k * 2);
-  plainText(ctx, lines.facts, W / 2, cy + 196, `600 38px ${SANS}`, GOLD_HI, { track: 1.5 });
+  plainText(ctx, lines.facts, W / 2, cy + 196, `600 34px ${SANS}`, GOLD_HI, { track: 1.5 });
   const cta = cfg.url || lines.fallback;
   if (cta) {
     ctx.globalAlpha = alpha * smooth(k * 2 - 0.4);
-    plainText(ctx, cta, W / 2, cy + 290, `600 ${cfg.url ? 54 : 44}px ${SANS}`, "#ffffff", { track: cfg.url ? 1 : 3 });
+    plainText(ctx, cta, W / 2, cy + 292, `${cfg.url ? 66 : 44}px ${SERIF}`, INK, { track: cfg.url ? 2 : 3 });
   }
   ctx.restore();
 }
@@ -186,8 +190,8 @@ export function caption(ctx, W, H, c, alpha, p = 1) {
     y -= 58;
   }
   if (c.sub) {
-    plainText(ctx, c.sub, x, y, `600 42px ${SANS}`, INK, { align: "left" });
-    y -= 70;
+    plainText(ctx, c.sub, x, y, `italic 46px ${TEXT}`, INK, { align: "left" });
+    y -= 72;
   }
   if (c.title) {
     goldText(ctx, c.title, x, y, 78, { align: "left", track: 0.03 });
@@ -207,7 +211,7 @@ export function chip(ctx, x, y, c, alpha, { size = 1 } = {}) {
   ctx.save();
   ctx.globalAlpha = alpha;
   const h = 76 * size, ic = 58 * size;
-  ctx.font = `bold ${36 * size}px ${SERIF}`;
+  ctx.font = `${36 * size}px ${SERIF}`;
   spacing(ctx, 1.5);
   const lw = ctx.measureText(c.label).width;
   ctx.font = `500 ${25 * size}px ${SANS}`;
@@ -232,7 +236,7 @@ export function chip(ctx, x, y, c, alpha, { size = 1 } = {}) {
   const tx = x + h + 14 * size;
   ctx.textBaseline = "alphabetic";
   ctx.textAlign = "left";
-  ctx.font = `bold ${36 * size}px ${SERIF}`;
+  ctx.font = `${36 * size}px ${SERIF}`;
   spacing(ctx, 1.5);
   ctx.fillStyle = GOLD_HI;
   ctx.fillText(c.label, tx, y + (c.sub ? 38 : 50) * size);
@@ -290,7 +294,7 @@ export function lensLegend(ctx, W, H, A, alpha, B = null, k = 0) {
     if (L.icon && hasIcon(L.icon)) drawIcon(ctx, L.icon, x + 58, y + 58 + dy, 66, { shadow: true });
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
-    ctx.font = `bold 46px ${SERIF}`;
+    ctx.font = `46px ${SERIF}`;
     spacing(ctx, 3);
     ctx.fillStyle = GOLD_HI;
     ctx.fillText(L.name.toUpperCase(), x + 110, y + 62 + dy, wdt - 140);
@@ -395,7 +399,7 @@ export function cityPanel(ctx, W, H, P, alpha, slide, tt) {
   const colW = (pw - 88) / P.stats.length;
   P.stats.forEach(([val, lab], i) => {
     const sx = px + i * colW;
-    ctx.font = `bold 46px ${SERIF}`;
+    ctx.font = `46px ${SERIF}`;
     spacing(ctx, 0.5);
     ctx.fillStyle = INK;
     ctx.fillText(val, sx, cy);
@@ -426,13 +430,13 @@ export function cityPanel(ctx, W, H, P, alpha, slide, tt) {
   const gap = (pw - 88) / n, fig = Math.min(40, gap * 1.05);
   P.rows.forEach((row, ri) => {
     const ly = cy + 40 + ri * 112;
-    ctx.font = `bold 28px ${SERIF}`;
+    ctx.font = `28px ${SERIF}`;
     spacing(ctx, 1);
     ctx.fillStyle = INK;
     ctx.textAlign = "left";
     ctx.fillText(row.label, px, ly);
     if (row.ratio) {
-      ctx.font = `bold 34px ${SERIF}`;
+      ctx.font = `34px ${SERIF}`;
       ctx.textAlign = "right";
       ctx.fillStyle = GOLD_HI;
       ctx.fillText(row.ratio, px + pw - 88, ly + 2);
@@ -476,7 +480,7 @@ export function cityPanel(ctx, W, H, P, alpha, slide, tt) {
     ctx.globalAlpha *= a;
     const dy = cy + i * 84;
     if (d.icon && hasIcon(d.icon)) drawIcon(ctx, d.icon, px + 32, dy + 34, 60, { shadow: true });
-    ctx.font = `bold 34px ${SERIF}`;
+    ctx.font = `34px ${SERIF}`;
     spacing(ctx, 1);
     ctx.fillStyle = INK;
     ctx.fillText(d.name, px + 82, dy + 30);

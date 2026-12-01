@@ -5,13 +5,15 @@
 //
 //   loadStage(dataUrl) → stage
 //   stage.render(canvas, view)   view = {x, y (world km), rpx (hex radius in css px), lens (id | null),
+//                                 tongue: "legend" (default) | "real": the names, as the site's Names switch,
 //                                 layers: {roads, rail, hubs, military, wonders, trade} (booleans; default all off),
 //                                 banners = true, resources = true, labels = true (state names),
 //                                 city (id: City View on that metro) = null, cityAnimMs (ms into the City View
 //                                 border animation; default: settled)}
 //   The canvas is laid out at canvas.width / stage.dpr css px: stage.dpr sets how big labels and banners read.
 import { Camera } from "../../js/camera.js";
-import { prepareWorld, applyLens } from "../../js/world.js";
+import { prepareWorld, applyLens, relabelStates, realmLines } from "../../js/world.js";
+import { createLore } from "../../js/lore.js";
 import { renderToCanvas } from "../../js/render/snapshot.js";
 import { OCEAN_BG } from "../../js/render/map.js";
 import { createModel } from "../../js/ext/layers/model.js";
@@ -31,10 +33,29 @@ async function json(base, name) {
 
 export async function loadStage(base = "../data/") {
   const names = ["world", "cities", "nation", "lenses", "sources", "resources", "states", "infrastructure", "military",
-    "wonders", "trade", "districts", "citizens"];
+    "wonders", "trade", "districts", "citizens", "legendarium"];
   const vals = await Promise.all(names.map((n) => json(base, n)));
   const data = Object.fromEntries(names.map((n, i) => [n, vals[i]]));
-  const w = prepareWorld(data.world, data.cities, { resources: data.resources });
+  // The legendarium, applied as main.js applies it: the names before the world is prepared (so state labels fit the
+  // names shown), the Land moods into the terrain, then the realm colours and the realm lines. setTongue() below is
+  // the site's Names switch.
+  const states = Array.isArray(data.states) ? data.states : null;
+  const lore = createLore(data.legendarium, { world: data.world, states, cities: data.cities, nation: data.nation });
+  lore.apply();
+  lore.adopt("wonders", data.wonders);
+  const w = prepareWorld(data.world, data.cities, { resources: data.resources, mood: lore.moodCells() });
+  w.lore = lore;
+  lore.applyColors(w);
+  const setRealmLines = () => { w.realmLines = lore.ok && lore.tongue === "legend" ? realmLines(w, lore.realmOfState) : null; };
+  setRealmLines();
+  /** The Names switch, as main.js answers it: the names, then the colours, the realm lines and the state labels. */
+  function setTongue(t) {
+    if (!lore.ok || lore.tongue === t) return;
+    lore.setTongue(t);
+    lore.applyColors(w);
+    setRealmLines();
+    relabelStates(w);
+  }
   const cityById = new Map(data.cities.map((c) => [c.id, c]));
   const lensById = new Map(data.lenses.lenses.map((l) => [l.id, l]));
 
@@ -87,9 +108,10 @@ export async function loadStage(base = "../data/") {
   let curLens; // undefined: no colours applied yet (prepareWorld leaves w.colors unset)
   const R = w.grid.R;
   const stage = {
-    data, w, cityById, lensById, layers, on, app, model, formatLensTick, dpr: 1.5, R,
+    data, w, cityById, lensById, layers, on, app, model, formatLensTick, dpr: 1.5, R, lore, setTongue,
     cityView,
     render(canvas, view) {
+      setTongue(view.tongue || "legend");
       const lens = view.lens ? lensById.get(view.lens) : null;
       if (view.lens && !lens) throw new Error(`no lens ${view.lens}`);
       if (lens !== curLens) {
