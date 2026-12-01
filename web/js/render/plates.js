@@ -9,7 +9,7 @@
 // foot (a share of h), which the pointer and the yield row keep clear of; and `legend`, the {field, ink} the plate
 // wears in the legend tongue in place of its realm's colour (plateField).
 import { COLOR, contrast } from "../theme.js";
-import { luminance, mix, parseHex } from "../color.js";
+import { luminance, mix, parseHex, shade } from "../color.js";
 
 /** The cultures of spec section 6.2, in its order. */
 export const CULTURES = ["gondor", "arnor", "rohan", "dale", "common", "hobbit", "haven", "wood", "dwarf", "shadow", "wizard", "snow"];
@@ -315,6 +315,23 @@ export function plateField(culture, rgb, legend = false) {
   const own = legend ? plateFor(culture).legend : null;
   const field = fieldFor(own ? parseHex(own.field) : rgb);
   return { field, ink: own && reads(own.ink, field) ? own.ink : nameInk(field) };
+}
+
+/**
+ * The top and the foot of a top-lit ground for text in `ink` on `field` ([r, g, b] each): the field shaded only away
+ * from the ink, lighter at the top under iron-gall and deeper at the foot under bone, so no part of it reads below the
+ * contrast the field itself reaches.
+ */
+export const groundStops = (field, ink) => (ink === COLOR.ironGall ? [shade(field, 0.2), field] : [field, shade(field, -0.25)]);
+
+/**
+ * A ground for text over a colour rgb, as a banner's plate is painted, for the chrome's coloured badges: rgb made safe
+ * for a name ink (fieldFor), that ink (nameInk), and the ground's top and foot (groundStops), each as "#rrggbb".
+ */
+export function textGround(rgb) {
+  const field = fieldFor(rgb), ink = nameInk(field);
+  const [top, foot] = groundStops(field, ink).map(hex);
+  return { ink, top, foot };
 }
 
 const LIGHT = parseHex(COLOR.bone);

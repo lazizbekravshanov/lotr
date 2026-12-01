@@ -21,13 +21,13 @@
 //
 // Each banner is painted once into an offscreen sprite (per city, layout, selection, culture, crest and device
 // scale) and then blitted, so panning costs one drawImage per banner.
-import { css, luminance, parseHex, shade } from "../color.js";
+import { css, luminance, parseHex } from "../color.js";
 import { COLOR, FONT } from "../theme.js";
 import { ICONS, drawIcon, hasIcon } from "../icons.js";
 import { compact, popShort } from "../ext/cityView/fmt.js"; // format.js plus a 1000K → 1.0M roll-over fix
 import { isCapital } from "../world.js";
 import { cityIsDot } from "./art/city.js";
-import { CONTENT_H, FULL_H, RIM, RING, crestRoundel, fieldFor, nameBox, nameInk, plateField, plateFor, reads } from "./plates.js";
+import { CONTENT_H, FULL_H, RIM, RING, crestRoundel, fieldFor, groundStops, nameBox, nameInk, plateField, plateFor, reads } from "./plates.js";
 
 // Two layouts: the full plate, and a compact one for the national view where plates crowd each other. The name is
 // set at one size per layout (the display face has small capitals of its own), letter-spaced by TRACK em. Nothing on
@@ -300,11 +300,10 @@ function liftedText(ctx, t, x, y, ink) {
 
 /**
  * A top-lit fill for a ground that carries text in `ink` (plates.js nameInk): the ground's own colour, shaded only
- * away from the ink, so nothing under the text reads below the 4.5:1 that the flat colour reaches.
+ * away from the ink (plates.js groundStops), so nothing under the text reads below the 4.5:1 that the flat colour reaches.
  */
 function groundFill(ctx, y0, y1, rgb, ink) {
-  const stops = ink === COLOR.ironGall ? [shade(rgb, 0.2), rgb] : [rgb, shade(rgb, -0.25)];
-  return vGrad(ctx, y0, y1, stops.map((c) => css(c)));
+  return vGrad(ctx, y0, y1, groundStops(rgb, ink).map((c) => css(c)));
 }
 
 // A device's paths from the icon set, as Path2D in its paint order (tone, then the glyph, then engraved detail).

@@ -3,6 +3,9 @@
 // address-bar keys, and the realm and lens rules of the real tongue.
 // Each case is [name, async fn(assert, {open})]; open(hash) loads a fresh copy of the site and resolves {app, win, doc}.
 import { hasIcon } from "../js/icons.js";
+import { COLOR, contrast } from "../js/theme.js";
+import { parseHex } from "../js/color.js";
+import { badgeHtml, districtsHtml } from "../js/ext/cityView/districts.js";
 
 const NYC = "35620"; // New York: Fornost Erain in the legend tongue
 const PHILLY = "37980"; // Philadelphia: Michel Delving
@@ -12,6 +15,29 @@ const DC = "47900"; // Washington: Minas Tirith, the national capital
 // The pictographs the chrome once set as text (Ruling 2), and the emoji the City View once gave rent burden.
 const PICTOGRAPHS = ["★", "▲", "▼", "✕", "⚖", "◆"];
 const pictographs = (el) => PICTOGRAPHS.filter((c) => el.textContent.includes(c));
+
+// A computed CSS colour as [r, g, b, alpha], channels 0-255: rgb(), rgba() or color(srgb …), as Chrome reports them.
+function rgbOf(s) {
+  let m = /rgba?\(([^)]*)\)/.exec(s || "");
+  if (m) { const v = m[1].split(/[\s,/]+/).filter(Boolean).map(Number); return [v[0], v[1], v[2], v[3] ?? 1]; }
+  m = /color\(srgb ([^)]*)\)/.exec(s || "");
+  if (m) { const v = m[1].split(/[\s/]+/).filter(Boolean).map(Number); return [v[0] * 255, v[1] * 255, v[2] * 255, v[3] ?? 1]; }
+  return null;
+}
+// Every colour stop of a computed background-image, in order.
+const stopsOf = (s) => (String(s).match(/rgba?\([^)]*\)|color\(srgb [^)]*\)/g) || []).map(rgbOf);
+const hexOf = (c) => `#${c.slice(0, 3).map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, "0")).join("")}`;
+// `top` painted over `under` ([r, g, b, alpha] over an opaque colour).
+const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
+/** What falls short: `ink` under `min`:1 on any stop of `ground` (a ground it cannot judge counts as short too). */
+function short(ink, ground, min, what) {
+  if (!ink || !ground.length || ground.some((s) => !s)) return [`${what}: no colours to judge (${JSON.stringify([ink, ground])})`];
+  return ground.flatMap((s) => {
+    if (s[3] < 1) return [`${what}: a translucent ground ${hexOf(s)}`];
+    const r = contrast(hexOf(ink), hexOf(s));
+    return r < min ? [`${what}: ${hexOf(ink)} on ${hexOf(s)} is ${r.toFixed(2)}:1`] : [];
+  });
+}
 
 async function until(fn, what, ms = 10000) {
   const t0 = performance.now();
@@ -223,6 +249,37 @@ export const cases = [
     ({ doc } = await open("names=real"));
     assert.equal(text(doc, ".brand"), "United States");
     assert(doc.querySelector(".brand svg"), "the emblem stays in the real tongue");
+  }],
+
+  ["the city-type badge reads on every district colour", async (assert, { open }) => {
+    // Every badge the data can give (one per district in the catalog, a district the catalog lacks, and Diversified),
+    // drawn by the City View's own badgeHtml under its own stylesheet: its text needs 4.5:1 on every stop of its ground
+    // and its glyph 3:1 (WCAG 1.4.11) on its disc there. The Districts lead's label of the same type, set in the
+    // district's colour on the dock, needs 4.5:1 on the dock's night and raised night.
+    const { app, win, doc } = await open(`city=${DC}&view=city`);
+    const slot = await until(() => app.mode === "city" && doc.querySelector(".cv-dock [data-ctype] .cv-type") && doc.querySelector(".cv-dock [data-ctype]"),
+      "the City View with its badge", 20000);
+    const ddata = await app.loadData("districts");
+    const badges = [...ddata.catalog.map((c) => ({ district: c.id, label: c.name })), { district: "unlisted", label: "Unlisted" }, null];
+    const lead = doc.createElement("div");
+    doc.querySelector(".cv-dock").appendChild(lead);
+    const style = (el) => win.getComputedStyle(el);
+    const dock = [parseHex(COLOR.nightRaised), parseHex(COLOR.night)].map((c) => [...c, 1]);
+    const faint = [];
+    for (const badge of badges) {
+      const what = badge?.label ?? "Diversified";
+      const data = { ...ddata, cities: { X: badge ? { badge: { ...badge, text: "" }, emp: 1000, avg_pay: 50000 } : { emp: 1000, avg_pay: 50000 } } };
+      slot.innerHTML = badgeHtml({ city: { id: "X" } }, data);
+      const el = slot.querySelector(".cv-type"), ic = el.querySelector(".cv-type-ic");
+      const ground = stopsOf(style(el).backgroundImage);
+      faint.push(...short(rgbOf(style(el).color), ground, 4.5, `${what} badge`));
+      const disc = rgbOf(style(ic).backgroundColor);
+      faint.push(...short(rgbOf(style(ic).color), disc ? ground.map((s) => s && over(disc, s)) : ground, 3, `${what} badge's glyph`));
+      lead.innerHTML = districtsHtml({ city: { id: "X", name: "X" } }, data, null);
+      const label = lead.querySelector(".cv-type-l");
+      if (label) faint.push(...short(rgbOf(style(label).color), dock, 4.5, `${what} label`));
+    }
+    assert.equal(faint, []);
   }],
 
   ["the Names switch and the Almanac draw different glyphs", async (assert, { open }) => {

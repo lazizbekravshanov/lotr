@@ -10,6 +10,8 @@ import { esc, int, pct } from "../../format.js";
 import { compact, money } from "./fmt.js";
 import { icon } from "../../ui/icon.js";
 import { hasIcon } from "../../icons.js";
+import { parseHex } from "../../color.js";
+import { textGround } from "../../render/plates.js";
 
 // A near icon from the set for a district whose catalog entry names no icon that is drawn; canvas plaques without
 // any icon get the letter in `mark`.
@@ -94,7 +96,9 @@ export function badgeOf(ddata, id) {
 export function badgeHtml(m, ddata) {
   const b = badgeOf(ddata, m.city.id);
   if (!b) return "";
-  return `<span class="cv-type${b.district ? "" : " plain"}" style="--tc:${esc(b.color)}" title="City type: ${esc(b.text || b.label)} (BLS QCEW ${esc(String(ddata.year || ""))})">
+  // The district's colour made safe for the badge's ink, as a banner's plate is (render/plates.js textGround).
+  const g = textGround(parseHex(/^#[0-9a-f]{6}$/i.test(b.color) ? b.color : "#6a7484"));
+  return `<span class="cv-type${b.district ? "" : " plain"}" style="--tc-ink:${g.ink};--tc-top:${g.top};--tc-foot:${g.foot}" title="City type: ${esc(b.text || b.label)} (BLS QCEW ${esc(String(ddata.year || ""))})">
     <span class="cv-type-ic">${icon(b.icon || DIVERSIFIED_ICON, { size: 13 })}</span>${esc(b.label)}</span>`;
 }
 
