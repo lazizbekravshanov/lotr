@@ -4,6 +4,58 @@
   <script>(function(){var p=location.pathname.replace(/^\/+/,"/"),b;if(p.slice(-1)!="/"&&p.split("/").pop().indexOf(".")<0){b=document.createElement("base");b.href=p+"/";document.head.appendChild(b)}})()</script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <script>
+  // Startup asks for every file it loads at once, not one import level at a time: each level is a round trip, and
+  // behind the proxy at lazizbek.us/lotr a long one. The links are written here, after the base script above, because
+  // the browser fetches <link> tags early, from the wrong folder under /lotr. tests/test_preload.py keeps the lists
+  // equal to what the code loads: NOW before the first draw, LATER (snapshot and the extensions) after it.
+  (function () {
+    var NOW = [
+      "js/app/api.js", "js/app/credits.js", "js/app/help.js", "js/app/search.js", "js/app/searchIndex.js",
+      "js/app/share.js", "js/app/urlstate.js", "js/camera.js", "js/color.js", "js/ext/cityView/fmt.js",
+      "js/ext/index.js", "js/format.js", "js/hex.js", "js/icons.js", "js/lore.js", "js/render/art/city.js",
+      "js/render/art/lod.js", "js/render/art/moods.js", "js/render/art/sprites.js", "js/render/art/stamps.js",
+      "js/render/art/terrain.js", "js/render/art/water.js", "js/render/banners.js", "js/render/map.js",
+      "js/render/overlays.js", "js/render/plates.js", "js/site.js", "js/terrain.js", "js/theme.js",
+      "js/ui/cityPanel.js", "js/ui/icon.js", "js/ui/infoPanel.js", "js/ui/lenses.js", "js/ui/minimap.js",
+      "js/ui/pedia.js", "js/ui/realmPanel.js", "js/ui/statePanel.js", "js/ui/tooltip.js", "js/ui/topbar.js",
+      "js/ui/yieldReport.js", "js/world.js"
+    ];
+    var LATER = [
+      "js/ext/advisors/core/accents.js", "js/ext/advisors/core/data.js", "js/ext/advisors/core/emblems.js",
+      "js/ext/advisors/core/frame.js", "js/ext/advisors/core/link.js", "js/ext/advisors/core/util.js",
+      "js/ext/advisors/index.js", "js/ext/cityView/bannerFocus.js", "js/ext/cityView/charts.js",
+      "js/ext/cityView/citizens.js", "js/ext/cityView/districts.js", "js/ext/cityView/figures.js",
+      "js/ext/cityView/index.js", "js/ext/cityView/mapLayer.js", "js/ext/cityView/model.js",
+      "js/ext/cityView/screen.js", "js/ext/layers/index.js", "js/ext/layers/layers.js", "js/ext/layers/model.js",
+      "js/ext/layers/tips.js", "js/render/art/improvements.js", "js/render/art/sites.js", "js/render/snapshot.js"
+    ];
+    var DATA = [
+      "world", "cities", "nation", "lenses", "sources", "resources", "states", "legendarium"
+    ];
+    var FONTS = [
+      "fonts/im-fell-english-sc/im-fell-english-sc-latin.woff2", "fonts/eb-garamond/eb-garamond-latin.woff2",
+      "fonts/uncial-antiqua/UncialAntiqua-Regular.ttf"
+    ];
+    var STYLES = [
+      "css/cityview.css", "css/advisors.css"
+    ];
+    function add(rel, href, as, low) {
+      var l = document.createElement("link");
+      l.rel = rel;
+      if (as) l.as = as;
+      if (as === "fetch" || as === "font") l.crossOrigin = "anonymous";
+      if (low) l.fetchPriority = "low";
+      l.href = href;
+      document.head.appendChild(l);
+    }
+    NOW.forEach(function (f) { add("modulepreload", f); });
+    DATA.forEach(function (n) { add("preload", "data/" + n + ".json", "fetch"); });
+    FONTS.forEach(function (f) { add("preload", f, "font"); });
+    LATER.forEach(function (f) { add("modulepreload", f, "", true); });
+    STYLES.forEach(function (f) { add("preload", f, "style", true); });
+  })();
+  </script>
   <title>The Reunited States: the real United States as a map of legend</title>
   <meta name="description" content="The real United States as a hex map of legend, built from public data. A free, unofficial fan map built on usaciv and inspired by Tolkien.">
   <meta name="theme-color" content="#0e1512">
@@ -27,7 +79,6 @@
   <meta name="twitter:description" content="The real United States and its public data, recast as realms of legend. A free, unofficial fan map built on usaciv and inspired by Tolkien.">
   <meta name="twitter:image" content="https://www.lazizbek.us/lotr/og-image.png">
   <meta name="twitter:image:alt" content="Hex map of the lower 48 United States drawn as realms of legend, with city banners">
-  <link rel="preload" href="fonts/im-fell-english-sc/im-fell-english-sc-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/credits.css">
