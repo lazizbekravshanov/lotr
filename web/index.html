@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <script>(function(){var p=location.pathname.replace(/^\/+/,"/"),b;if(p.slice(-1)!="/"&&p.split("/").pop().indexOf(".")<0){b=document.createElement("base");b.href=p+"/";document.head.appendChild(b)}})()</script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>The Reunited States: the real United States as a map of legend</title>
+  <meta name="description" content="The real United States as a hex map of legend, built from public data. A free, unofficial fan map built on usaciv and inspired by Tolkien.">
+  <meta name="theme-color" content="#0e1512">
+  <link rel="icon" type="image/png" sizes="180x180" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
+  <!-- Social cards. Crawlers run no script, so the address is written out here, in its final www form
+       with no trailing slash: it must equal SITE.url in js/site.js (tests/test_launch.py checks).
+       og-image.png is the card that dev/card.mjs renders. -->
+  <link rel="canonical" href="https://www.lazizbek.us/lotr">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="The Reunited States">
+  <meta property="og:title" content="The Reunited States: the real United States as a map of legend">
+  <meta property="og:description" content="The real lower 48 and their public data, recast as realms of legend: every number real, a stated reason for each renamed state and city, and one switch back to the real names. A free, unofficial fan map built on Andrej Karpathy's usaciv and inspired by Tolkien.">
+  <meta property="og:url" content="https://www.lazizbek.us/lotr">
+  <meta property="og:image" content="https://www.lazizbek.us/lotr/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Hex map of the lower 48 United States drawn as realms of legend, with city banners">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="The Reunited States: the real United States as a map of legend">
+  <meta name="twitter:description" content="The real United States and its public data, recast as realms of legend. A free, unofficial fan map built on usaciv and inspired by Tolkien.">
+  <meta name="twitter:image" content="https://www.lazizbek.us/lotr/og-image.png">
+  <meta name="twitter:image:alt" content="Hex map of the lower 48 United States drawn as realms of legend, with city banners">
+  <link rel="preload" href="fonts/im-fell-english-sc/im-fell-english-sc-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/fonts.css">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/credits.css">
+</head>
+<body>
+  <header id="topbar">
+    <div class="brand" role="img" aria-label="United States" title="United States"><span class="brand-emblem" aria-hidden="true"></span><span class="brand-text" aria-hidden="true">United States</span></div>
+    <div id="yields" class="yields" aria-label="National yields"></div>
+    <div class="spacer"></div>
+    <div class="search" role="search">
+      <span class="search-ic" aria-hidden="true"></span>
+      <input id="search-input" type="search" placeholder="Search cities &amp; states" autocomplete="off" spellcheck="false"
+        role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-results" aria-label="Search cities and states (/ or Ctrl K)">
+      <kbd class="search-kbd" aria-hidden="true">/</kbd>
+    </div>
+    <div id="turn" class="turn"></div>
+    <div class="tb-buttons">
+      <button id="btn-share" class="btn" aria-haspopup="dialog" aria-expanded="false" aria-label="Share this view" title="Share: copy a link or download an image"></button>
+      <button id="btn-help" class="btn btn-icon" aria-label="Keyboard and mouse help" title="Help (?)"></button>
+      <button id="btn-pedia" class="btn" aria-label="Open the Almanac" title="What every number means and where it comes from"></button>
+    </div>
+  </header>
+
+  <canvas id="map" role="img" aria-label="Hex map of the contiguous United States"></canvas>
+
+  <div id="tooltip" class="tooltip" hidden></div>
+  <aside id="city-panel" class="panel" hidden role="region" aria-label="Details"></aside>
+
+  <div id="lens-area">
+    <div id="lens-picker" class="panel lens-picker" hidden role="dialog" aria-label="Choose a lens"></div>
+    <div id="legend" class="panel legend" hidden role="group" aria-label="Lens legend"></div>
+    <div id="lens-dock" class="panel lens-dock" role="toolbar" aria-label="Map lenses">
+      <button id="btn-res" class="lens-btn res-toggle" aria-pressed="true" aria-label="Resources on tiles (R)" title="Show or hide resources on tiles (R)" hidden></button>
+      <div id="lens-quick" class="lens-quick"></div>
+      <button id="btn-lenses" class="lens-btn lens-more" aria-haspopup="dialog" aria-expanded="false" aria-controls="lens-picker"></button>
+    </div>
+  </div>
+
+  <div id="minimap-wrap" class="panel"><canvas id="minimap" aria-label="Minimap: click to jump" role="img"></canvas></div>
+  <button id="btn-minimap" class="panel minimap-toggle" aria-pressed="false" aria-controls="minimap-wrap" aria-label="Show the minimap"></button>
+
+  <div id="search-results" class="panel search-results" role="listbox" aria-label="Search results" hidden></div>
+  <div id="share-pop" class="panel share-pop" role="dialog" aria-label="Share" hidden></div>
+  <div id="yield-report" class="panel yield-report" role="dialog" aria-label="National report" tabindex="-1" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <div id="announce" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <div id="pedia" class="modal" hidden>
+    <div class="modal-card panel" role="dialog" aria-modal="true" aria-label="Almanac">
+      <button class="close icon-btn" data-close aria-label="Close the Almanac"></button>
+      <nav id="pedia-nav" aria-label="Almanac pages"></nav>
+      <article id="pedia-body"></article>
+    </div>
+  </div>
+
+  <div id="help" class="modal" hidden>
+    <div class="help-card panel" role="dialog" aria-modal="true" aria-labelledby="help-title"></div>
+  </div>
+
+  <div id="loading"><span>Surveying the land…</span><span class="runes" aria-hidden="true">ᚻᛖᚱᛖ ᛒᛖ ᚱᛖᚪᛚ ᚾᚢᛗᛒᛖᚱᛋ</span></div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

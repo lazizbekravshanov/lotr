@@ -1,0 +1,5 @@
+# Vercel serves web/ without the dev pages, as `pipeline package` does.
+/*
+!web
+!vercel.json
+web/dev
