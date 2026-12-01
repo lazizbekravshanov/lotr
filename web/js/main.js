@@ -822,7 +822,7 @@ async function main() {
 
   // The Names switch: Middle-earth names or real names, everywhere (only when there is a legendarium).
   const namesBtn = lore.ok ? ui.addTopButton({
-    id: "btn-names", icon: "book", label: "Names", title: "Switch between Middle-earth names and real names",
+    id: "btn-names", icon: "names", label: "Names", title: "Switch between Middle-earth names and real names",
     onClick: () => lore.setTongue(lore.tongue === "legend" ? "real" : "legend"),
   }) : null;
   function renderNamesButton() {

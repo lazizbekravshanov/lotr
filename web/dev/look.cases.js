@@ -119,10 +119,14 @@ export const cases = [
   ["every icon is redrawn", (assert) => {
     assert.equal(stillUsaciv(OLD.ICON_IDS), []);
   }],
-  // The glyphs the chrome needs that usaciv never had: the emblem, and the up and down marks that replace the solid
-  // triangles of the growth figures and the sorted columns.
+  // The glyphs the chrome needs that usaciv never had: the emblem, the up and down marks that replace the solid
+  // triangles of the growth figures and the sorted columns, and the Names switch's own glyph (it once borrowed the
+  // Almanac's book). None is a copy of a usaciv drawing.
   ["the new glyphs exist", (assert) => {
-    assert.equal(["brand", "delta-up", "delta-down"].filter((id) => !hasIcon(id)), []);
+    const ids = ["brand", "delta-up", "delta-down", "names"];
+    assert.equal(ids.filter((id) => !hasIcon(id)), []);
+    assert.equal(stillUsaciv(ids), []);
+    assert(!("names" in ALIASES), "the Names glyph is a drawing of its own, not an alias");
   }],
   // Graphics need 3:1 (WCAG 1.4.11). Each icon with a type colour is a medallion on the map, on a banner's crest or in
   // the gallery, so its glyph must reach 3:1 against its face, both as the painter picks them. The face is taken as

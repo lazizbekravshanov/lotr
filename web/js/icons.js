@@ -233,6 +233,23 @@ function folk(cx, top, bottom, k = 1, hat = false) {
   ];
 }
 
+/**
+ * A name tag L long and H high, centred on (cx, cy) and turned deg from lying flat with its point to the left: a card
+ * whose left end is cut to a blunt point, its far corners rounded, and an eyelet 3.2 across by the point, its walls at
+ * least 1.3 thick. Returns [the card with its eyelet cut, the eyelet's centre].
+ */
+function nameTag(cx, cy, deg, L = 16, H = 9.4) {
+  const a = L / 2, b = H / 2, c = 2.6, r = 1;
+  const at = (x, y) => rot([[x, y]], cx, cy, deg)[0];
+  const P = (x, y) => at(x, y).map(f).join(' ');
+  const eye = at(-a + 2.9, 0);
+  return [
+    `M${P(-a + c, -b)}L${P(a - r, -b)}Q${P(a, -b)} ${P(a, -b + r)}L${P(a, b - r)}Q${P(a, b)} ${P(a - r, b)}L${P(-a + c, b)}` +
+      `L${P(-a, b - c)}L${P(-a, -b + c)}Z` + circle(eye[0], eye[1], 1.6),
+    eye,
+  ];
+}
+
 // ---------------------------------------------------------------- icons
 const RAW = {
   // ---- yields
@@ -367,6 +384,22 @@ const RAW = {
     // two tapered strokes crossed, as a quill makes them
     paths: [45, -45].map((a) => F(poly(rot([[-9.4, -0.9], [-8.4, -1.4], [0, -2], [8.4, -1.4], [9.4, -0.9], [9.7, 0],
       [9.4, 0.9], [8.4, 1.4], [0, 2], [-8.4, 1.4], [-9.4, 0.9], [-9.7, 0]], 12, 12, a)))),
+  },
+  names: {
+    // the Names switch, between the names of the tales and the real ones: two name tags, the far one in the tone, a
+    // string tied through the near one's eyelet (kept clear of the hole, so it stays round) and its name written on it
+    // in engraved lines. Both lie on one slant, so they never cross.
+    paths: (() => {
+      const turn = 32, [cx, cy] = [10.2, 13.9];
+      const [far] = nameTag(13.8, 10, turn), [near, [ex, ey]] = nameTag(cx, cy, turn);
+      const line = (x0, x1, y) => { const [[ax, ay], [bx, by]] = rot([[x0, y], [x1, y]], cx, cy, turn); return `M${f(ax)} ${f(ay)}L${f(bx)} ${f(by)}`; };
+      return [
+        T(far),
+        F(near),
+        S(`M${f(ex)} ${f(ey - 2.5)}C${f(ex - 0.6)} ${f(ey - 4.4)} ${f(ex - 2.8)} ${f(ey - 5.6)} ${f(ex - 3.4)} ${f(ey - 8.4)}`, 1.6),
+        D(line(-2.2, 4.8, -1.6) + line(-2.2, 2.8, 1.4), 0.9),
+      ];
+    })(),
   },
   resources: {
     // the riches under the land: crystals breaking out of a rock, lit on one face and shaded on the other

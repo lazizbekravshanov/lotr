@@ -225,6 +225,15 @@ export const cases = [
     assert(doc.querySelector(".brand svg"), "the emblem stays in the real tongue");
   }],
 
+  ["the Names switch and the Almanac draw different glyphs", async (assert, { open }) => {
+    // Both labels hide on phones and laptops, so the glyphs alone must tell the two buttons apart.
+    const { doc } = await open("");
+    const strokes = (id) => [...doc.querySelectorAll(`#${id} svg path`)].map((p) => p.getAttribute("d"));
+    const names = strokes("btn-names"), pedia = strokes("btn-pedia");
+    assert(names.length && pedia.length, "both buttons draw a glyph");
+    assert.equal(names.filter((d) => pedia.includes(d)), [], "the Names switch shares no stroke with the Almanac's book");
+  }],
+
   ["the top bar fits a phone", async (assert, { open }) => {
     const { win, doc } = await open("", { width: 375 });
     const right = doc.querySelector(".tb-buttons").getBoundingClientRect().right;
