@@ -6,6 +6,7 @@ import re
 import unicodedata
 import unittest
 from pathlib import Path
+from urllib.parse import unquote
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 FONT_KEYS = ("display", "text", "wordmark", "sans", "runic")
@@ -274,7 +275,8 @@ class Palette(unittest.TestCase):
         found = []
         for path in main_chrome_files():
             for n, line in enumerate(path.read_text().splitlines(), 1):
-                found += [f"{path.relative_to(WEB)}:{n} {c}" for c in sorted(read(line) & old) if c not in ALLOWED]
+                # A data: URL writes # as %23, so each line is read decoded as well.
+                found += [f"{path.relative_to(WEB)}:{n} {c}" for c in sorted(read(unquote(line)) & old) if c not in ALLOWED]
         self.assertEqual(found, [])
         self.assertTrue(all(ALLOWED.values()), "every ALLOWED entry gives a reason")
 
