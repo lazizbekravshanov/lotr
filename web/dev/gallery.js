@@ -4,8 +4,9 @@
 // Sections: terrain specimens (cover × relief at four zoom tiers), a synthetic landscape rendered by map.js
 // drawStatic (coast, lake, river, borders, cities), city tiles by population, water pieces, the static map layers
 // (roads, rail, ports, airports, forts, ranges, wonders, trade) on the landscape, every site glyph, citizen figures,
-// every icon beside usaciv's (the frozen copy in dev/usaciv/icons.js), banners.
-// Everything here is synthetic except the banners, which use real cities from data/cities.json.
+// every icon beside usaciv's (the frozen copy in dev/usaciv/icons.js), banners, the palette with its text pairs, and
+// the lettering. Everything here is synthetic except the banners, which use real cities from data/cities.json.
+import { COLOR, FONT, TEXT_PAIRS, contrast, fontsReady } from "../js/theme.js";
 import { prepareWorld, applyLens, terrainColors } from "../js/world.js";
 import { resolveTables, COVER } from "../js/terrain.js";
 import { STATE_PALETTE, parseHex } from "../js/color.js";
@@ -17,7 +18,7 @@ import { drawOceanTexture, drawWaterGlyphs, drawRivers } from "../js/render/art/
 import { lodFor } from "../js/render/art/lod.js";
 import { drawIcon, hasIcon, ICON_IDS, ALIASES } from "../js/icons.js";
 import * as OLD from "./usaciv/icons.js";
-import { drawBanners } from "../js/render/banners.js";
+import { drawBanners, LAYOUTS } from "../js/render/banners.js";
 import { CULTURES } from "../js/render/plates.js";
 import { drawPort, drawAirport, drawTradeMarker, MODE_STYLE } from "../js/render/art/improvements.js";
 import { drawFort, drawWonder, drawPlaque, WONDER_MOTIFS, MOTIF_LABELS } from "../js/render/art/sites.js";
@@ -787,13 +788,98 @@ function renderCitizens() {
   }
 }
 
+// --- 8. palette and lettering --------------------------------------------------------------------------------------
+
+/** A new element with a class, an inline style and its text. */
+function el(tag, className = "", style = "", content = "") {
+  const e = document.createElement(tag);
+  e.className = className;
+  e.style.cssText = style;
+  e.textContent = content;
+  return e;
+}
+
+// A COLOR key's CSS token: theme.js and style.css's :root hold the same colours, and tests/test_look.py keeps them so.
+const cssToken = (key) => `--${key.replace(/[A-Z0-9]/g, (c) => `-${c.toLowerCase()}`)}`;
+
+function renderPalette() {
+  const sec = section("palette", "Palette",
+    "Every colour of <code>js/theme.js COLOR</code>, under its CSS token in <code>style.css :root</code>. Then every pair of " +
+    "<code>TEXT_PAIRS</code>, a text colour on its ground, with the contrast ratio <code>contrast()</code> works out: each must " +
+    "reach 4.5:1, and <code>tests/test_look.py</code> checks the same list.");
+  const swatches = el("div", "scroll swatches");
+  for (const [key, hex] of Object.entries(COLOR)) {
+    const card = el("figure", "swatch");
+    card.append(el("div", "chip", `background:${hex}`), el("b", "", "", cssToken(key)), el("span", "", "", key), el("code", "", "", hex));
+    swatches.append(card);
+  }
+  tierBlock(sec, "Colours", `${Object.keys(COLOR).length} tokens`).append(swatches);
+  const pairs = el("div", "scroll pairs");
+  for (const [fg, bg] of TEXT_PAIRS) {
+    const r = contrast(COLOR[fg], COLOR[bg]);
+    const ground = el("div", "ground", `background:${COLOR[bg]};color:${COLOR[fg]}`);
+    ground.append(el("span", "", `font:15px ${FONT.text}`, "Here be real numbers"), el("span", "", `font:600 13px ${FONT.sans}`, "2,421,992 · +4.5%"));
+    const pair = el("div", "pair");
+    pair.append(ground, el("span", r < 4.5 ? "err" : "", "", `${cssToken(fg)} on ${cssToken(bg)} · ${r.toFixed(2)}:1${r < 4.5 ? ", under 4.5:1" : ""}`));
+    pairs.append(pair);
+  }
+  tierBlock(sec, "Text on its ground", `${TEXT_PAIRS.length} pairs`).append(pairs);
+}
+
+// The sizes the site sets type at: a banner's name on the map (render/banners.js, with its letter-spacing), a panel
+// heading (.cp-name and #pedia-body h2 in style.css) and reading text (#pedia-body).
+const TYPE_SIZES = [
+  { name: "map", px: LAYOUTS.full.px, track: LAYOUTS.full.track, sample: "Annúminas · Dol Amroth · Caras Galadhon" },
+  { name: "heading", px: 24, track: 0, sample: "The Reunited States" },
+  { name: "reading", px: 15, track: 0, sample: "Every number traces back to public data: 2,421,992 folk, and $219.6B a year." },
+];
+const FACES = [
+  { key: "display", role: "map names and headings" },
+  { key: "wordmark", role: "the wordmark only" },
+  { key: "text", role: "reading text" },
+  { key: "sans", role: "dense figures", title: "The system sans" }, // its list starts with a keyword, not a family
+];
+const RUNES = "ᚻᛖᚱᛖ ᛒᛖ ᚱᛖᚪᛚ ᚾᚢᛗᛒᛖᚱᛋ"; // the loading screen's line (index.html): "here be real numbers"
+
+async function renderLettering() {
+  const sec = section("lettering", "Lettering",
+    "The four faces of <code>js/theme.js FONT</code> at the map's, a heading's and the reading size, then the runic line. Each " +
+    "face's note says whether its file from <code>css/fonts.css</code> loaded; a face that did not shows in its fallback.");
+  await document.fonts.load(`18px ${FONT.runic}`, RUNES).catch(() => []); // a face is fetched only for text it covers
+  const first = (list) => list.split(",")[0].trim().replace(/"/g, "");
+  const state = (family) => {
+    const faces = [...document.fonts].filter((f) => f.family.replace(/"/g, "") === family);
+    if (!faces.length) return "a system face";
+    return faces.some((f) => f.status === "loaded") ? "loaded" : `not loaded (${faces.map((f) => f.status).join(", ")})`;
+  };
+  for (const { key, role, title } of FACES) {
+    const card = el("div", "scroll");
+    for (const s of TYPE_SIZES) {
+      const row = el("div", "type-row");
+      row.append(el("span", "type-size", "", `${s.name} · ${s.px}px`), el("span", "", `font:400 ${s.px}px ${FONT[key]};letter-spacing:${s.track}px`, s.sample));
+      card.append(row);
+    }
+    tierBlock(sec, title || first(FONT[key]), `FONT.${key} · ${role} · ${state(first(FONT[key]))}`).append(card);
+  }
+  // The runes as the loading screen sets them (#loading .runes in style.css).
+  const card = el("div", "scroll");
+  const row = el("div", "type-row");
+  row.append(el("span", "type-size", "", "runes · 18px"), el("span", "", `font:18px ${FONT.runic};letter-spacing:.16em`, RUNES),
+    el("span", "type-note", "", "here be real numbers"));
+  card.append(row);
+  tierBlock(sec, first(FONT.runic), `FONT.runic · Anglo-Saxon runes spelling English words · ${state(first(FONT.runic))}`).append(card);
+}
+
 // --- go ------------------------------------------------------------------------------------------------------------
 
 async function renderAll() {
   const main = document.getElementById("gallery");
   main.innerHTML = '<p class="muted" id="status">Rendering…</p>';
   const t0 = performance.now();
-  const steps = [renderTerrain, renderScene, renderCities, renderWater, renderLayers, renderSites, renderCitizens, renderIcons, renderBanners];
+  // Canvas text does not wait for a web font, so the site's faces load first, as main.js loads them before its first draw.
+  await fontsReady();
+  const steps = [renderTerrain, renderScene, renderCities, renderWater, renderLayers, renderSites, renderCitizens, renderIcons, renderBanners,
+    renderPalette, renderLettering];
   for (const step of steps) {
     try {
       await step();
