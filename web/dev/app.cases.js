@@ -255,3 +255,281 @@ export const cases = [
     assert.equal(real.doc.querySelectorAll("#city-panel [data-realm]").length, 0, "no chip in the real tongue");
   }],
 ];
+
+// --- Land --------------------------------------------------------------------------------------------------------
+cases.push(
+  ["the map wears the legendarium's moods", async (assert, { open }) => {
+    const { MOOD_IDS } = await import("../js/lore.js");
+    const { app } = await open("");
+    const n = app.w.grid.size;
+    assert.equal(app.w.mood?.length, n, "one mood per cell");
+    let wrong = 0;
+    const seen = new Set();
+    for (let c = 0; c < n; c++) {
+      seen.add(MOOD_IDS[app.w.mood[c]]);
+      if (MOOD_IDS[app.w.mood[c]] !== app.lore.moodAt(c)) wrong++;
+    }
+    assert.equal(wrong, 0, "cells whose mood differs from the lore's");
+    assert.equal(MOOD_IDS.filter((id) => !seen.has(id)), [], "moods missing from the map");
+  }],
+
+  ["the land does not change with the tongue or the Age", async (assert, { open }) => {
+    const { app, doc } = await open("");
+    const snap = () => JSON.stringify([app.w.terrainColors.map((c) => c.map(Math.round)), Array.from(app.w.mood)]);
+    const before = snap();
+    pressNames(doc);
+    assert.equal(app.lore.tongue, "real");
+    assert(snap() === before, "the real tongue paints the same land");
+    app.lore.setAge("fa");
+    assert(snap() === before, "the Fourth Age paints the same land");
+  }],
+
+  ["moods never move the relief on the real map", async (assert, { open }) => {
+    const { planStamps, RELIEF_KINDS } = await import("../js/render/art/terrain.js");
+    const { app } = await open("");
+    const bare = Object.create(app.w);
+    bare.mood = null;
+    const r6 = (v) => Math.round(v * 1e6) / 1e6;
+    const relief = (w, i) => planStamps(w, i, { Rpx: 28 }).filter((st) => RELIEF_KINDS.includes(st.name))
+      .map((st) => [st.name, r6(st.x), r6(st.y), r6(st.k), r6(st.z)]);
+    let land = 0, moved = 0, stamps = 0, mesas = 0;
+    for (let i = 0; i < app.w.grid.size; i++) {
+      if (app.w.water[i]) continue;
+      land++;
+      const got = relief(app.w, i), want = relief(bare, i);
+      if (JSON.stringify(got) !== JSON.stringify(want)) moved++;
+      stamps += got.length;
+      mesas += got.filter((st) => st[0] === "mesa").length;
+    }
+    assert(land > 4000 && stamps > 1000, `${land} land cells, ${stamps} relief stamps`);
+    assert.equal(moved, 0, "cells whose relief moves with the mood");
+    assert(mesas > 0, "the Colorado Plateau plans mesas");
+  }],
+
+  ["the ash-lands keep their basins", async (assert, { open }) => {
+    // Nevada is the ash-lands, and still basin and range: about a third of its high cells are drawn as the basin
+    // between two ranges, now with an ash pan where the dry lake was; no plain cracks are left anywhere in the state.
+    const { planStamps } = await import("../js/render/art/terrain.js");
+    const { app } = await open("");
+    const nv = stateIdx(app, "NV");
+    let high = 0, basins = 0;
+    const cracked = [];
+    for (let i = 0; i < app.w.grid.size; i++) {
+      if (app.w.water[i] || app.w.raw.owner[i] !== nv) continue;
+      const names = planStamps(app.w, i, { Rpx: 28 }).map((st) => st.name);
+      if (names.includes("cracks")) cracked.push(i);
+      if (app.w.relief[i] < 2) continue;
+      high++;
+      if (names.includes("ashpan") && !names.includes("mtn")) basins++;
+    }
+    assert(high >= 20, `${high} Nevada cells of relief 2 or more`);
+    assert(basins >= 5, `${basins} of them are basins with an ash pan`);
+    assert.equal(cracked, [], "Nevada cells with plain cracks");
+  }],
+
+  ["the gallery shows every mood at four zooms", async (assert) => {
+    // The Land milestone's proof: the art gallery paints every mood on every cover and relief at the four zoom tiers,
+    // and on the real map at two zooms.
+    const { MOOD_IDS } = await import("../js/lore.js");
+    const frame = document.createElement("iframe");
+    frame.title = "The art gallery's mood sections";
+    frame.src = new URL("art.html?only=moods,moodmap", import.meta.url).href;
+    document.body.appendChild(frame);
+    try {
+      const doc = await until(() => {
+        const d = frame.contentDocument;
+        return d?.getElementById("status")?.textContent.startsWith("Rendered") && d;
+      }, "the gallery's mood sections", 60000);
+      assert.equal([...doc.querySelectorAll(".err")].map((p) => p.textContent), [], "sections that failed");
+      for (const id of MOOD_IDS) {
+        const tiers = [...doc.querySelectorAll(`canvas[data-mood="${id}"][data-tier]`)].map((cv) => +cv.dataset.tier);
+        assert.equal(tiers.sort((a, b) => a - b), [8, 14, 28, 60], `${id}: the matrix's tiers`);
+        assert.equal(doc.querySelectorAll(`canvas[data-mood="${id}"][data-map]`).length, 2, `${id}: crops of the real map`);
+      }
+      // And each canvas has the land drawn on it. Sampled 48 × 48 over its art (a matrix's, right of its row labels
+      // and below its cover names; a map crop's, all of it), at least 2% of the samples are painted (the far tier's
+      // small hexes give about 5%), in at least 8 colours (it gives about 30).
+      const probe = document.createElement("canvas");
+      probe.width = probe.height = 48;
+      const pg = probe.getContext("2d", { willReadFrequently: true });
+      const blank = [];
+      for (const cv of doc.querySelectorAll("canvas[data-mood]")) {
+        const k = cv.width / parseFloat(cv.style.width); // device px per css px
+        const [x0, y0] = cv.dataset.map ? [0, 0] : [120 * k, 40 * k];
+        pg.clearRect(0, 0, 48, 48);
+        pg.drawImage(cv, x0, y0, cv.width - x0, cv.height - y0, 0, 0, 48, 48);
+        const px = pg.getImageData(0, 0, 48, 48).data;
+        let painted = 0;
+        const colours = new Set();
+        for (let p = 0; p < px.length; p += 4) {
+          if (!px[p + 3]) continue;
+          painted++;
+          colours.add(((px[p] >> 4) << 8) | ((px[p + 1] >> 4) << 4) | (px[p + 2] >> 4));
+        }
+        if (painted < 0.02 * 48 * 48 || colours.size < 8) {
+          const what = cv.dataset.map ? `the map at R ${cv.dataset.map}px` : `the matrix at R ${cv.dataset.tier}px`;
+          blank.push(`${cv.dataset.mood}, ${what}: ${painted} painted samples in ${colours.size} colours`);
+        }
+      }
+      assert.equal(blank.slice(0, 3), [], `${blank.length} canvases with next to nothing drawn`);
+    } finally {
+      frame.remove();
+    }
+  }],
+
+  ["mood art stays within the sprite budget", async (assert, { open }) => {
+    // The terrain sprites one static render needs must fit the sprite cache with room to spare. The draw path caches
+    // each stamp's sprite as terrain:${name}:${arg}:${v} in one canvas of ceil(box width × upx) by
+    // ceil(box height × upx) device px (sprites.js getSprite), upx being the zoom's size bucket, bucketPx(Rpx × dpr),
+    // held at the sprite's own ceiling (terrain.js spriteUpx, which the draw path uses too). At DPR 2, at the first
+    // zoom of the near and the close tier and of every size bucket up to the camera's deepest zoom, and at that deepest
+    // zoom, a window of the cells one static render covers (a 1440 × 900 view and main.js's margin round it) slides
+    // over the map a quarter window at a time. The largest window's distinct sprites must stay within 80% of
+    // sprites.js's BUDGET_PX (24e6), the low-water mark its eviction runs down to, so terrain alone never forces an
+    // eviction pass within a render.
+    // It proves that one configuration only. The budget and the margin below are copies (neither sprites.js's BUDGET_PX
+    // nor main.js's CACHE_MARGIN is exported) and the screen is fixed at DPR 2 and 1440 × 900, so another budget,
+    // margin, DPR or screen size needs the case run again with its own numbers.
+    const { planStamps, SPRITE_BOXES, spriteUpx } = await import("../js/render/art/terrain.js");
+    const { bucketPx } = await import("../js/render/art/sprites.js");
+    const { lodFor, LOD_MIN_RPX } = await import("../js/render/art/lod.js");
+    const { app } = await open("");
+    const LIMIT = 0.8 * 24e6, DPR = 2, VIEW_W = 1440, VIEW_H = 900;
+    // main.js CACHE_MARGIN: the static canvas reaches this far (css px) past each edge of the view.
+    const CACHE_MARGIN = 160;
+    const { grid } = app.w;
+    const bare = Object.create(app.w);
+    bare.mood = null;
+    const upxAt = (Rpx) => bucketPx(Rpx * DPR, { min: 6, max: 256 });
+    // The zooms: the first Rpx of the near and the close tier, the first Rpx of every size bucket after the near
+    // tier's (its lower edge, nudged into it), and the deepest zoom: camera.js's maxScale (css px per km) × the hex
+    // radius (km).
+    const maxRpx = app.cam.maxScale * grid.R;
+    const zooms = new Set([LOD_MIN_RPX.near, LOD_MIN_RPX.close, maxRpx]);
+    for (let k = Math.round(4 * Math.log2(upxAt(LOD_MIN_RPX.near))) + 1; 2 ** (k / 4) <= upxAt(maxRpx); k++) {
+      zooms.add((2 ** ((k - 0.5) / 4) / DPR) * (1 + 1e-9));
+    }
+    // Every land cell's sprites at hex radius Rpx, as ids into `area`, each sprite's canvas in device px.
+    const plan = (w, Rpx) => {
+      const upx = upxAt(Rpx);
+      const ids = new Map(), area = [], cells = new Array(grid.size);
+      for (let i = 0; i < grid.size; i++) {
+        if (w.water[i]) continue;
+        const own = new Set();
+        for (const st of planStamps(w, i, { Rpx, lod: lodFor(Rpx) })) {
+          const key = `${st.name}|${st.arg}|${st.v}`;
+          if (!ids.has(key)) {
+            const b = SPRITE_BOXES[st.name], su = spriteUpx(st.name, upx);
+            ids.set(key, area.length);
+            area.push(Math.ceil((b.x1 - b.x0) * su) * Math.ceil((b.y1 - b.y0) * su));
+          }
+          own.add(ids.get(key));
+        }
+        cells[i] = [...own];
+      }
+      return { keys: ids.size, area, cells };
+    };
+    // A window's first row or column along an axis of n cells: every `step` from 0, then the far edge.
+    const starts = (n, size, step) => {
+      const out = [];
+      for (let s = 0; s < n - size; s += step) out.push(s);
+      out.push(Math.max(0, n - size));
+      return out;
+    };
+    // The window with the largest working set at Rpx: {px, Rpx, col, row}.
+    const largest = ({ area, cells }, Rpx) => {
+      const cols = Math.ceil((VIEW_W + 2 * CACHE_MARGIN) / (Math.sqrt(3) * Rpx)) + 2;
+      const rows = Math.ceil((VIEW_H + 2 * CACHE_MARGIN) / (1.5 * Rpx)) + 2;
+      const seen = new Int32Array(area.length).fill(-1);
+      let best = { px: 0 }, gen = 0;
+      for (const row of starts(grid.rows, rows, Math.max(1, Math.round(rows / 4)))) {
+        for (const col of starts(grid.cols, cols, Math.max(1, Math.round(cols / 4)))) {
+          gen++;
+          let px = 0;
+          for (let r = row; r < Math.min(grid.rows, row + rows); r++) {
+            for (let c = col; c < Math.min(grid.cols, col + cols); c++) {
+              for (const id of cells[r * grid.cols + c] || []) {
+                if (seen[id] !== gen) {
+                  seen[id] = gen;
+                  px += area[id];
+                }
+              }
+            }
+          }
+          if (px > best.px) best = { px, Rpx, col, row };
+        }
+      }
+      return best;
+    };
+    const mpx = (v) => `${(v / 1e6).toFixed(2)}M px`;
+    const each = [];
+    let moods = { px: 0 }, plain = { px: 0 }, keys = null;
+    for (const Rpx of [...zooms].sort((p, q) => p - q)) {
+      const a = plan(app.w, Rpx), b = plan(bare, Rpx);
+      if (Rpx === LOD_MIN_RPX.near) keys = [a.keys, b.keys];
+      const la = largest(a, Rpx), lb = largest(b, Rpx);
+      each.push(`R ${Rpx.toFixed(1)} (upx ${upxAt(Rpx).toFixed(1)}) ${mpx(la.px)} / ${mpx(lb.px)}`);
+      if (la.px > moods.px) moods = la;
+      if (lb.px > plain.px) plain = lb;
+    }
+    const where = (b) => `${mpx(b.px)} (R ${b.Rpx.toFixed(1)} px, the window from column ${b.col}, row ${b.row})`;
+    const msg = `the largest working set is ${where(moods)} with moods and ${where(plain)} without; ` +
+      `with moods / without, ${each.join("; ")}; the whole country has ${keys[0]} distinct sprites at the near ` +
+      `tier (R ${LOD_MIN_RPX.near} px) with moods and ${keys[1]} without`;
+    assert(keys[0] > keys[1], `the moods must be on the map: ${msg}`);
+    assert(moods.px <= LIMIT, `over ${mpx(LIMIT)}: ${msg}`);
+  }],
+
+  ["the sprite warm-up waits for the extensions", async (assert) => {
+    // main.js paints the next zoom's sprites in idle time after a frame. That work must not hold up the extensions'
+    // install, so it starts only once they have settled, installed or failed (or after 3 s, should one never settle;
+    // here they settle in about a tenth of a second). A fresh copy of the site is watched from the moment it publishes
+    // window.__app, before its first frame: no warm-up strip (app.perf.warm) may end before app.extensions is set.
+    // The watched site stands in a visible page with frames of its own, so the order is checked alike in a visible
+    // page and a hidden one. A hidden page (a background tab, the desktop app's hidden pane) holds
+    // requestAnimationFrame back and may say it is hidden, and then its warm-up may never run. A headless run's virtual
+    // time can race past real frames, and a warm-up dropped for a newer view (a layer's data arriving) waits for a
+    // frame to schedule it again. So as soon as the site's document exists, before its scripts run, its frames come
+    // from a 16 ms timer and it reads as visible. (The checks run on message ticks, which no hidden page throttles.)
+    const frame = document.createElement("iframe");
+    frame.title = "The site, watched from its start";
+    document.body.appendChild(frame);
+    try {
+      const src = new URL(`../index.html?warmup=${Date.now()}`, import.meta.url).href;
+      const visible = (win) => {
+        win.requestAnimationFrame = (cb) => win.setTimeout(() => cb(win.performance.now()), 16);
+        win.cancelAnimationFrame = (id) => win.clearTimeout(id);
+        for (const [key, value] of [["hidden", false], ["visibilityState", "visible"]]) {
+          Object.defineProperty(win.document, key, { configurable: true, get: () => value });
+        }
+      };
+      let shim = "";
+      frame.src = src;
+      const app = await new Promise((resolve, reject) => {
+        const t0 = performance.now(), tick = new MessageChannel();
+        tick.port1.onmessage = () => {
+          const win = frame.contentWindow, a = win?.__app;
+          if (!shim && frame.contentDocument?.URL === src) {
+            visible(win);
+            shim = a ? "late, after the site's scripts ran" : "before the site's scripts ran";
+          }
+          if (shim && a?.perf) resolve(a);
+          else if (performance.now() - t0 > 30000) reject(new Error("the site did not start"));
+          else tick.port2.postMessage(0);
+        };
+        tick.port2.postMessage(0);
+      });
+      let early = app.perf.warm.length && !app.extensions ? "before the case could watch" : null;
+      const push = app.perf.warm.push;
+      app.perf.warm.push = function (...ms) {
+        if (!app.extensions && !early) early = `strip ${this.length + 1}`;
+        return push.apply(this, ms);
+      };
+      await until(() => app.extensions, "the extensions", 30000);
+      await until(() => app.perf.warm.length > 0, `the warm-up (the frame shim came ${shim})`, 10000);
+      assert.equal(early, null, "a warm-up strip ended before the extensions settled");
+    } finally {
+      frame.remove();
+    }
+  }],
+);

@@ -2,7 +2,8 @@
 // Works with world.json v2 (water / relief / cover / pct / tables) and falls back to v1 (`terrain` codes).
 import { makeGrid, hash01 } from "./hex.js";
 import { FONT } from "./theme.js";
-import { V1_TERRAIN, resolveTables, elevColor, OCEAN_DEEP } from "./terrain.js";
+import { V1_TERRAIN, resolveTables, elevColor, OCEAN_DEEP, SEA_SHELF, SEA_COAST, SEA_LAKE } from "./terrain.js";
+import { moodOf, moodRGB } from "./render/art/moods.js";
 import { css, mix, shade, desaturate, rampColor, parseHex, STATE_PALETTE } from "./color.js";
 
 export const WATER = -1;
@@ -106,6 +107,7 @@ export function prepareWorld(world, cities, extras = {}) {
   };
   prepared.coverRGB = tables.cover.reduce((a, t) => ((a[t.id] = t.color ? parseHex(t.color) : null), a), []);
   prepared.waterRGB = tables.water.reduce((a, t) => ((a[t.id] = t.color ? parseHex(t.color) : null), a), []);
+  prepared.mood = Array.isArray(extras.mood) || ArrayBuffer.isView(extras.mood) ? (extras.mood.length === n ? extras.mood : null) : null;
   prepared.terrainColors = terrainColors(prepared);
   prepared.stateLabels = computeStateLabels(prepared);
   prepared.resources = prepareResources(extras.resources);
@@ -139,17 +141,18 @@ function landRGB(w, i) {
   const rel = w.relief[i];
   if (rel >= 2) c = mix(c, rel === 3 ? [200, 204, 208] : [128, 116, 102], rel === 3 ? 0.45 : 0.32);
   else if (rel === 1) c = shade(c, -0.05);
-  return c;
+  return moodRGB(c, moodOf(w, i), cv);
 }
 
 function terrainRGB(w, i) {
   const { elev, owner } = w.raw;
   const wt = w.water[i];
   if (wt) {
-    const base = w.waterRGB[wt] || w.waterRGB[1];
-    if (wt === 1) return mix(base, OCEAN_DEEP, Math.min(1, Math.max(0, -elev[i] / 4000)));
-    if (wt === 2) return shade(base, Math.max(-0.08, Math.min(0.06, (elev[i] + 100) / 1500)));
-    return base;
+    // The palette's sea (terrain.js): the ocean deepens from the shelf tone below 200 m to the deep by 3,000 m. A water
+    // id the contract does not name is open sea.
+    if (wt === 1) return mix(SEA_SHELF, OCEAN_DEEP, Math.min(1, Math.max(0, (-elev[i] - 200) / 2800)));
+    if (wt === 2) return shade(SEA_COAST, Math.max(-0.08, Math.min(0.06, (elev[i] + 100) / 1500)));
+    return wt === 3 ? SEA_LAKE : OCEAN_DEEP;
   }
   let c = landRGB(w, i);
   c = shade(c, (hash01(i, 7) - 0.5) * 0.08 + w.shadeK[i]);

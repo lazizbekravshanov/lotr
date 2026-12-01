@@ -25,6 +25,7 @@ import { drawFort, drawWonder, drawPlaque, WONDER_MOTIFS, MOTIF_LABELS } from ".
 import { drawCitizen, citizenSVG, CITIZEN_KINDS, CITIZEN_ROWS } from "../js/render/art/people.js";
 import { createModel, SITE_RULES } from "../js/ext/layers/model.js";
 import { makeLayers } from "../js/ext/layers/layers.js";
+import { useGallery, renderMoods, renderMoodMap } from "./gallery.land.js";
 
 const R = 25; // km, as in world.json
 const TIERS = [8, 14, 28, 60]; // hex radius in css px: far, mid, near, close
@@ -870,6 +871,15 @@ async function renderLettering() {
   tierBlock(sec, first(FONT.runic), `FONT.runic · Anglo-Saxon runes spelling English words · ${state(first(FONT.runic))}`).append(card);
 }
 
+// ?only=terrain,moods keeps those sections; ?mood=shire,ash keeps those moods (the mood sections).
+const params = new URLSearchParams(location.search);
+const list = (key) => (params.get(key) ? params.get(key).split(",").map((v) => v.trim().toLowerCase()).filter(Boolean) : null);
+const onlySteps = list("only");
+useGallery({
+  section, tierBlock, makeCanvas, text, worldAt, hexPathAt, synthWorld, dimColor, opts, TIERS, R, PCT_KEY, RELIEF_ELEV,
+  moods: list("mood"),
+});
+
 // --- go ------------------------------------------------------------------------------------------------------------
 
 async function renderAll() {
@@ -878,8 +888,9 @@ async function renderAll() {
   const t0 = performance.now();
   // Canvas text does not wait for a web font, so the site's faces load first, as main.js loads them before its first draw.
   await fontsReady();
-  const steps = [renderTerrain, renderScene, renderCities, renderWater, renderLayers, renderSites, renderCitizens, renderIcons, renderBanners,
-    renderPalette, renderLettering];
+  const steps = [renderTerrain, renderMoods, renderMoodMap, renderScene, renderCities, renderWater, renderLayers, renderSites, renderCitizens, renderIcons, renderBanners,
+    renderPalette, renderLettering]
+    .filter((step) => !onlySteps || onlySteps.includes(step.name.replace(/^render/, "").toLowerCase()));
   for (const step of steps) {
     try {
       await step();

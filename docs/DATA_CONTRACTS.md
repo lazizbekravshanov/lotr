@@ -742,6 +742,8 @@ sites:   [{id, name, real, basis, why, x, y, cell}]      legend sites: x, y in m
 rivers:  {<river name in world.json>: {name, basis, why}}
 labels:  [{text, sub, kind: "range" | "sea" | "lake" | "waste" | "region" | "foreign", x, y, angle, size}]
 vocab:   {yields: {<yield key>: {name, plain}}}
+moods:   [{id, name}]                                   the land's moods, in pipeline/lore/moods.py order; moods[0] is common
+mood:    string, one base-36 digit (0-9, a-z) per cell   an index into moods; as long as world.json owner
 ```
 
 * Every state is in exactly one realm, and every state has a land. Realm totals are plain sums over the member
@@ -760,8 +762,12 @@ vocab:   {yields: {<yield key>: {name, plain}}}
 * Positions come from real latitude and longitude through the shipped projection constants
   (`legendarium.PROJECTION`, the same numbers as `SHIPPED_PROJ` in `web/js/render/art/terrain.js`). The check compares
   them with known city positions and fails if they disagree by more than 15 km.
-* Not yet in the file (later milestones; the shape leaves room): `hosts`, vocabulary beyond the yields, `moods`,
+* Not yet in the file (later milestones; the shape leaves room): `hosts`, vocabulary beyond the yields,
   `journeys`, per-Age content.
+* `mood` is computed by the builder from each cell's realm, land cover and relief and a few named places
+  (`pipeline/lore/moods.py`: an ordered list of rules, the first match wins, and no match is `common`). Water and
+  foreign cells are always `common`. A mood is art, not a name: it is the same in both tongues and every Age, and it
+  never changes a number.
 
 **In the browser** (`web/js/lore.js`, `app.lore`, `w.lore`): names are swapped in place. `lore.apply()` writes the
 display name for the current tongue (`"legend"` or `"real"`) and Age onto the loaded objects (cities, both state
@@ -834,6 +840,7 @@ Extensions live in `web/js/ext/<name>/index.js` and export `install(app)`; `ext/
   id is skipped.
 * `app.selectRealm(id, {fly})` selects a realm (legend tongue only; returns false otherwise).
 * URL keys: `names=real`, `age=sa|fa`, `realm=<id>`; absent means the default. Unknown values are ignored.
+* Moods (`js/lore.js`): `MOOD_IDS` lists the fifteen mood ids. `app.lore.moodAt(cell)` gives a cell's mood id, and `app.lore.moodCells()` a `Uint8Array` of indices into `MOOD_IDS` for every cell; `w.mood` is the same array. Without a usable file every cell is `common`. Moods ignore the tongue and the Age.
 
 **Static map layers** (art that belongs in the cached map, drawn once per cache render):
 

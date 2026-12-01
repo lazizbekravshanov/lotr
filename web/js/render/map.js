@@ -16,7 +16,7 @@ import { LABEL_FONT, LABEL_SPACING, stateIndex, stateOutline } from "../world.js
 import { drawIcon, hasIcon } from "../icons.js";
 import { drawTerrainGlyphs, GLYPHS_MIN_RPX } from "./art/terrain.js";
 import { drawCityTile, cityTileVisible, cityIsDot, metroSpill } from "./art/city.js";
-import { drawWater, drawRivers, strokeSegs } from "./art/water.js";
+import { drawWater, drawRivers, strokeSegs, SEA_MIST } from "./art/water.js";
 import { lodFor } from "./art/lod.js";
 
 export const OCEAN_BG = OCEAN_DEEP_CSS;
@@ -299,7 +299,7 @@ function drawEdgeFog(ctx, vp, W, H) {
   const v = vp;
   if (v.x0 > band && v.y0 > band && v.x1 < W - band && v.y1 < H - band) return;
   // Beyond the map: misty deep ocean (not grey), so tall/portrait screens read as open sea.
-  const fog = (a) => `rgba(24,48,74,${a})`;
+  const fog = (a) => css(SEA_MIST, a);
   // Outside the rectangle: solid sea mist.
   ctx.fillStyle = fog(0.92);
   const big = 1e5;

@@ -1,6 +1,8 @@
 // Terrain tables. world.json v2 ships its own `tables` (water / relief / cover); these are the fallbacks used
 // when a field is missing, and the v1 `terrain` codes, which are translated into the v2 arrays.
-import { parseHex } from "./color.js";
+// The sea is painted in the palette (theme.js COLOR), not in the water table's colours: see the end of this file.
+import { mix, parseHex } from "./color.js";
+import { COLOR } from "./theme.js";
 
 // v1 terrain codes (pipeline/build/world.py before v2). Only used to derive water/relief from old files.
 export const V1_TERRAIN = [
@@ -44,7 +46,12 @@ export const COVER = {
   BARREN: 10, ICE: 11,
 };
 
-// Merge the file's tables over the defaults (by id), so a missing colour or name never breaks rendering.
+// The water rows' colours: the palette's sea, the one the map paints (see the end of this file), so the Almanac's
+// legend matches the map whatever the data file says. world.json keeps usaciv's colours on disk.
+const SEA_LEGEND = { 1: COLOR.seaDeep, 2: COLOR.seaCoast, 3: COLOR.seaLake };
+
+// Merge the file's tables over the defaults (by id), so a missing colour or name never breaks rendering; the water
+// rows then take the palette's sea (SEA_LEGEND).
 export function resolveTables(tables) {
   const out = {};
   for (const key of ["water", "relief", "cover"]) {
@@ -52,6 +59,7 @@ export function resolveTables(tables) {
     for (const t of tables?.[key] || []) byId.set(t.id, { ...(byId.get(t.id) || {}), ...t });
     out[key] = [...byId.values()].sort((a, b) => a.id - b.id);
   }
+  for (const t of out.water) if (SEA_LEGEND[t.id]) t.color = SEA_LEGEND[t.id];
   return out;
 }
 
@@ -74,5 +82,12 @@ export function elevColor(elev) {
   return ELEV_STOPS[ELEV_STOPS.length - 1][1];
 }
 
-export const OCEAN_DEEP = parseHex("#0d2a47");
-export const OCEAN_DEEP_CSS = "#0d2a47";
+// The sea's tile colours, [r, g, b] from the palette (world.js terrainRGB): open ocean grades from the shelf tone
+// to the deep with depth, coast cells are the coastal teal and lakes the lake blue. Only DEFAULT_TABLES above and
+// world.json on disk keep usaciv's water colours: resolveTables gives the water rows the palette's sea (SEA_LEGEND),
+// so neither the map nor the Almanac's legend paints with them.
+export const OCEAN_DEEP = parseHex(COLOR.seaDeep);
+export const OCEAN_DEEP_CSS = COLOR.seaDeep;
+export const SEA_COAST = parseHex(COLOR.seaCoast);
+export const SEA_LAKE = parseHex(COLOR.seaLake);
+export const SEA_SHELF = mix(SEA_COAST, OCEAN_DEEP, 0.45);

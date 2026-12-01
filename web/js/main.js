@@ -84,7 +84,7 @@ async function main() {
     lensFile.groups = [...(lensFile.groups || []), { id: "realms", name: "Realms", icon: "layers" }];
     lensFile.lenses = [...lensFile.lenses, realmLens];
   }
-  const w = prepareWorld(world, cities, { resources });
+  const w = prepareWorld(world, cities, { resources, mood: lore.moodCells() });
   w.lore = lore;
   lore.applyColors(w);
   const setRealmLines = () => { w.realmLines = lore.ok && lore.tongue === "legend" ? realmLines(w, lore.realmOfState) : null; };
@@ -188,7 +188,10 @@ async function main() {
   // +/- key lands on warm caches. Any camera move, lens or toggle change abandons the remaining work.
   const WARM_STEPS = [1.25, 0.8]; // ~one wheel notch (e^±0.22) and one sprite bucket (2^±0.25) in, then out
   const WARM_STRIPS = 6;
-  const warm = { cv: null, ctx: null, handle: 0, jobs: [], sig: "" };
+  const WARM_WAIT_MS = 3000; // the longest the warm-up waits for the extensions (they settle in about 0.1 s)
+  // ready: the extensions have settled, or WARM_WAIT_MS has passed (see the end of main); until then a warm-up is only
+  // noted as wanted.
+  const warm = { cv: null, ctx: null, handle: 0, jobs: [], sig: "", ready: false, wanted: false };
   const idle = typeof requestIdleCallback === "function"
     ? (fn) => requestIdleCallback(fn, { timeout: 2000 })
     : (fn) => setTimeout(() => fn({ timeRemaining: () => 12, didTimeout: false }), 250);
@@ -196,6 +199,11 @@ async function main() {
   const warmSig = () => `${cam.x},${cam.y},${cam.scale}|${cacheKey()}`;
   function scheduleWarm() {
     if (typeof mapRender.warmSprites !== "function") return;
+    // Idle work before the extensions have settled would hold up their install: wait for them (WARM_WAIT_MS at most).
+    if (!warm.ready) {
+      warm.wanted = true;
+      return;
+    }
     if (warm.handle) cancelIdle(warm.handle);
     warm.handle = 0;
     warm.jobs = [];
@@ -1418,8 +1426,16 @@ async function main() {
   const kickEager = () => { if (!eagerKicked) { eagerKicked = true; EAGER_DATA.forEach((n) => loadData(n)); } };
   requestAnimationFrame(() => setTimeout(kickEager, 0));
   setTimeout(kickEager, 400);
-  // Extensions load after the first frame is on its way; a missing extension folder is fine.
-  installExtensions(app);
+  // Extensions load after the first frame is on its way; a missing extension folder is fine. The sprite warm-up starts
+  // once they have settled, installed or failed (finally keeps an unexpected failure reported as before), or after
+  // WARM_WAIT_MS, whichever comes first, so an install() that never settles cannot keep it from starting.
+  const warmAfterExtensions = () => {
+    if (warm.ready) return;
+    warm.ready = true;
+    if (warm.wanted) scheduleWarm();
+  };
+  setTimeout(warmAfterExtensions, WARM_WAIT_MS);
+  installExtensions(app).finally(warmAfterExtensions);
 }
 
 main().catch((err) => {
