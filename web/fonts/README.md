@@ -17,3 +17,5 @@ from Google Fonts' static host, subset to latin (and, for Noto Sans Runic, the r
 | noto-sans-runic/OFL.txt | https://raw.githubusercontent.com/google/fonts/main/ofl/notosansrunic/OFL.txt | 2026-11-28 | licence | 4381 |
 
 The woff2 files total 149,624 bytes, under the 250,000 byte budget, so EB Garamond italic is kept.
+
+The files are cached for a year as immutable (vercel.json), so a changed font must get a new file name.

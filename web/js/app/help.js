@@ -1,5 +1,7 @@
 // Keyboard & mouse cheat-sheet.
 import { icon } from "../ui/icon.js";
+import { SITE, siteHost } from "../site.js";
+import { creditsHTML } from "./credits.js";
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
 const MOD = isMac ? "⌘" : "Ctrl";
@@ -26,7 +28,7 @@ const ROWS = [
   ]],
 ];
 
-export function initHelp() {
+export function initHelp({ sources = [] } = {}) {
   const modal = document.getElementById("help");
   if (!modal) return { open() {}, close() {}, get isOpen() { return false; } };
   const card = modal.querySelector(".help-card");
@@ -40,7 +42,25 @@ export function initHelp() {
       </section>`).join("")}</div>
     <p class="help-foot">Every number traces back to public data: open the <b>Almanac</b> for sources.
       The link in the address bar always reopens this exact view.
-      Source code: <a href="usaciv-source.zip" download>usaciv-source.zip</a> (MIT; run it with uv, see its README).</p>`;
+      Source code: <a href="${SITE.source}" target="_blank" rel="noopener">${siteHost(SITE.source)}</a> (MIT; run it with uv, see its README).
+      Built on <a href="${SITE.upstream}" target="_blank" rel="noopener">usaciv</a> by Andrej Karpathy.</p>
+    <button type="button" class="help-about-btn">About and credits</button>
+    <section class="help-about" aria-labelledby="help-about-title" hidden>${creditsHTML({ sources })}
+      <button type="button" class="help-back">Back to controls</button></section>`;
+  const q = (sel) => card.querySelector(sel);
+  const controls = ["#help-title", ".help-cols", ".help-foot", ".help-about-btn"].map(q);
+  const about = q(".help-about");
+  // One view at a time: the controls, or About and credits.
+  const show = (view) => {
+    const onAbout = view === "about";
+    for (const el of controls) el.hidden = onAbout;
+    about.hidden = !onAbout;
+    card.setAttribute("aria-labelledby", onAbout ? "help-about-title" : "help-title");
+    (onAbout ? q("#help-about-title") : q(".help-about-btn")).focus();
+  };
+  card.setAttribute("aria-labelledby", "help-title");
+  q(".help-about-btn").addEventListener("click", () => show("about"));
+  q(".help-back").addEventListener("click", () => show("controls"));
 
   const close = () => {
     if (modal.hidden) return;
@@ -53,8 +73,12 @@ export function initHelp() {
   });
   modal.addEventListener("keydown", (e) => {
     if (e.key !== "Tab") return;
-    e.preventDefault(); // the only focusable control is the close button
-    card.querySelector("[data-close]").focus();
+    e.preventDefault(); // keep focus in the dialog: cycle through the visible links and buttons
+    const items = [...card.querySelectorAll("a[href], button")].filter((el) => !el.closest("[hidden]"));
+    if (!items.length) return;
+    const at = items.indexOf(document.activeElement);
+    const next = e.shiftKey ? (at <= 0 ? items.length - 1 : at - 1) : (at < 0 || at === items.length - 1 ? 0 : at + 1);
+    items[next].focus();
   });
 
   return {
@@ -62,6 +86,9 @@ export function initHelp() {
       if (!modal.hidden) return;
       restore = document.activeElement;
       modal.hidden = false;
+      for (const el of controls) el.hidden = false;
+      about.hidden = true;
+      card.setAttribute("aria-labelledby", "help-title");
       card.querySelector("[data-close]").focus();
     },
     close,

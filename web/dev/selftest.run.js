@@ -39,3 +39,4 @@ export async function run(load, { files = CASE_FILES, ctx = {} } = {}) {
   }
   return { passed, failed, lines };
 }
+CASE_FILES.push("./launch.cases.js");

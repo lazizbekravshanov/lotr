@@ -1,7 +1,7 @@
 import { Camera } from "./camera.js";
 import { prepareWorld, applyLens, stateIndex, relabelStates, realmLines } from "./world.js";
 import { createLore } from "./lore.js";
-import { fontsReady } from "./theme.js";
+import { COLOR, fontsReady } from "./theme.js";
 import * as mapRender from "./render/map.js";
 import { drawBanners } from "./render/banners.js";
 import { renderTopbar, renderBrand } from "./ui/topbar.js";
@@ -20,7 +20,7 @@ import { createEmitter, createHashState, createModes, createUi, createMapToggles
 import { drawHighlight, drawOverlays, invalidateHighlight, highlightBounds } from "./render/overlays.js";
 import { resourceFilterSig, layerActive, layerError, Z as LAYER_Z } from "./render/map.js";
 import { installExtensions } from "./ext/index.js";
-import { initShare } from "./app/share.js";
+import { initShare, shareStem } from "./app/share.js";
 import { initHelp } from "./app/help.js";
 
 const { drawStatic, drawOverlay, OCEAN_BG } = mapRender;
@@ -131,7 +131,7 @@ async function main() {
     url.schedule();
   });
   const pedia = initPedia({ world, nation, lenses: lensFile, sources: sources || [], w, resources, states, lensShown });
-  const help = initHelp();
+  const help = initHelp({ sources: sources || [] });
 
   // --- static layer cache ----------------------------------------------------------------------------------------
   // Tiles, glyphs, rivers, borders, labels and resources are rendered into an offscreen canvas covering the view
@@ -907,7 +907,8 @@ async function main() {
   // Edge treatment for the share image (device px). Where the frame reaches past the world rectangle, the flat
   // off-world fog fades into deep water; elsewhere a light vignette frames the picture.
   function shareVignette(c, W, H, snap, k) {
-    const deep = (a) => `rgba(9,24,42,${a})`;
+    const [dr, dg, db] = [1, 3, 5].map((i) => parseInt(COLOR.seaDeep.slice(i, i + 2), 16));
+    const deep = (a) => `rgba(${dr},${dg},${db},${a})`;
     const [wx0, wy0] = snap.toScreen(0, 0).map((v) => v * k);
     const [wx1, wy1] = snap.toScreen(world.width, world.height).map((v) => v * k);
     const fade = 70; // px the fade reaches into the world
@@ -931,19 +932,20 @@ async function main() {
 
   const shareInfo = () => ({
     renderMap: renderShareMap,
+    tongue: lore.tongue,
     lens: state.lens,
     formatValue: (lens, t) => formatLensValue(lens, lensValueAt(lens, t)),
     selection: state.selectedCity ? { kind: "city", name: state.selectedCity.name }
       : state.selectedState != null ? { kind: "state", name: stateName(state.selectedState) } : null,
   });
-  const slug = (s) => String(s).toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const slug = (s) => String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   const share = initShare({
     button: document.getElementById("btn-share"),
     getInfo: shareInfo,
     beforeCopy: () => url.flush(),
     fileName: () => {
       const sel = shareInfo().selection;
-      return `united-states-${state.lens?.id || "terrain"}${sel ? "-" + slug(sel.name) : ""}.png`;
+      return `${shareStem(lore.tongue)}-${state.lens?.id || "terrain"}${sel ? "-" + slug(sel.name) : ""}.png`;
     },
     onToast: toast,
   });
