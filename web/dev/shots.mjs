@@ -6,11 +6,12 @@
 //     Views (one the capital's), an Advisor, and views that show every culture's banners; and the top bar at 320 px.
 //     Writes <size>-<tongue>-<state>.png, a contact sheet per size and tongue (sheet-<size>-<tongue>.png), and lists
 //     each page's console errors.
-//   node web/dev/shots.mjs time --a URL --b URL [--runs 5] [--scale 1]
+//   node web/dev/shots.mjs time --a URL --b URL [--runs 5] [--scale 1] [--latency 0]
 //     The first draw: ms from navigation until window.__app.extensions is set (ext/index.js sets it once every
 //     extension has installed), for two servings of the site. Loads alternate between A and B, each in a fresh
-//     browser context with the cache off, at 1440x900 (--scale 2 for a Retina screen). Prints every sample and
-//     the medians.
+//     browser context with the cache off, at 1440x900 (--scale 2 for a Retina screen). --latency adds that many ms
+//     to every request (Chrome's network emulation), so a local server behaves like a distant or proxied one.
+//     Prints every sample and the medians.
 //   node web/dev/shots.mjs page URL OUT.png [--width 1440] [--height 900] [--wait JS] [--print JS]
 //     One page, whole, once it has loaded, its fonts are in and the JS expression --wait is true; then prints the
 //     value of --print. The app test, for one: page .../dev/apptest.html out.png --wait window.__apptest
@@ -118,7 +119,7 @@ const HELPERS = `window.__shots = {
  * `init` runs in every document before the page's scripts; `log`, when given, collects console errors and warnings,
  * uncaught exceptions and failed loads.
  */
-async function openTab(browser, { width, height, scale = 1, phone = false, init = "", log = null }) {
+async function openTab(browser, { width, height, scale = 1, phone = false, init = "", log = null, latency = 0 }) {
   const { browserContextId } = await browser.send("Target.createBrowserContext", { disposeOnDetach: true });
   const { targetId } = await browser.send("Target.createTarget", { url: "about:blank", browserContextId });
   const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
@@ -146,6 +147,7 @@ async function openTab(browser, { width, height, scale = 1, phone = false, init 
   }
   await Promise.all([send("Page.enable"), send("Network.enable")]);
   await send("Network.setCacheDisabled", { cacheDisabled: true });
+  if (latency > 0) await send("Network.emulateNetworkConditions", { offline: false, latency, downloadThroughput: -1, uploadThroughput: -1 });
   await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: phone });
   if (phone) await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   await send("Emulation.setFocusEmulationEnabled", { enabled: true });
@@ -354,8 +356,8 @@ const WATCH = `(() => {
   });
 })();`;
 
-async function firstDraw(browser, base, scale) {
-  const tab = await openTab(browser, { ...SIZES[0], scale, init: WATCH });
+async function firstDraw(browser, base, scale, latency = 0) {
+  const tab = await openTab(browser, { ...SIZES[0], scale, init: WATCH, latency });
   try {
     await tab.goto(`${base}/index.html`);
     return await tab.eval(`Promise.race([
@@ -366,7 +368,7 @@ async function firstDraw(browser, base, scale) {
       const last = (re) => Math.max(0, ...res.filter((e) => re.test(e.name)).map((e) => e.responseEnd));
       return {
         extensions: window.__marks.extensions, app: window.__marks.app,
-        data: last(/\\/data\\/(world|cities|nation|lenses|sources|resources|states|legendarium)\\.json/), fonts: last(/\\.woff2$/),
+        data: last(/\\/data\\/(world|cities|nation|lenses|sources|resources|states|legendarium)\\.json/), fonts: last(/\\.(woff2|ttf)$/),
         kB: Math.round(res.reduce((s, e) => s + (e.encodedBodySize || 0), 0) / 1024),
       };
     })`);
@@ -386,16 +388,17 @@ async function time(args) {
   const sides = { A: args.a.replace(/\/$/, ""), B: args.b.replace(/\/$/, "") };
   const runs = Number(args.runs || 5);
   const scale = Number(args.scale || 1);
+  const latency = Number(args.latency || 0);
   const line = (k, label, r) => `${k} ${label}: ${r.extensions.toFixed(0)} ms (window.__app at ${r.app.toFixed(0)}, data in by ${r.data.toFixed(0)}, fonts by ${r.fonts.toFixed(0)}, ${r.kB} kB)`;
   const browser = await launch();
   const samples = { A: [], B: [] };
   try {
-    console.log(`A = ${sides.A}\nB = ${sides.B}\n1440x900 at ${scale}x pixels`);
+    console.log(`A = ${sides.A}\nB = ${sides.B}\n1440x900 at ${scale}x pixels${latency > 0 ? `, ${latency} ms added to every request` : ""}`);
     // One load of each first, not counted: it pays for starting Chrome's renderer and GPU processes.
-    for (const k of ["A", "B"]) console.log(line(k, "warm-up, not counted", await firstDraw(browser, sides[k], scale)));
+    for (const k of ["A", "B"]) console.log(line(k, "warm-up, not counted", await firstDraw(browser, sides[k], scale, latency)));
     for (let i = 0; i < runs; i++) {
       for (const k of i % 2 ? ["B", "A"] : ["A", "B"]) {
-        const r = await firstDraw(browser, sides[k], scale);
+        const r = await firstDraw(browser, sides[k], scale, latency);
         samples[k].push(r);
         console.log(line(k, `run ${i + 1}`, r));
       }
