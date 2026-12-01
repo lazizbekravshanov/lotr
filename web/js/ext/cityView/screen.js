@@ -12,6 +12,7 @@ import { popSeries, rankCount, resourceValue, LAND } from "./model.js";
 import { citizensHtml, mountCitizens } from "./citizens.js";
 import { badgeHtml, cityDistricts, districtsHtml } from "./districts.js";
 import { loreCard, realmChip } from "../../ui/infoPanel.js";
+import { textGround } from "../../render/plates.js";
 
 const TABS = [
   ["citizens", "Citizens", "pop"],
@@ -54,6 +55,8 @@ function header(m) {
   const c = m.city, n = m.nation.nation;
   const cities = m.cityList;
   const col = css(m.stateRGB);
+  // The crest's figure sits on the state's (or realm's) colour, made safe for its ink as a banner's plate is.
+  const crest = textGround(m.stateRGB.map(Math.round));
   // The legendarium (js/lore.js): why the city has its name here, and its realm. Nothing in the real tongue.
   const lore = m.lore;
   const legend = lore?.ok && lore.tongue === "legend";
@@ -63,7 +66,7 @@ function header(m) {
     : `<span class="chip">${esc(s.abbr)}</span>`)).join("") + (legend ? realmChip(lore.realmOfCity(c)) : "");
   const g = Number.isFinite(c.growth) ? c.growth : null;
   const yrs = Array.isArray(c.growth_years) ? c.growth_years : null;
-  const growth = g == null ? "" : `<span class="cv-growth ${g >= 0 ? "good" : "bad"}" title="Population change ${yrs ? `${yrs[0]}–${yrs[1]}` : ""}, Census population estimates. U.S.: ${signed(n.growth)}">${g >= 0 ? "▲" : "▼"} ${Math.abs(g * 100).toFixed(1)}%${yrs ? ` <small>since ${yrs[0]}</small>` : ""}</span>`;
+  const growth = g == null ? "" : `<span class="cv-growth ${g >= 0 ? "good" : "bad"}" title="Population change ${yrs ? `${yrs[0]}–${yrs[1]}` : ""}, Census population estimates. U.S.: ${signed(n.growth)}">${icon(g >= 0 ? "delta-up" : "delta-down", { size: 11, title: g >= 0 ? "growing" : "shrinking" })} ${Math.abs(g * 100).toFixed(1)}%${yrs ? ` <small>since ${yrs[0]}</small>` : ""}</span>`;
   const perCap = c.gdp != null && c.population ? c.gdp / c.population : null;
   const r = c.ranks || {};
   const N = (k) => countOf(cities, k);
@@ -71,12 +74,12 @@ function header(m) {
   <div class="sheet-grip cv-grip" aria-hidden="true"></div>
   <header class="cv-head" style="--sc:${col}">
     <div class="cv-ribbon" aria-hidden="true"></div>
-    <button class="icon-btn cv-close" data-close aria-label="Close the City View (Esc)" title="Back to the map (Esc)">${icon("close", "✕", { size: 13 })}</button>
+    <button class="icon-btn cv-close" data-close aria-label="Close the City View (Esc)" title="Back to the map (Esc)">${icon("close", { size: 13 })}</button>
     <div class="cv-kind">City View · ${c.metro === false ? "Micropolitan area" : "Metropolitan area"}</div>
     <div class="cv-title">
-      <div class="cv-crest" aria-hidden="true"><span>${esc(popShort(c.population))}</span></div>
+      <div class="cv-crest" aria-hidden="true" style="--cr-ink:${crest.ink};--cr-top:${crest.top};--cr-foot:${crest.foot}"><span>${esc(popShort(c.population))}</span></div>
       <div class="cv-tt">
-        <h2 class="cv-name" tabindex="-1">${isCapital(c) ? `<span class="cv-cap" title="National capital">★</span> ` : ""}${esc(c.name)}</h2>
+        <h2 class="cv-name" tabindex="-1">${isCapital(c) ? `<span class="cv-cap" title="National capital">${icon("d-government-plaza", { size: 22, title: "National capital" })}</span> ` : ""}${esc(c.name)}</h2>
         <div class="cv-full">${esc(c.full || "")}</div>
         <div class="cv-typeslot" data-ctype></div>
         ${chips ? `<div class="chips">${chips}</div>` : ""}
@@ -84,8 +87,8 @@ function header(m) {
     </div>
     ${why ? `<div class="cv-why">${why}</div>` : ""}
     <div class="cv-headline">
-      <div class="cv-big"><span class="lbl">${icon("pop", "👥", { size: 13 })} Population</span><b>${int(c.population)}</b>${growth}</div>
-      <div class="cv-big"><span class="lbl">${icon("y-gold", "💰", { size: 13 })} GDP${c.gdp_year ? ` ${c.gdp_year}` : ""}</span><b>${money(c.gdp)}</b>${
+      <div class="cv-big"><span class="lbl">${icon("pop", { size: 13 })} Population</span><b>${int(c.population)}</b>${growth}</div>
+      <div class="cv-big"><span class="lbl">${icon("y-gold", { size: 13 })} GDP${c.gdp_year ? ` ${c.gdp_year}` : ""}</span><b>${money(c.gdp)}</b>${
         perCap != null ? `<span class="cv-sub">${money(perCap)} per person</span>` : ""}</div>
     </div>
     <div class="cv-ranks" aria-label="Ranks among ${cities.length} metro and micro areas">
@@ -106,9 +109,9 @@ function citizens(m) {
   const series = popSeries(c);
   const ch = series.length >= 2 ? series.at(-1).value / series[0].value - 1 : null;
   // sub: the small line beside the value; by default the U.S. value, left out when there is none.
-  const row = (ic, fb, label, v, us, fmt, better, max, sub = us != null ? `US ${fmt(us)}` : "", tick = us) => `
+  const row = (ic, label, v, us, fmt, better, max, sub = us != null ? `US ${fmt(us)}` : "", tick = us) => `
     <div class="cv-stat">
-      <div class="cv-stat-top"><span class="sl">${icon(ic, fb, { size: 14 })}${esc(label)}</span>
+      <div class="cv-stat-top"><span class="sl">${icon(ic, { size: 14 })}${esc(label)}</span>
         <span class="sv"><b>${v == null ? "–" : fmt(v)}</b>${sub ? `<small>${sub}</small>` : ""}</span></div>
       ${meter(v, tick, max ?? Math.max(v || 0, us || 0) * 1.35, better)}
     </div>`;
@@ -125,7 +128,7 @@ function citizens(m) {
     : `This metro fits inside one map hex (about ${compact(m.hexArea)} km²), shown with its city.`;
   return `
   <section class="cv-sec" id="cv-citizens" data-sec="citizens" aria-labelledby="cv-h-citizens">
-    <h3 id="cv-h-citizens">${icon("pop", "👥", { size: 15 })}Citizens</h3>
+    <h3 id="cv-h-citizens">${icon("pop", { size: 15 })}Citizens</h3>
     <div class="cv-citizens" data-citizens>${citizensHtml(m, undefined)}</div>
     <h4 class="cv-h4">Population</h4>
     <div class="cv-card">
@@ -135,12 +138,12 @@ function citizens(m) {
       <p class="cv-note">Census population estimates (July 1, today's metro borders). They differ slightly from the ACS count above.</p>
     </div>
     <div class="cv-stats">
-      ${row("pop", "👥", "Employed residents", c.employed, null, int, null, c.population, empSub, usEmpShare != null ? usEmpShare * c.population : null)}
-      ${row("unemployment", "😐", "Unemployment", c.unemployment, n.unemployment, (x) => pct(x), "low")}
-      ${row("l-income", "💵", "Median household income", c.median_income, n.median_income, dollars, "high")}
-      ${row("l-homeownership", "🔑", "Median rent / month", c.median_rent, n.median_rent, dollars, null)}
-      ${row("l-home", "🏠", "Median home value", c.home_value, n.home_value, dollars, null)}
-      ${row(null, "⚖️", "Rent burden (rent ÷ income)", c.rent_burden, n.rent_burden, (x) => pct(x), "low")}
+      ${row("pop", "Employed residents", c.employed, null, int, null, c.population, empSub, usEmpShare != null ? usEmpShare * c.population : null)}
+      ${row("unemployment", "Unemployment", c.unemployment, n.unemployment, (x) => pct(x), "low")}
+      ${row("l-income", "Median household income", c.median_income, n.median_income, dollars, "high")}
+      ${row("l-homeownership", "Median rent / month", c.median_rent, n.median_rent, dollars, null)}
+      ${row("l-home", "Median home value", c.home_value, n.home_value, dollars, null)}
+      ${row("y-gold", "Rent burden (rent ÷ income)", c.rent_burden, n.rent_burden, (x) => pct(x), "low")}
     </div>
     <div class="cv-legend-tiles">${tileLegend(m)}<p>${tilesNote}</p></div>
     <h4 class="cv-h4">Member counties <span class="muted">(${(c.counties || []).length})</span></h4>
@@ -180,7 +183,7 @@ export function countiesTable(m, data) {
 function districts(m) {
   return `
   <section class="cv-sec" id="cv-districts" data-sec="districts" aria-labelledby="cv-h-districts">
-    <h3 id="cv-h-districts">${icon("l-developed", "🏙", { size: 15 })}Districts</h3>
+    <h3 id="cv-h-districts">${icon("l-developed", { size: 15 })}Districts</h3>
     <div data-districts>${districtsHtml(m, undefined, null)}</div>
   </section>`;
 }
@@ -217,7 +220,7 @@ function economy(m) {
     </div>`;
   return `
   <section class="cv-sec" id="cv-economy" data-sec="economy" aria-labelledby="cv-h-economy">
-    <h3 id="cv-h-economy">${icon("y-gold", "💰", { size: 15 })}Economy</h3>
+    <h3 id="cv-h-economy">${icon("y-gold", { size: 15 })}Economy</h3>
     <div class="cv-gdp">
       <div><span class="lbl">GDP${c.gdp_year ? ` (${c.gdp_year})` : ""}</span><b>${money(c.gdp)}</b>${r.gdp != null ? `<small>#${r.gdp} of ${countOf(cities, "gdp")}</small>` : ""}</div>
       <div><span class="lbl">GDP per person</span><b>${money(perCap)}</b>${
@@ -249,7 +252,7 @@ function workforce(m) {
   }).join("");
   return `
   <section class="cv-sec" id="cv-workforce" data-sec="workforce" aria-labelledby="cv-h-workforce">
-    <h3 id="cv-h-workforce">${icon("y-production", "⚙️", { size: 15 })}Workforce</h3>
+    <h3 id="cv-h-workforce">${icon("y-production", { size: 15 })}Workforce</h3>
     <p class="cv-lead">Where the metro's ${int(m.city.employed)} employed residents work, by industry. <span class="cv-lq hi">×N</span> compares an industry's share of jobs with its U.S. share.</p>
     <div class="cv-blds">${cards || `<p class="muted cv-note">No industry data.</p>`}</div>
     <p class="cv-note">${esc(m.nation.vintage)}, table C24030 (where residents work, by where they live). The map's districts come from jobs counted where the employers are (BLS QCEW): see Districts.</p>
@@ -277,7 +280,7 @@ function resources(m) {
     : `<p class="muted cv-note">No mapped resource sites in this metro. Only large sites are mapped (each type has a size threshold).</p>`;
   return `
   <section class="cv-sec" id="cv-resources" data-sec="resources" aria-labelledby="cv-h-resources">
-    <h3 id="cv-h-resources">${icon("resources", "⛏️", { size: 15 })}Resources</h3>
+    <h3 id="cv-h-resources">${icon("resources", { size: 15 })}Resources</h3>
     ${summary}
     <div class="cv-sites">${list}</div>
     ${m.sites.length ? `<p class="cv-note">Sites whose hex centre lies in one of the metro's counties. Mapped sites only, not the metro's full capacity.</p>` : ""}
@@ -320,7 +323,7 @@ export function compareTable(m, set = "size") {
 function compare(m) {
   return `
   <section class="cv-sec" id="cv-compare" data-sec="compare" aria-labelledby="cv-h-compare">
-    <h3 id="cv-h-compare">${icon("layers", "⚖️", { size: 15 })}Compare</h3>
+    <h3 id="cv-h-compare">${icon("layers", { size: 15 })}Compare</h3>
     <p class="cv-lead">The ${m.peers.length} metros closest in population. Click one to open it.</p>
     <div class="cv-seg" role="group" aria-label="Metrics">
       <button type="button" data-set="size" aria-pressed="true">Size &amp; wealth</button>

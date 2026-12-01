@@ -3,10 +3,10 @@
 // nameBox, and measured on each outline), a pointer and a yield row every plate carries, name inks that keep 4.5:1
 // and crests that keep 3:1. Pure logic: no DOM.
 // Each case is [name, fn(assert)]; assert(cond, msg) and assert.equal(a, b, msg) (deep, by JSON).
-import { CULTURES, PLATES, plateFor, nameBox, fieldFor, nameInk, crestRoundel, FULL_H, TEXT_HALF, RIM, RING } from "../js/render/plates.js";
+import { CULTURES, PLATES, plateFor, plateField, nameBox, fieldFor, nameInk, crestRoundel, FULL_H, TEXT_HALF, RIM, RING } from "../js/render/plates.js";
 import { LAYOUTS, bannerParts } from "../js/render/banners.js";
 import { COLOR, contrast } from "../js/theme.js";
-import { parseHex } from "../js/color.js";
+import { STATE_PALETTE, luminance, parseHex } from "../js/color.js";
 
 // The cultures of spec section 6.2.
 const SPEC_CULTURES = ["gondor", "arnor", "rohan", "dale", "common", "hobbit", "haven", "wood", "dwarf", "shadow", "wizard", "snow"];
@@ -174,8 +174,30 @@ export const cases = [
     }
   }],
 
+  ["Gondor's plate is straight silver on black in the legend tongue", (assert) => {
+    // Spec section 7. In the legend tongue a city wears its realm's colour, so a Gondor plate would be silver on Gondor's
+    // silver, and terracotta in Harondor, whose people are Gondor's too; it is black, with its name in mithril.
+    for (const realm of ["#b9bdc9", "#c4743e"]) {
+      const { field, ink } = plateField("gondor", parseHex(realm), true);
+      assert(field.length === 3 && field.every((v) => Number.isInteger(v) && v >= 0 && v <= 255), `${realm}: field ${JSON.stringify(field)} is not a whole colour`);
+      assert(luminance(field) < 0.05, `over ${realm} the field ${hex(field)} is not black (luminance ${luminance(field).toFixed(3)})`);
+      assert.equal(ink, COLOR.mithril, `over ${realm} the name is in the palette's silver`);
+      assert(contrast(ink, hex(field)) >= 4.5, `${ink} on ${hex(field)} is ${contrast(ink, hex(field)).toFixed(2)}:1`);
+    }
+    // The real tongue: every plate, Gondor's too, takes its state's colour made safe for a name ink, as before.
+    for (const rgb of STATE_PALETTE) {
+      assert.equal(plateField("gondor", rgb, false), { field: fieldFor(rgb), ink: nameInk(fieldFor(rgb)) }, `real tongue, ${hex(rgb)}`);
+    }
+    // Other plates keep their realm's colour: Edhellond's haven plate, in Gondor's realm, stays on its silver.
+    const silver = parseHex("#b9bdc9");
+    assert.equal(plateField("haven", silver, true), { field: fieldFor(silver), ink: nameInk(fieldFor(silver)) });
+    // The crest keeps its 3:1: the tree sits on a roundel of the realm's own colours, not on the plate's field.
+    assert(contrast("#15181d", hex(crestRoundel("#b9bdc9", "#15181d"))) >= 3, "Gondor's tree reads on its roundel");
+  }],
+
   ["name ink reaches 4.5:1 on hard fields", (assert) => {
-    // Gondor's silver, Lórien's gold, Arnor's indigo, Forochel's ice and Mordor's red-black.
+    // Gondor's silver (still a field: Edhellond's haven plate wears it in Gondor's realm, though Gondor's own plates are
+    // black), Lórien's gold, Arnor's indigo, Forochel's ice and Mordor's red-black.
     for (const h of ["#b9bdc9", "#c9a227", "#6d70b3", "#8fb3c9", "#2a1210"]) {
       const field = fieldFor(parseHex(h));
       assert(field.length === 3 && field.every((v) => Number.isInteger(v) && v >= 0 && v <= 255), `${h}: field ${JSON.stringify(field)} is not a whole colour`);

@@ -4,11 +4,12 @@
 //
 // PLATES[culture] = {outline(ctx, x, y, w, h), inset: {l, r}, metal: [hi, mid, lo], foot: {l, r}}. `foot` is how far in
 // from each end the plate's foot runs at its full depth, to within the 1 px a banner's pointer tucks under it (px on a
-// full plate), so the pointer keeps under it. Three keys are optional: `edge`, a colour for the outline's edge line
-// in place of the dark one; `ring`, a second rim inside the first; and `hang`, how far the outline reaches below the
-// foot (a share of h), which the pointer and the yield row keep clear of.
+// full plate), so the pointer keeps under it. Four keys are optional: `edge`, a colour for the outline's edge line
+// in place of the dark one; `ring`, a second rim inside the first; `hang`, how far the outline reaches below the
+// foot (a share of h), which the pointer and the yield row keep clear of; and `legend`, the {field, ink} the plate
+// wears in the legend tongue in place of its realm's colour (plateField).
 import { COLOR, contrast } from "../theme.js";
-import { luminance, mix, parseHex } from "../color.js";
+import { luminance, mix, parseHex, shade } from "../color.js";
 
 /** The cultures of spec section 6.2, in its order. */
 export const CULTURES = ["gondor", "arnor", "rohan", "dale", "common", "hobbit", "haven", "wood", "dwarf", "shadow", "wizard", "snow"];
@@ -88,12 +89,14 @@ const SNOW_TOP = 0.12; // snow: its top corners...
 const SCALLOP = [0.6, 0.08]; // ...and the scallops hanging from its foot: how wide and how deep
 
 export const PLATES = {
-  // Straight, square corners.
+  // Straight, square corners. Spec section 7: "Gondor: straight silver on black". The realm's own colour is silver, so
+  // in the legend tongue the plate wears night, its name in mithril, under its silver rim and cap.
   gondor: {
     outline: rect,
     inset: both(STRAIGHT),
     metal: ["#f2f0e8", "#c9d6dc", "#6b7078"],
     foot: both(0),
+    legend: { field: COLOR.night, ink: COLOR.mithril },
   },
   // Chamfered corners. Across a 45-degree cut the rim is RIM * sqrt 2 wide.
   arnor: {
@@ -301,6 +304,34 @@ export function fieldFor(rgb) {
     if (reads(nameInk(c), c)) return c;
   }
   return [...NIGHT];
+}
+
+/**
+ * The field and the name's ink of a `culture` plate over a city's colour rgb. In the legend tongue (`legend`, where the
+ * city wears its realm's colour) a plate with colours of its own wears them, its own ink where that reaches 4.5:1;
+ * otherwise the field is rgb made safe for a name ink (fieldFor), and the ink is that one (nameInk).
+ */
+export function plateField(culture, rgb, legend = false) {
+  const own = legend ? plateFor(culture).legend : null;
+  const field = fieldFor(own ? parseHex(own.field) : rgb);
+  return { field, ink: own && reads(own.ink, field) ? own.ink : nameInk(field) };
+}
+
+/**
+ * The top and the foot of a top-lit ground for text in `ink` on `field` ([r, g, b] each): the field shaded only away
+ * from the ink, lighter at the top under iron-gall and deeper at the foot under bone, so no part of it reads below the
+ * contrast the field itself reaches.
+ */
+export const groundStops = (field, ink) => (ink === COLOR.ironGall ? [shade(field, 0.2), field] : [field, shade(field, -0.25)]);
+
+/**
+ * A ground for text over a colour rgb, as a banner's plate is painted, for the chrome's coloured badges: rgb made safe
+ * for a name ink (fieldFor), that ink (nameInk), and the ground's top and foot (groundStops), each as "#rrggbb".
+ */
+export function textGround(rgb) {
+  const field = fieldFor(rgb), ink = nameInk(field);
+  const [top, foot] = groundStops(field, ink).map(hex);
+  return { ink, top, foot };
 }
 
 const LIGHT = parseHex(COLOR.bone);

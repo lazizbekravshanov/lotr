@@ -45,7 +45,7 @@ export function growthLens(data, by = "metros") {
     }
     return {
       id: `adv-growth-${by}`, group: "people", name: by === "states" ? "Growth by state" : "Growth by metro",
-      icon: "l-people", emoji: "📈", unit: "population change", format: "pct", scale: "linear",
+      icon: "l-people", unit: "population change", format: "pct", scale: "linear",
       domain: symDomain(vals), ramp: GROWTH_RAMP, higher_is: "neutral", source: "pep_population",
       description: by === "states"
         ? `Population change ${yrs} by state (Census population estimates).`
@@ -66,7 +66,7 @@ export function scienceLens(data) {
     const sci = app.data.nation?.yields?.find((y) => y.key === "science");
     return {
       id: "adv-science-share", group: "knowledge", name: "Science jobs",
-      icon: "l-degrees", emoji: "🔬", unit: "of employed residents", format: "pct", scale: "linear",
+      icon: "l-degrees", unit: "of employed residents", format: "pct", scale: "linear",
       domain: robust(data.levels.metros.rows.map((r) => share(r.ref))), ramp: SCIENCE_RAMP, higher_is: "neutral", source: "acs_1yr",
       description: `${sci?.label || "Science"} workers as a share of employed residents, by metro and micro area (counted where they live). Grey hexes lie outside them.`,
       values,
@@ -77,7 +77,7 @@ export function scienceLens(data) {
 /**
  * A county column as a map lens (each hex takes the value of the county at its centre). For counties.json columns
  * that have no lens in lenses.json (e.g. armed-forces share). opts: {name, ramp, format, unit, description, source,
- * emoji, icon, group, domain?}
+ * icon, group, domain?}
  */
 export function countyLens(data, key, opts = {}) {
   return memo(data, `county-${key}`, () => {
@@ -88,7 +88,7 @@ export function countyLens(data, key, opts = {}) {
     const f = lv?.field(key);
     return {
       id: `adv-county-${key}`, group: opts.group || "people", name: opts.name || f?.label || key,
-      icon: opts.icon || "layers", emoji: opts.emoji || "🗺️", unit: opts.unit || f?.unit || "", format: opts.format || f?.format || "float",
+      icon: opts.icon || "layers", unit: opts.unit || f?.unit || "", format: opts.format || f?.format || "float",
       scale: "linear", domain: opts.domain || robust(lv ? lv.rows.map((r) => r.v[key]) : []), ramp: opts.ramp || SCIENCE_RAMP,
       higher_is: f?.higher_is || "neutral", source: opts.source || f?.source || "", description: opts.description || f?.description || "",
       ...(opts.note ? { note: opts.note } : {}),
@@ -107,7 +107,7 @@ export function stateLens(data, id, valueOf, opts = {}) {
     const values = new Array(n).fill(null);
     for (let i = 0; i < n; i++) if (owner[i] >= 0 && fin(byIdx[owner[i]])) values[i] = byIdx[owner[i]];
     return {
-      id: `adv-state-${id}`, group: opts.group || "people", name: opts.name || id, icon: opts.icon || "layers", emoji: opts.emoji || "🗺️",
+      id: `adv-state-${id}`, group: opts.group || "people", name: opts.name || id, icon: opts.icon || "layers",
       unit: opts.unit || "", format: opts.format || "float", scale: "linear", domain: opts.domain || robust(byIdx, 0),
       ramp: opts.ramp || SCIENCE_RAMP, higher_is: opts.higher_is || "neutral", source: opts.source || "", description: opts.description || "",
       ...(opts.note ? { note: opts.note } : {}),

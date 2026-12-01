@@ -8,6 +8,7 @@ import { section, tiles, chips, segmented, mapPicker, sourcesHtml } from "../cor
 import { rowsHighlight, extendData } from "../core/data.js";
 import { countyLens, stateLens } from "../core/lenses.js";
 import { frameBox, focusPoint } from "../core/frame.js";
+import { icon } from "../../../ui/icon.js";
 
 // Original colours per component (branch hues; reserve = lighter, Guard = gold tones).
 const COMP_COLOR = {
@@ -68,11 +69,11 @@ export async function mount(ctx) {
   const mapRow = mk("div", "adv-sec adv-mapsec");
   el.appendChild(mapRow);
   const afLens = () => countyLens(data, "armed_forces_pct", {
-    name: "Armed forces residents", emoji: "🎖️", ramp: STEEL_RAMP,
+    name: "Armed forces residents", ramp: STEEL_RAMP,
     description: "Active-duty service members among residents aged 16+, by county, counted where they live (ACS 5-year B23025). Each hex takes the county at its centre.",
   });
   const perResLens = () => stateLens(data, "def-per-resident", (abbr) => mil.states?.[abbr]?.spending?.per_resident ?? null, {
-    name: "Defense $ per resident", emoji: "💵", format: "usd", unit: "$ per resident", ramp: SPEND_RAMP, source: "oldcc_spending",
+    name: "Defense $ per resident", format: "usd", unit: "$ per resident", ramp: SPEND_RAMP, source: "oldcc_spending",
     description: `Defense contracts, grants and payroll per resident, by state (${vint.spending || "OLDCC"}). Contracts follow the place of performance.`,
   });
   mapPicker(ctx, mapRow, {
@@ -247,7 +248,8 @@ export async function mount(ctx) {
     searchText: (g) => g.row.name,
     columns: [
       { key: "name", label: "Metro", align: "l", width: "minmax(0,1.8fr)", value: (g) => g.row.name, html: (g) => `${esc(g.row.name)} <span class="sub">${esc(g.row.sub)}</span>`, tip: (g) => `${g.row.name}: ${(g.installations || []).map((id) => instByKey.get(id)?.name || id).join(", ")}` },
-      { key: "tier", label: "Tier", align: "l", width: "minmax(0,.8fr)", value: (g) => (g.tier === "fortress" ? 0 : 1), text: (g) => `${g.tier === "fortress" ? "Fortress" : "Garrison"}${g.naval ? " ⚓" : ""}` },
+      { key: "tier", label: "Tier", align: "l", width: "minmax(0,.9fr)", value: (g) => (g.tier === "fortress" ? 0 : 1), text: (g) => `${g.tier === "fortress" ? "Fortress" : "Garrison"}${g.naval ? " (naval)" : ""}`,
+        html: (g) => `${g.tier === "fortress" ? "Fortress" : "Garrison"}${g.naval ? ` ${icon("m-navy", { size: 12, title: "naval" })}` : ""}` },
       { key: "af", label: "In uniform", value: (g) => g.armed_forces, text: (g) => count3(g.armed_forces), title: "Armed-forces residents 16+ (ACS 5-year, where they live)" },
       { key: "share", label: "Share", value: (g) => g.share, text: (g) => pct(g.share), title: "Share of residents 16+ on active duty", bar: { max: Math.max(...garrisons.map((g) => g.share || 0), 0.01), color: "rgba(135,150,171,.35)" } },
     ],
@@ -255,7 +257,7 @@ export async function mount(ctx) {
     onHover: (g) => link.hover(g ? rowsHighlight(metros, [g.row]) : null),
     onClick: (g) => metros.focus(g.row),
   });
-  gBody.insertAdjacentHTML("beforeend", `<p class="adv-note">⚓ naval: the metro's qualifying Navy and Marine Corps installations outweigh its Army and Air Force ones (a major installation counts 4, a base 1). A big metro qualifies on headcount only when at least 2,000 residents and 0.3% of its residents 16+ serve: read the share column.</p>`);
+  gBody.insertAdjacentHTML("beforeend", `<p class="adv-note">${icon("m-navy", { size: 13 })} naval: the metro's qualifying Navy and Marine Corps installations outweigh its Army and Air Force ones (a major installation counts 4, a base 1). A big metro qualifies on headcount only when at least 2,000 residents and 0.3% of its residents 16+ serve: read the share column.</p>`);
 
   // --- ranges ---------------------------------------------------------------------------------------------------
   const rBody = section(el, { title: "Ranges and restricted ground", note: esc(mil.rules?.ranges || "") });
@@ -344,7 +346,7 @@ export async function mount(ctx) {
     const i = st.state ? stateIdx(st.state) : null;
     link.base(i != null ? { states: new Set([i]), dimOthers: true } : null);
     stateChip.innerHTML = st.state
-      ? `<span class="adv-fchip">State: <b>${esc(stateName(st.state))}</b> · ${int(vis.length)} sites<button type="button" data-clear-state aria-label="Clear the state filter">✕</button></span>`
+      ? `<span class="adv-fchip">State: <b>${esc(stateName(st.state))}</b> · ${int(vis.length)} sites<button type="button" data-clear-state aria-label="Clear the state filter">${icon("close", { size: 10 })}</button></span>`
       : "";
   }
   drawStates();

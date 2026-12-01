@@ -21,13 +21,13 @@
 //
 // Each banner is painted once into an offscreen sprite (per city, layout, selection, culture, crest and device
 // scale) and then blitted, so panning costs one drawImage per banner.
-import { css, luminance, parseHex, shade } from "../color.js";
+import { css, luminance, parseHex } from "../color.js";
 import { COLOR, FONT } from "../theme.js";
 import { ICONS, drawIcon, hasIcon } from "../icons.js";
 import { compact, popShort } from "../ext/cityView/fmt.js"; // format.js plus a 1000K → 1.0M roll-over fix
 import { isCapital } from "../world.js";
 import { cityIsDot } from "./art/city.js";
-import { CONTENT_H, FULL_H, RIM, RING, crestRoundel, fieldFor, nameBox, nameInk, plateFor, reads } from "./plates.js";
+import { CONTENT_H, FULL_H, RIM, RING, crestRoundel, fieldFor, groundStops, nameBox, nameInk, plateField, plateFor, reads } from "./plates.js";
 
 // Two layouts: the full plate, and a compact one for the national view where plates crowd each other. The name is
 // set at one size per layout (the display face has small capitals of its own), letter-spaced by TRACK em. Nothing on
@@ -300,11 +300,10 @@ function liftedText(ctx, t, x, y, ink) {
 
 /**
  * A top-lit fill for a ground that carries text in `ink` (plates.js nameInk): the ground's own colour, shaded only
- * away from the ink, so nothing under the text reads below the 4.5:1 that the flat colour reaches.
+ * away from the ink (plates.js groundStops), so nothing under the text reads below the 4.5:1 that the flat colour reaches.
  */
 function groundFill(ctx, y0, y1, rgb, ink) {
-  const stops = ink === COLOR.ironGall ? [shade(rgb, 0.2), rgb] : [rgb, shade(rgb, -0.25)];
-  return vGrad(ctx, y0, y1, stops.map((c) => css(c)));
+  return vGrad(ctx, y0, y1, groundStops(rgb, ink).map((c) => css(c)));
 }
 
 // A device's paths from the icon set, as Path2D in its paint order (tone, then the glyph, then engraved detail).
@@ -431,10 +430,10 @@ export function bannerParts(L, W, culture, { tierW = 0, ptr = null } = {}) {
 
 /**
  * Paint one banner with its upper-left plate corner at (ox, oy). W = plate width. flags: selected, showYields, ptr
- * (the pointer's x on the plate; null for its middle), badge (the city-type tab), culture (whose plate it is) and
- * crest (the crest as shown, {id, field, device}, or null).
+ * (the pointer's x on the plate; null for its middle), badge (the city-type tab), culture (whose plate it is), crest
+ * (the crest as shown, {id, field, device}, or null) and inks (the field and the name's ink, plates.js plateField).
  */
-function paintBanner(ctx, ox, oy, W, m, L, col, { selected, showYields, ptr = null, badge = null, culture, crest = null }) {
+function paintBanner(ctx, ox, oy, W, m, L, col, { selected, showYields, ptr = null, badge = null, culture, crest = null, inks }) {
   const NH = L.h;
   const plate = plateFor(culture);
   const { metal } = plate;
@@ -520,18 +519,18 @@ function paintBanner(ctx, ox, oy, W, m, L, col, { selected, showYields, ptr = nu
     ctx.restore();
   }
 
-  paintPlate(ctx, ox, oy, W, m, L, col, plate, crest, showYields);
+  paintPlate(ctx, ox, oy, W, m, L, inks ?? plateField(culture, col), plate, crest, showYields);
 
   // most specialised industry, as a medallion at the right end of the name box
   if (m.spec) drawIcon(ctx, m.spec.icon, ox + W - plate.inset.r - L.spec / 2, oy + NH / 2, L.spec);
 }
 
 /**
- * The upper tier: an edge round the culture's outline, then inside it the field in the city's colour, made safe for
- * the name's ink (plates.js fieldFor), the cap in the culture's metal with the population and the growth mark, the
- * metal rim, and on the field the star or crest, the name and (zoomed in) the growth figure.
+ * The upper tier: an edge round the culture's outline, then inside it the field, in the city's colour made safe for
+ * the name's ink or in the plate's own (plates.js plateField), the cap in the culture's metal with the population and
+ * the growth mark, the metal rim, and on the field the star or crest, the name and (zoomed in) the growth figure.
  */
-function paintPlate(ctx, ox, oy, W, m, L, col, plate, crest, showYields) {
+function paintPlate(ctx, ox, oy, W, m, L, { field, ink }, plate, crest, showYields) {
   const NH = L.h;
   const outline = () => plate.outline(ctx, ox, oy, W, NH);
   // the edge: a dark line round the outline (red round the shadow plate), half of it under the plate
@@ -549,7 +548,6 @@ function paintPlate(ctx, ox, oy, W, m, L, col, plate, crest, showYields) {
   // The field runs out to the outline and the cap fills the left end up to its seam; both reach below the foot, for
   // a plate that hangs past it (snow's scallops).
   const foot = oy + NH * 1.5;
-  const field = fieldFor(col), ink = nameInk(field);
   ctx.fillStyle = groundFill(ctx, oy, oy + NH, field, ink);
   ctx.fillRect(ox - 1, oy - 1, W + 2, foot - oy + 1);
   const cap = fieldFor(parseHex(plate.metal[0])), capInk = nameInk(cap);
@@ -723,7 +721,7 @@ function popFloor(Rpx) {
  *
  * w.lore (optional, js/lore.js): each city's culture picks its plate (the common plate without it), a realm capital's
  * crest, in its realm's colours, takes the star's place once icons.js has its glyph, and in the legend tongue the field
- * takes the realm's colour.
+ * takes the realm's colour, or the plate's own where it has one (Gondor's is black: plates.js plateField).
  *
  * State read: selectedCity (placed first whatever its size, a glow round it, tiered when zoomed in), hoverCell (that
  * cell's city gets the yield tier when its banner is shown, at full opacity), and bannerFocus (optional: true for the
@@ -813,14 +811,16 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
     }
 
     // In the legend tongue a city wears its realm's colour, which is its first-listed state's, not always the
-    // colour of the hex its banner sits on (js/lore.js cityColor).
-    const col = w.lore?.cityColor(city) || w.stateColor[w.raw.owner[city.cell]] || NEUTRAL;
+    // colour of the hex its banner sits on (js/lore.js cityColor), and a plate with colours of its own wears those.
+    const realmCol = w.lore?.cityColor(city) || null;
+    const col = realmCol || w.stateColor[w.raw.owner[city.cell]] || NEUTRAL;
+    const inks = plateField(culture, col, realmCol != null);
     const selected = sel === city;
     const dimmed = !selected && w.dim && w.dim[city.cell];
     const alpha = Math.min(focused || city === hov ? 1 : FOCUS_FADE, dimmed ? 0.5 : 1);
     const badge = tab ? badge0 : null;
-    const flags = { selected, showYields: tiered, ptr, badge, culture, crest };
-    const key = `${city.id}|${city.name}|${L.name}|${tiered ? 1 : 0}|${selected ? 1 : 0}|${scale}|${col.join(",")}|${width}|${ptr ?? ""}|${badge ? `${badge.label}|${badge.color}` : ""}|${culture}|${crestKey}`;
+    const flags = { selected, showYields: tiered, ptr, badge, culture, crest, inks };
+    const key = `${city.id}|${city.name}|${L.name}|${tiered ? 1 : 0}|${selected ? 1 : 0}|${scale}|${col.join(",")}|${width}|${ptr ?? ""}|${badge ? `${badge.label}|${badge.color}` : ""}|${culture}|${crestKey}|${inks.field.join(",")}|${inks.ink}`;
     const sp = bannerSprite(key, m, L, col, width, height, scale, flags);
     if (alpha < 1) ctx.globalAlpha = alpha;
     if (sp) {
