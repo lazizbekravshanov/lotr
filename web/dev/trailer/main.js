@@ -15,6 +15,7 @@ import { muxMp4, parseBoxes, findBox, tracksOf } from "./mp4.js";
 import { runMp4SelfTest } from "./mp4.test.js";
 import { smooth, easeOut } from "./overlays.js";
 import { buildScore, toWav, SR } from "./score.js";
+import { fontsReady, CANVAS_FACES } from "../../js/theme.js";
 
 // Optional local receiver that writes POSTed files into the project's out/ folder (dev only).
 const RECEIVER = "http://127.0.0.1:8799/";
@@ -35,6 +36,9 @@ const say = (msg, err = false) => {
 
 let stage, sb;
 try {
+  // The map and the overlays draw in the site's faces; canvas text does not wait for a web font, so they load first.
+  const fonts = await fontsReady({ faces: [...CANVAS_FACES, 'italic 400 16px "EB Garamond"'] });
+  if (fonts.failed.length) console.warn("trailer: faces not loaded", fonts.failed);
   stage = await loadStage("../data/");
   sb = buildStoryboard(stage, CONFIG);
 } catch (err) {
