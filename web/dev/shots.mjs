@@ -2,9 +2,10 @@
 //
 //   node web/dev/shots.mjs shots [--base URL] [--out DIR] [--only TEXT]
 //     Every screen of the site at 1440x900 and at 375x812 (a phone: 2x pixels, touch), in both tongues: the top bar,
-//     the panels, the lens dock, picker and legend, the minimap, search, the share pop-up, the Almanac, help, a City
-//     View, an Advisor, and views that show every culture's banners. Writes <size>-<tongue>-<state>.png, one contact
-//     sheet per size and tongue (sheet-<size>-<tongue>.png), and lists each page's console errors.
+//     the panels, the lens dock, picker and legend, the minimap, search, the share pop-up, the Almanac, help, two City
+//     Views (one the capital's), an Advisor, and views that show every culture's banners; and the top bar at 320 px.
+//     Writes <size>-<tongue>-<state>.png, a contact sheet per size and tongue (sheet-<size>-<tongue>.png), and lists
+//     each page's console errors.
 //   node web/dev/shots.mjs time --a URL --b URL [--runs 5] [--scale 1]
 //     The first draw: ms from navigation until window.__app.extensions is set (ext/index.js sets it once every
 //     extension has installed), for two servings of the site. Loads alternate between A and B, each in a fresh
@@ -24,9 +25,11 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+// `screens`, when given, limits a size to those screens: the smallest phone is checked for its top bar only.
 const SIZES = [
   { name: "1440", width: 1440, height: 900, scale: 1, phone: false },
   { name: "375", width: 375, height: 812, scale: 2, phone: true },
+  { name: "320", width: 320, height: 568, scale: 2, phone: true, screens: ["home"] },
 ];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -199,6 +202,7 @@ const SETTLED = inPage(`
 
 const NYC = "35620"; // New York: Fornost Erain
 const PHILLY = "37980"; // Philadelphia: Michel Delving, in the Shire
+const WASHINGTON = "47900"; // Minas Tirith: the national capital, and Gondor's, so it wears a crest
 const shown = (id, what) => `await until(() => !doc.getElementById("${id}").hidden, "${what}");`;
 
 // Each screen: an address (with names=real added in the real tongue), then steps run in the page. `tongues` limits a
@@ -221,6 +225,10 @@ const SCREENS = [
   { name: "almanac", act: `doc.getElementById("btn-pedia").click(); await until(() => doc.querySelector("#pedia-body h2"), "the Almanac");` },
   { name: "help", act: `doc.getElementById("btn-help").click(); ${shown("help", "help")}` },
   { name: "city-view", hash: `city=${PHILLY}&view=city`, act: `await until(() => app.mode === "city" && doc.querySelector(".cv-dock .cv-name"), "the City View");` },
+  {
+    name: "city-view-washington", hash: `city=${WASHINGTON}&view=city`,
+    act: `await until(() => app.mode === "city" && doc.querySelector(".cv-dock .cv-name"), "Washington's City View");`,
+  },
   {
     name: "advisor", hash: "advisor=economy",
     act: `await until(() => app.mode === "advisor" && app.advisors.data() && doc.querySelector(".adv-body") && !doc.querySelector(".adv-loading"), "the Economy advisor");`,
@@ -249,8 +257,8 @@ const REGIONS = {
 };
 const screensFor = (size) => [
   ...SCREENS,
-  ...Object.entries(REGIONS[size.name]).map(([name, [x, y, zoom]]) => ({ name: `banners-${name}`, hash: `at=${x},${y},${zoom}` })),
-];
+  ...Object.entries(REGIONS[size.name] || {}).map(([name, [x, y, zoom]]) => ({ name: `banners-${name}`, hash: `at=${x},${y},${zoom}` })),
+].filter((screen) => !size.screens || size.screens.includes(screen.name));
 
 async function shots(args) {
   const base = (args.base || "http://127.0.0.1:8765").replace(/\/$/, "");
@@ -288,7 +296,7 @@ async function shots(args) {
           }
           for (const line of log) trouble.push(`${name}: ${line}`);
         }
-        if (files.length && !args.only) {
+        if (files.length > 1 && !args.only) {
           const sheet = path.join(out, `sheet-${size.name}-${tongue}.png`);
           await contactSheet(browser, files, `${size.width}x${size.height}, ${tongue} tongue`, sheet, size.phone ? { cols: 6, tileW: 220 } : { cols: 4, tileW: 420 });
           console.log(path.basename(sheet));
