@@ -430,6 +430,12 @@ class Announcement(unittest.TestCase):
         for needle in ("usaciv", "Karpathy", "not affiliated", site()["url"]):
             self.assertIn(needle, text)
 
+    def test_post_one_tags_usaciv_author_once(self):
+        # The owner chose on 2026-11-30 to tag him: once, in post 1, beside his name. Nobody else is tagged.
+        found = posts()
+        self.assertIn("Andrej Karpathy (@karpathy)", found[0])
+        self.assertEqual(re.findall(r"(?<![\w/.])@\w+", "\n".join(found)), ["@karpathy"])
+
     def test_post_names_no_place_being_swapped(self):
         text = "\n".join(posts()).lower()
         for name in ("Orthanc", "Argonath", "Hornburg"):

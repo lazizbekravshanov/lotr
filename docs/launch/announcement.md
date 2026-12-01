@@ -11,9 +11,8 @@ Four posts, for the owner to edit and post as one thread.
   `tests/test_launch.py` (class `Announcement`) counts the same way, so run
   `uv run python -m unittest tests.test_launch -v` after an edit. Write each link in full, with `https://`: X also
   links a bare address such as `karpathy.ai/usaciv` and counts it as 23, which the test cannot see.
-- The posts name Andrej Karpathy without tagging him. Writing `@karpathy` notifies him; dropping the `@` credits him
-  without a ping. To tag him, write `(@karpathy)` after his name in post 1, which brings it to 258 characters.
-  Whether to tag him is still open (step 1 of "Before launch").
+- Post 1 tags Andrej Karpathy as `(@karpathy)` after his name, which notifies him; the owner chose this on
+  2026-11-30. The tag brings post 1 to 258 characters. Nobody else is tagged.
 - Post 1 carries the site's link, so X shows the social card under it (`web/og-image.png`, rendered in step 3).
 - Post 2 quotes the map's own reasons for two names (`web/data/legendarium.json`). No post names any of the three
   places whose names are being changed.
@@ -23,7 +22,7 @@ Four posts, for the owner to edit and post as one thread.
 ### Post 1
 
 ```text
-I made The Reunited States: the real United States and its public data, recast as a map of legend. Inspired by Tolkien, and built on usaciv by Andrej Karpathy.
+I made The Reunited States: the real United States and its public data, recast as a map of legend. Inspired by Tolkien, and built on usaciv by Andrej Karpathy (@karpathy).
 
 Every state and every renamed city says why it has its name.
 
@@ -70,18 +69,18 @@ the owner posts in step 9.
   (`SITE.url`), the form the owner's site settles on after its apex-to-www 307 and its slash-stripping 308. It is a
   path on the owner's own site, the Vercel project `lazizbek-dev`, which will proxy `/lotr` and `/lotr/:path*` to this site's own Vercel project (step 8).
 - [x] The three disputed names become neutral landform names. The names session does this, and step 2 merges it.
-- [ ] Still open: whether the post tags usaciv's author. See the notes under "The post".
+- [x] Post 1 tags usaciv's author as `(@karpathy)`, the owner's choice on 2026-11-30.
 
 ### 2. Merge the branches
 
 The original session merges; the owner allowed it to merge reviewed branches into `design/look`. Merge in this
 order, and run all four gates after each merge.
 
-- [ ] Look finished on `design/look`, with its banners and realm borders merged in.
-- [ ] Land merged (`claude/land-9f8403`).
-- [ ] The names swap merged (`claude/landform-names-3ba5e3` on 2026-11-30): the three disputed names are landform
+- [x] Look finished on `design/look`, with its banners and realm borders merged in.
+- [x] Land merged (`claude/land-9f8403`).
+- [x] The names swap merged (`claude/landform-names-3ba5e3` on 2026-11-30): the three disputed names are landform
   names.
-- [ ] This branch merged (`claude/launch-6200d6`).
+- [x] This branch merged (`claude/launch-6200d6`).
 
 Merge conflicts to expect:
 
@@ -104,7 +103,7 @@ node web/dev/selftest.mjs                     # 0 failed
 
 ### 3. Render the card and the tab icon
 
-- [ ] Run Task 8 of `docs/superpowers/plans/2026-11-30-launch.md`, "Render the social card and the tab icon", on
+- [x] Run Task 8 of `docs/superpowers/plans/2026-11-30-launch.md`, "Render the social card and the tab icon", on
   the merged checkout. With the checkout served, `node web/dev/card.mjs --base http://127.0.0.1:<port> --out web`
   writes `web/og-image.png` (1200×630) and `web/icon.png` (180×180). Task 8 then replaces the head's
   `data:image/svg+xml` favicon line with the two lines that point at `icon.png`. If the script skips the icon,
@@ -112,12 +111,12 @@ node web/dev/selftest.mjs                     # 0 failed
 
 ### 4. Preflight
 
-- [ ] `LAUNCH=1 uv run python -m unittest tests.test_launch -v` passes with nothing skipped. Without `LAUNCH=1`,
+- [x] `LAUNCH=1 uv run python -m unittest tests.test_launch -v` passes with nothing skipped. Without `LAUNCH=1`,
   its three launch tests (the address, the card and the tab icon) are skipped.
 
 ### 5. The subpath check
 
-- [ ] On the merged checkout, repeat Task 2 step 5 of the launch plan. A scratch server, outside the repository and
+- [x] On the merged checkout, repeat Task 2 step 5 of the launch plan. A scratch server, outside the repository and
   never committed, serves `web/` under `/lotr/` on port 8786 and answers `/lotr` itself with `index.html`, with no
   redirect, as the owner's proxy will. `/lotr` and `/lotr/` both load fully: no request fails and the console shows
   no errors, apart from the stray root requests described under step 8; `__app.extensions` is set,
@@ -147,7 +146,7 @@ In each, check:
 
 ### 7. First-draw budget
 
-- [ ] Measure as in Look's Task 13 step 3 (`docs/superpowers/plans/2026-11-28-look.md`). Serve usaciv at `c447505`
+- [x] Measure as in Look's Task 13 step 3 (`docs/superpowers/plans/2026-11-28-look.md`). Serve usaciv at `c447505`
   from a temporary worktree, and the merged checkout under `/lotr` (step 5's server). For each, in a fresh tab,
   record `performance.now()` when `__app.extensions` first exists, and take the median of 5 loads. Load the merged
   site at `/lotr`, without the slash, because that is where visitors land. Expected: its median is at most 1.10
@@ -158,7 +157,7 @@ In each, check:
 
 Each step needs the owner's yes, and the original session does it.
 
-- [ ] Putting the merged work on `main`, or setting another production branch, is the owner's call and needs their
+- [x] Putting the merged work on `main`, or setting another production branch, is the owner's call and needs their
   yes. Until that push, `origin/main` holds only `LICENSE`, so the help dialog's "see its README" leads to an empty
   repository.
 - [ ] Put the merged work on GitHub (`lazizbekravshanov/lotr`, a public repository), on the branch Vercel will build
@@ -221,8 +220,8 @@ fail on step 5's local server.
 
 ### 9. Post
 
-- [ ] The owner posts the thread above from the owner's own account, once the card shows (step 8) and the tag
-  question (step 1) is settled. Nobody else posts it.
+- [ ] The owner posts the thread above from the owner's own account, once the card shows (step 8). Nobody else
+  posts it.
 
 ### Notes
 
