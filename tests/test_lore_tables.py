@@ -22,6 +22,18 @@ RULING = {
     ("places", "41700"): ("The Westfold", "place"),
 }
 
+# A canonical name is used once (spec 5.3). The names used more than once, each with every entry that uses it.
+REPEATS = {
+    # The tales' own repeat: Harlond, the South Haven of Lindon, and the Harlond, the harbour of Minas Tirith.
+    "harlond": {("places", "35300"), ("places", "12580")},
+    # A land named for the chief place inside it, as spec 5.2 and 5.3 name both (Colorado and Denver are
+    # Khazad-dûm), the way New York names a state and its city. Oregon's is its map label, Dale.
+    "mithlond": {("lands", "MA"), ("places", "14460")},
+    "minas tirith": {("lands", "DC"), ("places", "47900")},
+    "khazad-dûm": {("lands", "CO"), ("places", "19740")},
+    "dale": {("lands", "OR"), ("places", "38900")},
+}
+
 
 def load(name):
     return json.loads((WEB_DATA / f"{name}.json").read_text())
@@ -64,6 +76,19 @@ class LoreTablesTest(unittest.TestCase):
     def test_place_names_are_unique(self):
         names = [p["name"] for p in TABLES["places"].values()]
         self.assertEqual(sorted(names), sorted(set(names)))
+
+    def test_a_canonical_name_is_used_once(self):
+        # Across lands (with their map labels), places, wonders, sites and rivers; the builder only looks within one
+        # kind. A name kept as it is (basis "none") is not from the tales. Realms are left out, since each takes the
+        # name of the land at its heart, and so are the cartographic labels, which name a range or a sea itself.
+        self.maxDiff = None
+        uses = {}
+        for kind, key, e in self.entries():
+            if e["basis"] == "none":
+                continue
+            for name in (e["name"], e.get("label") or e["name"]):
+                uses.setdefault(re.sub(r"^the ", "", name.lower()), set()).add((kind, key))
+        self.assertEqual({name: where for name, where in uses.items() if len(where) > 1}, REPEATS)
 
     def test_kept_names(self):
         self.assertEqual(TABLES["kept"], {"nhl-66000496", "nhl-66000899"})  # Taos Pueblo, Cahokia Mounds
